@@ -20,6 +20,8 @@ from .config import TOGGLE_HOTKEY_OPTIONS, toggle_hotkey_label
 log = logging.getLogger("retype.tray")
 
 _LINUX_ICON_SIZES = (16, 24, 32, 48)
+_MAC_TRAY_INSTANCES: Dict[int, "MacMenuBarTray"] = {}
+_MAC_TRAY_ACTION_IMP: Any = None
 
 
 def _dist_seg(px: float, py: float, x1: float, y1: float, x2: float, y2: float) -> float:
@@ -702,27 +704,33 @@ class MacMenuBarTray(BaseTray):
             self._app = msg(NSApplication, b"sharedApplication")
             msg(self._app, b"setActivationPolicy:", 1, restype=ctypes.c_bool, argtypes=(ctypes.c_long,))
 
-            # Create ObjC target class for menu actions
+            # Create ObjC target class once per process; dispatch via _MAC_TRAY_INSTANCES
+            # so sequential tray instances (e.g. Accessibility onboarding -> daemon) never
+            # invoke a stale or GC'd ctypes callback.
             NSObject = objc.objc_getClass(b"NSObject")
-            cls_name = f"RetypeTrayTarget_{os.getpid()}".encode("ascii")
+            cls_name = b"RetypeTrayTarget"
             target_cls = objc.objc_getClass(cls_name)
             if not target_cls:
+                global _MAC_TRAY_ACTION_IMP
                 target_cls = objc.objc_allocateClassPair(NSObject, cls_name, 0)
                 ActionIMP = ctypes.CFUNCTYPE(None, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p)
 
-                def _on_action(_self, _cmd, sender):
-                    tag = int(msg(sender, b"tag", restype=ctypes.c_long))
-                    self._handle_action(tag)
+                def _on_action(objc_self, _cmd, sender):
+                    tray_inst = _MAC_TRAY_INSTANCES.get(int(objc_self))
+                    if tray_inst is not None:
+                        tag = int(tray_inst._msg(sender, b"tag", restype=ctypes.c_long))
+                        tray_inst._handle_action(tag)
 
-                self._action_cb = ActionIMP(_on_action)
+                _MAC_TRAY_ACTION_IMP = ActionIMP(_on_action)
                 objc.class_addMethod(
                     target_cls,
                     sel(b"onMenuAction:"),
-                    ctypes.cast(self._action_cb, ctypes.c_void_p),
+                    ctypes.cast(_MAC_TRAY_ACTION_IMP, ctypes.c_void_p),
                     b"v@:@",
                 )
                 objc.objc_registerClassPair(target_cls)
             self._target = msg(msg(target_cls, b"alloc"), b"init")
+            _MAC_TRAY_INSTANCES[int(self._target)] = self
 
             # Create NSStatusItem in system status bar
             NSStatusBar = objc.objc_getClass(b"NSStatusBar")
@@ -907,6 +915,8 @@ class MacMenuBarTray(BaseTray):
             msg(self._app, b"sendEvent:", ev, restype=None, argtypes=(ctypes.c_void_p,))
 
     def stop(self) -> None:
+        if self._target:
+            _MAC_TRAY_INSTANCES.pop(int(self._target), None)
         if not self._started:
             return
         try:

@@ -9,7 +9,10 @@ set -euo pipefail
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-VERSION="${RETYPE_VERSION:-$(python3 -c 'import retype; print(retype.__version__)')}"
+PYTHON_BIN="${PYTHON_BIN:-python3}"
+PYINSTALLER_BIN="${PYINSTALLER_BIN:-pyinstaller}"
+
+VERSION="${RETYPE_VERSION:-$("$PYTHON_BIN" -c 'import retype; print(retype.__version__)')}"
 VERSION="${VERSION#v}"
 ARCH="${1:-$(uname -m)}"
 case "$ARCH" in
@@ -22,11 +25,11 @@ export RETYPE_VERSION="$VERSION"
 export RETYPE_ICON_DIR="$REPO_ROOT/build/icons"
 
 echo "==> Generating Retype icons..."
-python3 packaging/make_icons.py "$RETYPE_ICON_DIR"
+"$PYTHON_BIN" packaging/make_icons.py "$RETYPE_ICON_DIR"
 
 echo "==> Building Retype.app via PyInstaller ($VERSION, $ARCH_LABEL)..."
 rm -rf build/retype dist/Retype dist/Retype.app
-pyinstaller --noconfirm --clean packaging/retype.spec
+"$PYINSTALLER_BIN" --noconfirm --clean packaging/retype.spec
 
 APP_BUNDLE="dist/Retype.app"
 APP_BIN="$APP_BUNDLE/Contents/MacOS/Retype"
@@ -35,6 +38,17 @@ echo "==> Smoke-testing bundled binary..."
 "$APP_BIN" --version
 "$APP_BIN" test "akuo gkho" | grep -q "שלום"
 "$APP_BIN" test "יקךךם" | grep -q "hello"
+"$PYTHON_BIN" -c '
+import sys
+from PyInstaller.archive.readers import CArchiveReader
+arch = CArchiveReader(sys.argv[1])
+pyz = arch.open_embedded_archive("PYZ.pyz")
+required = ("retype.input_io", "retype.platform_mac", "retype.daemon", "retype.tray", "retype.platform_factory")
+missing = [m for m in required if m not in pyz.toc]
+if missing:
+    raise SystemExit(f"Missing bundled modules in PYZ: {missing}")
+print("Verified bundled modules:", ", ".join(required))
+' "$APP_BIN"
 
 if [[ -n "${MACOS_SIGN_IDENTITY:-}" ]]; then
   echo "==> Code-signing Retype.app with Developer ID..."

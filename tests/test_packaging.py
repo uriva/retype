@@ -149,5 +149,53 @@ class TestIconGenerator(unittest.TestCase):
             self.assertTrue(outputs["icns"].read_bytes().startswith(b"icns"))
 
 
+class TestPyInstallerSpec(unittest.TestCase):
+    def test_spec_does_not_exclude_shared_input_io_on_any_platform(self) -> None:
+        import ast
+
+        repo_root = Path(__file__).resolve().parent.parent
+        spec_src = (repo_root / "packaging" / "retype.spec").read_text(encoding="utf-8")
+
+        def _retype_imports(mod_path: Path) -> set[str]:
+            tree = ast.parse(mod_path.read_text(encoding="utf-8"))
+            mods: set[str] = set()
+            for node in ast.walk(tree):
+                if isinstance(node, ast.ImportFrom) and node.level == 1 and node.module:
+                    mods.add(f"retype.{node.module}")
+            return mods
+
+        shared_deps = _retype_imports(repo_root / "retype" / "daemon.py")
+        platform_deps = {
+            "darwin": shared_deps | _retype_imports(repo_root / "retype" / "platform_mac.py"),
+            "win32": shared_deps | _retype_imports(repo_root / "retype" / "platform_win.py"),
+            "linux": shared_deps | _retype_imports(repo_root / "retype" / "gnome_layout.py"),
+        }
+
+        for plat, deps in platform_deps.items():
+            captured: dict[str, list[str]] = {}
+
+            def _fake_analysis(_scripts, **kwargs):
+                captured["hiddenimports"] = list(kwargs.get("hiddenimports", []))
+                captured["excludes"] = list(kwargs.get("excludes", []))
+                return mock.MagicMock(pure=[], scripts=[], binaries=[], datas=[])
+
+            ns = {
+                "SPECPATH": str(repo_root / "packaging"),
+                "Analysis": _fake_analysis,
+                "PYZ": lambda *a, **kw: mock.MagicMock(),
+                "EXE": lambda *a, **kw: mock.MagicMock(),
+                "COLLECT": lambda *a, **kw: mock.MagicMock(),
+                "BUNDLE": lambda *a, **kw: mock.MagicMock(),
+            }
+            with mock.patch.object(sys, "platform", plat):
+                exec(compile(spec_src, "retype.spec", "exec"), ns)
+
+            excludes = set(captured["excludes"])
+            hidden = set(captured["hiddenimports"])
+            self.assertIn("retype.input_io", hidden, f"retype.input_io missing from hiddenimports on {plat}")
+            conflict = deps & excludes
+            self.assertFalse(conflict, f"Spec excludes required runtime modules on {plat}: {sorted(conflict)}")
+
+
 if __name__ == "__main__":
     unittest.main()

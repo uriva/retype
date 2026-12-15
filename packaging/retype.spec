@@ -52,6 +52,7 @@ hiddenimports = [
     "retype.app",
     "retype.daemon",
     "retype.detector",
+    "retype.input_io",
     "retype.neural_lm",
     "retype.autostart",
     "retype.paths",
@@ -63,7 +64,7 @@ if is_mac:
 elif is_win:
     hiddenimports.append("retype.platform_win")
 elif is_linux:
-    hiddenimports.extend(["retype.input_io", "retype.gnome_layout", "gi", "gi.repository.GLib", "gi.repository.Gio", "gi.repository.IBus"])
+    hiddenimports.extend(["retype.gnome_layout", "gi", "gi.repository.GLib", "gi.repository.Gio", "gi.repository.IBus"])
 
 # 3. Excludes to keep bundles lean and fast to start
 excludes = [
@@ -79,7 +80,7 @@ excludes = [
     "lib2to3",
 ]
 if not is_linux:
-    excludes.extend(["gi", "retype.input_io", "retype.gnome_layout"])
+    excludes.extend(["gi", "retype.gnome_layout"])
 if not is_mac:
     excludes.append("retype.platform_mac")
 if not is_win:
