@@ -7770,6 +7770,108 @@ class TestDetector(unittest.TestCase):
                 res = self.det.suggest_minor_typo(string_to_keystrokes(safe, "us"), "us")
                 self.assertIsNone(res, f"False positive shifted-double fix on {safe!r}: {res}")
 
+    def test_trailing_single_consonant_space_merge_zero_fp(self) -> None:
+        """Accidental space right before the trailing consonant of a common English word
+        (len(l1)>=4, len(l2)==1, consonant outside a/e/i/o/u/x/y/z, z1<=1.8, zm>=4.0)
+        merges cleanly (e.g. 'documen t' -> 'document', 'contex t' -> 'context') while
+        preserving vowels/coordinates, Latin-script conjunctions, initials, code/CLI,
+        and valid English words."""
+        for w1, w2, expected in [
+            ("documen", "t", "document"),
+            ("contex", "t", "context"),
+            ("defaul", "t", "default"),
+            ("correc", "t", "correct"),
+            ("comman", "d", "command"),
+            ("functio", "n", "function"),
+            ("progres", "s", "progress"),
+            ("reques", "t", "request"),
+            ("submi", "t", "submit"),
+            ("commi", "t", "commit"),
+            ("keyboar", "d", "keyboard"),
+            ("passwor", "d", "password"),
+            ("testin", "g", "testing"),
+            ("Documen", "t", "Document"),
+            ("Contex", "t", "Context"),
+            ("contex", "t.", "context."),
+            ("documen", "t,", "document,"),
+        ]:
+            with self.subTest(pos=f"{w1} {w2}"):
+                res = self.det.suggest_space_shift_typo(
+                    string_to_keystrokes(w1, "us"),
+                    string_to_keystrokes(w2, "us"),
+                    "us",
+                )
+                self.assertIsNotNone(res, f"Expected trailing-consonant merge for {w1!r} {w2!r}")
+                assert res is not None
+                self.assertEqual(res.to_text, expected)
+                self.assertEqual(res.kind, "space")
+
+        for w1, w2 in [
+            # Excluded trailing vowels & math coordinates in [4.0, 4.8) (also protects ES/FR/IT/PT a/e/i/o/u/y)
+            ("formul", "a"),
+            ("troubl", "e"),
+            ("delh", "i"),
+            ("toront", "o"),
+            ("burea", "u"),
+            ("phoeni", "x"),
+            ("legac", "y"),
+            ("entr", "y"),
+            ("quart", "z"),
+            ("pabl", "o"),
+            ("sant", "a"),
+            ("fuent", "e"),
+            ("matri", "x"),
+            # Real English words (z1 > 1.8) + trailing consonant
+            ("plan", "t"),
+            ("star", "t"),
+            ("char", "t"),
+            ("part", "s"),
+            ("mode", "l"),
+            ("node", "s"),
+            ("step", "s"),
+            ("item", "s"),
+            ("port", "s"),
+            ("work", "s"),
+            ("test", "s"),
+            # Uppercase initials / designations / casing guards
+            ("documen", "T"),
+            ("Documen", "T"),
+            ("John", "D"),
+            ("Plan", "B"),
+            ("Vitamin", "C"),
+            ("Section", "D"),
+            ("DOCUMEN", "t"),
+            ("myDocumen", "t"),
+            # Short stems (len(l1) < 4)
+            ("fo", "r"),
+            ("myt", "h"),
+            ("fle", "w"),
+            # CLI / code identifiers & flags
+            ("ctrl", "c"),
+            ("ctrl", "v"),
+            ("ctrl", "s"),
+            ("chmod", "x"),
+            ("chmod", "r"),
+            ("grep", "r"),
+            ("rsync", "a"),
+            ("pytest", "k"),
+            ("--documen", "t"),
+            # Below zm >= 4.0 threshold
+            ("mergin", "g"),
+            ("backen", "d"),
+            ("revisio", "n"),
+        ]:
+            with self.subTest(neg=f"{w1} {w2}"):
+                res = self.det.suggest_space_shift_typo(
+                    string_to_keystrokes(w1, "us"),
+                    string_to_keystrokes(w2, "us"),
+                    "us",
+                )
+                self.assertIsNone(
+                    res,
+                    f"False positive trailing-consonant merge on {w1!r} {w2!r}: {res}",
+                )
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

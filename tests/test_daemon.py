@@ -6825,6 +6825,51 @@ class TestEnglishOnlyMode(unittest.TestCase):
                     )
                 self.assertEqual(d.text, expected)
 
+    def test_trailing_single_consonant_space_merge_daemon_replay(self) -> None:
+        """End-to-end daemon replay (Space trigger and idle pause) for trailing 1-char
+        consonant space-merges ('documen t' -> 'document', 'contex t' -> 'context',
+        'comman d' -> 'command', 'functio n' -> 'function', 'correc t' -> 'correct')
+        while keeping initials, shortcuts, and real words untouched."""
+        for typed_sentence, expected in [
+            ("save the documen t now", "save the document now "),
+            ("check the contex t first", "check the context first "),
+            ("run the comman d again", "run the command again "),
+            ("call the functio n here", "call the function here "),
+            ("is this correc t today", "is this correct today "),
+            ("Documen t ready", "Document ready "),
+            # Negative safety cases
+            ("ask John D today", "ask John D today "),
+            ("pick Plan B now", "pick Plan B now "),
+            ("use ctrl c here", "use ctrl c here "),
+            ("check part s now", "check part s now "),
+        ]:
+            with self.subTest(sentence=typed_sentence):
+                d, dm = self._make_single_layout_daemon(passthrough=True)
+                for w in typed_sentence.split(" "):
+                    dm.process_events(
+                        _tap_keystrokes(d, string_to_keystrokes(w, "us"), trailing_space=True)
+                    )
+                self.assertEqual(d.text, expected)
+
+        # Idle pause: unclosed single consonant ('documen t') must NOT fire prematurely
+        # while the user may still be typing a word starting with 't'; closing punctuation
+        # ('documen t.') merges cleanly on idle pause.
+        d_id, dm_id = self._make_single_layout_daemon(passthrough=True)
+        for w in ("save", "the", "documen"):
+            dm_id.process_events(
+                _tap_keystrokes(d_id, string_to_keystrokes(w, "us"), trailing_space=True)
+            )
+        dm_id.process_events(
+            _tap_keystrokes(d_id, string_to_keystrokes("t", "us"), trailing_space=False)
+        )
+        self.assertFalse(dm_id._try_idle_correction(now=dm_id._last_key_time + 1.0))
+        self.assertEqual(d_id.text, "save the documen t")
+        dm_id.process_events(
+            _tap_keystrokes(d_id, string_to_keystrokes(".", "us"), trailing_space=False)
+        )
+        self.assertTrue(dm_id._try_idle_correction(now=dm_id._last_key_time + 1.0))
+        self.assertEqual(d_id.text, "save the document.")
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -11381,9 +11381,11 @@ class LanguageDetector:
         if best is None:
             # Accidental extra space splitting a single common word where one half is clearly
             # not a standalone word (e.g. 'a nother' -> 'another', 'to gether' -> 'together',
-            # 'be tween' -> 'between', 'rep ort' -> 'report', 'a lmost' -> 'almost'), or a
-            # Hebrew word split right before its final-form sofit letter ('מתק ן' -> 'מתקן',
-            # 'שלו ם' -> 'שלום', 'כא ן' -> 'כאן'; 0/5,000 held-out HE sentences).
+            # 'be tween' -> 'between', 'rep ort' -> 'report', 'a lmost' -> 'almost', or a
+            # trailing 1-char consonant split like 'documen t' -> 'document',
+            # 'contex t' -> 'context'), or a Hebrew word split right before its final-form
+            # sofit letter ('מתק ן' -> 'מתקן', 'שלו ם' -> 'שלום', 'כא ן' -> 'כאן';
+            # 0/5,000 held-out HE sentences).
             merged = l1 + l2
             if (
                 (len(merged) >= 5 or (is_he_sofit_split and len(merged) >= 3))
@@ -11402,6 +11404,14 @@ class LanguageDetector:
                         and min_z <= 2.85
                         and zm >= 5.5
                         and (zm - min_z) >= 2.8
+                    )
+                    or (
+                        lang == "en"
+                        and len(l1) >= 4
+                        and len(l2) == 1
+                        and l2 not in ("a", "e", "i", "o", "u", "x", "y", "z")
+                        and z1 <= 1.8
+                        and zm >= 4.0
                     )
                     or (is_he_sofit_split and zm >= 4.0 and lm.mean_log_prob(merged) >= -3.0)
                 )
