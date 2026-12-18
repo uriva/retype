@@ -7014,6 +7014,43 @@ class TestDetector(unittest.TestCase):
         assert dec_omer is not None
         self.assertEqual(dec_omer.to_text, "אומר")
 
+    def test_detect_prefix_guards_zero_zipf_four_char_prefixes(self) -> None:
+        """Path A must not switch mid-word at len=4 when the target prefix is
+        unattested as a standalone word (tgt_z == 0.0); it waits for a 5th
+        keystroke or Space/Enter."""
+        # Zero-Zipf 4-char prefixes stay unswitched at len=4 (including foreign
+        # prefix 'aufb' from German 'aufbau' -> 'שוכנ', and partial mistyped words).
+        for src, typed in [
+            ("us", "aufb"),  # German prefix -> 'שוכנ' (tgt_z=0.0)
+            ("us", "kpgn"),  # prefix of 'לפעמים' -> 'לפעמ' (tgt_z=0.0)
+            ("il", "כםבו"),  # prefix of 'focus' -> 'focu' (tgt_z=0.0)
+        ]:
+            for ctx in (0, 1):
+                with self.subTest(src=src, typed=typed, ctx=ctx):
+                    ks = string_to_keystrokes(typed, src)
+                    self.assertIsNone(
+                        self.det.detect_prefix(ks, src, ["us", "il"], context_words=ctx),
+                        f"Expected len=4 zero-Zipf prefix {typed!r} to wait (ctx={ctx})",
+                    )
+
+        # Continuing to the 5th character still switches live mid-word.
+        for src, intended in [("us", "לפעמים"), ("il", "focus")]:
+            tgt = "il" if src == "us" else "us"
+            ks = string_to_keystrokes(intended, tgt)[:5]
+            dec = self.det.detect_prefix(ks, src, ["us", "il"], context_words=0)
+            self.assertIsNotNone(dec, f"Expected 5-char prefix of {intended!r} to switch")
+            assert dec is not None
+            self.assertEqual(dec.to_layout, tgt)
+
+        # Common attested 4-char mid-word prefixes still switch at len=4.
+        for src, intended in [("us", "שלום"), ("us", "תודה"), ("il", "this"), ("il", "with")]:
+            tgt = "il" if src == "us" else "us"
+            ks = string_to_keystrokes(intended, tgt)
+            dec = self.det.detect_prefix(ks, src, ["us", "il"], context_words=0)
+            self.assertIsNotNone(dec, f"Expected common 4-char word {intended!r} to switch")
+            assert dec is not None
+            self.assertEqual(dec.to_text, intended)
+
     def test_short_adjacent_sub_trigram_typos_and_safety(self) -> None:
         """2-char adjacent-key substitutions of top English function words (e.g.
         'tp' -> 'to', 'ti' -> 'to', 'pf' -> 'of', 'ia' -> 'is', 'ww' -> 'we') must

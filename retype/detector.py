@@ -3333,7 +3333,14 @@ class LanguageDetector:
                     continue
             else:
                 # Path A: pure neural prefix impossibility (fires mid-word even before target finishes)
-                path_a = (lp_tgt >= min_lp_tgt) and (lp_cur <= -3.75) and (lm_delta >= (1.65 + ctx_bump))
+                # Require an attested target prefix (tgt_z > 0) at 4 chars so zero-Zipf prefixes
+                # wait for a 5th keystroke or Space/Enter instead of switching mid-word.
+                path_a = (
+                    (len(eval_keys) >= 5 or tgt_z > 0.0)
+                    and (lp_tgt >= min_lp_tgt)
+                    and (lp_cur <= -3.75)
+                    and (lm_delta >= (1.65 + ctx_bump))
+                )
                 # Path B: high-frequency completed target word while current prefix is absent from top-50k
                 min_dlm_b = 0.90 if (tgt_z >= 5.0 and len(eval_keys) >= 5) else 1.05
                 path_b = (
