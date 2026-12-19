@@ -606,7 +606,33 @@ class TestTrayReportDialog(unittest.TestCase):
         self.assertEqual(calls, [("hk", "double_rctrl"), ("auto", False)])
 
     def test_linux_tray_menu_includes_issue_reporting_only_when_wired(self):
-        from gi.repository import GLib
+        try:
+            from gi.repository import GLib
+        except Exception:
+            def _unpack(val):
+                if isinstance(val, _FakeVariant):
+                    return _unpack(val._value)
+                if isinstance(val, tuple):
+                    return tuple(_unpack(v) for v in val)
+                if isinstance(val, list):
+                    return [_unpack(v) for v in val]
+                if isinstance(val, dict):
+                    return {k: _unpack(v) for k, v in val.items()}
+                return val
+
+            class _FakeVariant:
+                def __init__(self, fmt: str, value) -> None:
+                    self._fmt = fmt
+                    self._value = value
+
+                def unpack(self):
+                    return _unpack(self._value)
+
+            class _FakeGLib:
+                Variant = _FakeVariant
+
+            GLib = _FakeGLib
+
         from retype.tray import (
             _ID_REPORT_SETTINGS,
             _ID_ROOT,
