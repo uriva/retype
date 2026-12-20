@@ -162,8 +162,14 @@ WIN_PRIMARY_LANG_TO_LAYOUT: Dict[int, str] = {
 if sys.platform == "win32":
     from ctypes import wintypes
 
-    user32 = ctypes.windll.user32
-    kernel32 = ctypes.windll.kernel32
+    # Use private WinDLL handles so configuring argtypes/restype never mutates
+    # global ctypes.windll.user32/kernel32 shared with other modules (e.g. tray.py).
+    user32 = ctypes.WinDLL("user32", use_last_error=True)
+    kernel32 = ctypes.WinDLL("kernel32", use_last_error=True)
+
+    # Pointer-sized signed return type on both 32-bit and 64-bit Windows (Win64 LLP64).
+    LRESULT = wintypes.LPARAM
+    HOOKPROC = ctypes.WINFUNCTYPE(LRESULT, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
 
     WH_KEYBOARD_LL = 13
     WH_MOUSE_LL = 14
@@ -179,13 +185,29 @@ if sys.platform == "win32":
     INPUT_KEYBOARD = 1
     KEYEVENTF_KEYUP = 0x0002
 
+    _MOUSE_BTN_MAP: Dict[int, int] = {
+        WM_LBUTTONDOWN: BTN_LEFT,
+        WM_RBUTTONDOWN: BTN_RIGHT,
+        WM_MBUTTONDOWN: BTN_MIDDLE,
+    }
+
     class KBDLLHOOKSTRUCT(ctypes.Structure):
         _fields_ = [
             ("vkCode", wintypes.DWORD),
             ("scanCode", wintypes.DWORD),
             ("flags", wintypes.DWORD),
             ("time", wintypes.DWORD),
-            ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+            ("dwExtraInfo", ctypes.c_size_t),
+        ]
+
+    class MOUSEINPUT(ctypes.Structure):
+        _fields_ = [
+            ("dx", wintypes.LONG),
+            ("dy", wintypes.LONG),
+            ("mouseData", wintypes.DWORD),
+            ("dwFlags", wintypes.DWORD),
+            ("time", wintypes.DWORD),
+            ("dwExtraInfo", ctypes.c_size_t),
         ]
 
     class KEYBDINPUT(ctypes.Structure):
@@ -194,16 +216,88 @@ if sys.platform == "win32":
             ("wScan", wintypes.WORD),
             ("dwFlags", wintypes.DWORD),
             ("time", wintypes.DWORD),
-            ("dwExtraInfo", ctypes.POINTER(ctypes.c_ulong)),
+            ("dwExtraInfo", ctypes.c_size_t),
         ]
 
     class _INPUT_UNION(ctypes.Union):
-        _fields_ = [("ki", KEYBDINPUT)]
+        # Include MOUSEINPUT so ctypes.sizeof(INPUT) matches Win32's full INPUT union
+        # (40 bytes on Win64, 28 bytes on Win32); otherwise SendInput rejects it.
+        _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT)]
 
     class INPUT(ctypes.Structure):
         _fields_ = [("type", wintypes.DWORD), ("u", _INPUT_UNION)]
 
-    HOOKPROC = ctypes.WINFUNCTYPE(ctypes.c_long, ctypes.c_int, wintypes.WPARAM, wintypes.LPARAM)
+    # Explicit Win32 signatures prevent ctypes from truncating 64-bit HHOOK, HWND,
+    # HKL, WPARAM, LPARAM, and LRESULT values to 32-bit c_int on Win64.
+    user32.GetKeyboardLayoutList.argtypes = [ctypes.c_int, ctypes.POINTER(wintypes.HKL)]
+    user32.GetKeyboardLayoutList.restype = ctypes.c_int
+
+    user32.GetForegroundWindow.argtypes = []
+    user32.GetForegroundWindow.restype = wintypes.HWND
+
+    user32.GetWindowThreadProcessId.argtypes = [wintypes.HWND, wintypes.LPDWORD]
+    user32.GetWindowThreadProcessId.restype = wintypes.DWORD
+
+    user32.GetKeyboardLayout.argtypes = [wintypes.DWORD]
+    user32.GetKeyboardLayout.restype = wintypes.HKL
+
+    user32.PostMessageW.argtypes = [
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.PostMessageW.restype = wintypes.BOOL
+
+    user32.SetWindowsHookExW.argtypes = [
+        ctypes.c_int,
+        HOOKPROC,
+        wintypes.HINSTANCE,
+        wintypes.DWORD,
+    ]
+    user32.SetWindowsHookExW.restype = wintypes.HHOOK
+
+    user32.UnhookWindowsHookEx.argtypes = [wintypes.HHOOK]
+    user32.UnhookWindowsHookEx.restype = wintypes.BOOL
+
+    user32.CallNextHookEx.argtypes = [
+        wintypes.HHOOK,
+        ctypes.c_int,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.CallNextHookEx.restype = LRESULT
+
+    user32.GetMessageW.argtypes = [
+        ctypes.POINTER(wintypes.MSG),
+        wintypes.HWND,
+        wintypes.UINT,
+        wintypes.UINT,
+    ]
+    user32.GetMessageW.restype = wintypes.BOOL
+
+    user32.TranslateMessage.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.TranslateMessage.restype = wintypes.BOOL
+
+    user32.DispatchMessageW.argtypes = [ctypes.POINTER(wintypes.MSG)]
+    user32.DispatchMessageW.restype = LRESULT
+
+    user32.PostThreadMessageW.argtypes = [
+        wintypes.DWORD,
+        wintypes.UINT,
+        wintypes.WPARAM,
+        wintypes.LPARAM,
+    ]
+    user32.PostThreadMessageW.restype = wintypes.BOOL
+
+    user32.GetKeyState.argtypes = [ctypes.c_int]
+    user32.GetKeyState.restype = wintypes.SHORT
+
+    user32.SendInput.argtypes = [wintypes.UINT, ctypes.POINTER(INPUT), ctypes.c_int]
+    user32.SendInput.restype = wintypes.UINT
+
+    kernel32.GetCurrentThreadId.argtypes = []
+    kernel32.GetCurrentThreadId.restype = wintypes.DWORD
 
     class WindowsLayoutManager:
         """Tracks and switches foreground window keyboard layout via Win32 HKL."""
@@ -212,7 +306,7 @@ if sys.platform == "win32":
             count = user32.GetKeyboardLayoutList(0, None)
             if count <= 0:
                 return []
-            arr = (ctypes.c_void_p * count)()
+            arr = (wintypes.HKL * count)()
             got = user32.GetKeyboardLayoutList(count, arr)
             return [int(arr[i] or 0) for i in range(got)]
 
@@ -280,50 +374,57 @@ if sys.platform == "win32":
         def __init__(self) -> None:
             self._queue: "queue.Queue[RawKeyEvent]" = queue.Queue()
             self._stop = threading.Event()
+            self._ready = threading.Event()
             self._thread: Optional[threading.Thread] = None
             self._thread_id: int = 0
+            self._h_kbd: Optional[int] = None
+            self._h_mouse: Optional[int] = None
+            self._kbd_cb = None
+            self._mouse_cb = None
             self.permission_errors: List[str] = []
             self._start_hook_thread()
 
+        def _kbd_proc(self, nCode: int, wParam: int, lParam: int) -> int:
+            try:
+                if nCode >= 0 and lParam:
+                    kb = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
+                    if not (kb.flags & LLKHF_INJECTED):
+                        code = VK_TO_EVDEV.get(int(kb.vkCode))
+                        if code is not None:
+                            if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
+                                val = 1
+                            elif wParam in (WM_KEYUP, WM_SYSKEYUP):
+                                val = 0
+                            else:
+                                val = -1
+                            if val >= 0:
+                                self._queue.put(
+                                    RawKeyEvent(code, val, False, "Win32Keyboard", time.monotonic())
+                                )
+            except Exception:
+                pass
+            return user32.CallNextHookEx(self._h_kbd, nCode, wParam, lParam)
+
+        def _mouse_proc(self, nCode: int, wParam: int, lParam: int) -> int:
+            try:
+                if nCode >= 0 and wParam in _MOUSE_BTN_MAP:
+                    self._queue.put(
+                        RawKeyEvent(_MOUSE_BTN_MAP[wParam], 1, True, "Win32Mouse", time.monotonic())
+                    )
+            except Exception:
+                pass
+            return user32.CallNextHookEx(self._h_mouse, nCode, wParam, lParam)
+
         def _start_hook_thread(self) -> None:
             def _run() -> None:
-                self._thread_id = kernel32.GetCurrentThreadId()
-
-                def _kbd_proc(nCode, wParam, lParam):
-                    if nCode >= 0:
-                        kb = ctypes.cast(lParam, ctypes.POINTER(KBDLLHOOKSTRUCT)).contents
-                        if not (kb.flags & LLKHF_INJECTED):
-                            code = VK_TO_EVDEV.get(int(kb.vkCode))
-                            if code is not None:
-                                if wParam in (WM_KEYDOWN, WM_SYSKEYDOWN):
-                                    val = 1
-                                elif wParam in (WM_KEYUP, WM_SYSKEYUP):
-                                    val = 0
-                                else:
-                                    val = -1
-                                if val >= 0:
-                                    self._queue.put(
-                                        RawKeyEvent(code, val, False, "Win32Keyboard", time.monotonic())
-                                    )
-                    return user32.CallNextHookEx(None, nCode, wParam, lParam)
-
-                def _mouse_proc(nCode, wParam, lParam):
-                    if nCode >= 0:
-                        btn = {
-                            WM_LBUTTONDOWN: BTN_LEFT,
-                            WM_RBUTTONDOWN: BTN_RIGHT,
-                            WM_MBUTTONDOWN: BTN_MIDDLE,
-                        }.get(int(wParam))
-                        if btn is not None:
-                            self._queue.put(
-                                RawKeyEvent(btn, 1, True, "Win32Mouse", time.monotonic())
-                            )
-                    return user32.CallNextHookEx(None, nCode, wParam, lParam)
-
-                kbd_cb = HOOKPROC(_kbd_proc)
-                mouse_cb = HOOKPROC(_mouse_proc)
-                h_kbd = user32.SetWindowsHookExW(WH_KEYBOARD_LL, kbd_cb, None, 0)
-                h_mouse = user32.SetWindowsHookExW(WH_MOUSE_LL, mouse_cb, None, 0)
+                try:
+                    self._thread_id = int(kernel32.GetCurrentThreadId())
+                    self._kbd_cb = HOOKPROC(self._kbd_proc)
+                    self._mouse_cb = HOOKPROC(self._mouse_proc)
+                    self._h_kbd = user32.SetWindowsHookExW(WH_KEYBOARD_LL, self._kbd_cb, None, 0)
+                    self._h_mouse = user32.SetWindowsHookExW(WH_MOUSE_LL, self._mouse_cb, None, 0)
+                finally:
+                    self._ready.set()
                 msg = wintypes.MSG()
                 try:
                     while not self._stop.is_set():
@@ -333,10 +434,12 @@ if sys.platform == "win32":
                         user32.TranslateMessage(ctypes.byref(msg))
                         user32.DispatchMessageW(ctypes.byref(msg))
                 finally:
-                    if h_kbd:
-                        user32.UnhookWindowsHookEx(h_kbd)
-                    if h_mouse:
-                        user32.UnhookWindowsHookEx(h_mouse)
+                    if self._h_kbd:
+                        user32.UnhookWindowsHookEx(self._h_kbd)
+                        self._h_kbd = None
+                    if self._h_mouse:
+                        user32.UnhookWindowsHookEx(self._h_mouse)
+                        self._h_mouse = None
 
             self._thread = threading.Thread(target=_run, daemon=True)
             self._thread.start()
@@ -384,8 +487,12 @@ if sys.platform == "win32":
 
         def close(self) -> None:
             self._stop.set()
+            if self._thread is not None and not self._thread_id:
+                self._ready.wait(timeout=0.5)
             if self._thread_id:
                 user32.PostThreadMessageW(self._thread_id, 0x0012, 0, 0)  # WM_QUIT
+            if self._thread is not None and self._thread is not threading.current_thread():
+                self._thread.join(timeout=1.0)
 
     class WindowsVirtualKeyboard:
         """Win32 SendInput keyboard injector."""

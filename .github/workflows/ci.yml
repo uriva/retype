@@ -165,9 +165,10 @@ jobs:
         run: pip install numpy wordfreq
       - name: Run unit tests
         run: python -m unittest discover -s tests -v
-      - name: Probe Windows layout & tray APIs
+      - name: Probe Windows layout, input hooks & tray APIs
         run: |
           python -c "from retype.platform_win import WindowsLayoutManager; lm = WindowsLayoutManager(); print('Win layout:', lm.get_current_layout(), 'sources:', lm.get_sources())"
+          python -c "from retype.platform_win import WindowsInputMonitor; m = WindowsInputMonitor(); assert m._ready.wait(timeout=2.0), 'hook thread did not start'; assert m._h_kbd and m._h_mouse, f'invalid hooks: kbd={m._h_kbd!r} mouse={m._h_mouse!r}'; evs, _ = m.poll(timeout=0.05); m.close(); assert m._h_kbd is None and m._h_mouse is None, 'hooks not unhooked'; print('Win input hooks OK, polled:', len(evs))"
           python -c "from retype.tray import TrayController, create_tray; st = {'enabled': True, 'minor_typo_correction': True, 'toggle_hotkey': 'double_rshift', 'layout': 'us', 'switch_count': 0}; t = create_tray(TrayController(lambda: st, lambda v: None, lambda v: None, lambda h: None, lambda: None)); ok = t.start(); print('Win tray started:', ok); t.refresh(); t.stop()"
       - name: Build and smoke-test Windows PyInstaller bundle
         timeout-minutes: 10

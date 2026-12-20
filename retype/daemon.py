@@ -256,6 +256,13 @@ class RetypeDaemon:
         self.enabled = config.enabled
         self.running = False
 
+        # Initialize LanguageDetector (~8s wordfreq load) before creating platform
+        # backends so global low-level OS input hooks don't stall waiting on the GIL.
+        self.detector = (
+            detector
+            if detector is not None
+            else LanguageDetector(min_word_length=config.min_word_length)
+        )
         if layout_mgr is None or monitor is None or vkbd is None:
             p_layout, p_monitor, p_vkbd = create_platform_backends(config)
             self.layout_mgr = layout_mgr if layout_mgr is not None else p_layout
@@ -267,11 +274,6 @@ class RetypeDaemon:
             self.monitor = monitor
             self.vkbd = vkbd
             self._owns_vkbd = False
-        self.detector = (
-            detector
-            if detector is not None
-            else LanguageDetector(min_word_length=config.min_word_length)
-        )
         self._ipc_sock: Optional[socket.socket] = None
 
         # Modifier, held-key & word-buffer state

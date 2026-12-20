@@ -420,5 +420,192 @@ class TestEventGrabGate(unittest.TestCase):
         self.assertIsNone(_parse_ibus_engine_name("xkb:il:qwerty:heb"))
 
 
+def _load_platform_win_for_abi_test():
+    """Import retype.platform_win with Win32 branch active even on Linux/macOS."""
+    import ctypes
+    import importlib.util
+    import sys
+    import types
+    from pathlib import Path
+    from unittest import mock
+
+    if sys.platform == "win32":
+        import retype.platform_win as pw
+        return pw, None
+
+    class _FakeFunc:
+        def __init__(self, name: str) -> None:
+            self.name = name
+            self.argtypes = None
+            self.restype = None
+            self.calls = []
+
+        def __call__(self, *args):
+            self.calls.append(args)
+            if self.name == "CallNextHookEx":
+                return 0x123456789ABC
+            return 0
+
+    class _FakeWinDLL:
+        def __init__(self, name: str, use_last_error: bool = False) -> None:
+            self.dll_name = name
+            self.use_last_error = use_last_error
+            self._funcs = {}
+
+        def __getattr__(self, name: str) -> _FakeFunc:
+            if name not in self._funcs:
+                self._funcs[name] = _FakeFunc(name)
+            return self._funcs[name]
+
+    def _fake_winfunctype(restype, *argtypes):
+        def _factory(fn):
+            fn._restype_ = restype
+            fn._argtypes_ = argtypes
+            return fn
+        _factory._restype_ = restype
+        _factory._argtypes_ = argtypes
+        return _factory
+
+    class _FakeMSG(ctypes.Structure):
+        _fields_ = []
+
+    fake_wintypes = types.SimpleNamespace(
+        DWORD=ctypes.c_uint32,
+        WORD=ctypes.c_uint16,
+        LONG=ctypes.c_int32,
+        BOOL=ctypes.c_int32,
+        UINT=ctypes.c_uint32,
+        SHORT=ctypes.c_int16,
+        WPARAM=ctypes.c_uint64,
+        LPARAM=ctypes.c_int64,
+        HHOOK=ctypes.c_void_p,
+        HWND=ctypes.c_void_p,
+        HKL=ctypes.c_void_p,
+        HINSTANCE=ctypes.c_void_p,
+        LPDWORD=ctypes.POINTER(ctypes.c_uint32),
+        MSG=_FakeMSG,
+    )
+
+    dlls = []
+
+    def _make_dll(name: str, use_last_error: bool = False):
+        dll = _FakeWinDLL(name, use_last_error=use_last_error)
+        dlls.append(dll)
+        return dll
+
+    mod_path = Path(__file__).resolve().parent.parent / "retype" / "platform_win.py"
+    spec = importlib.util.spec_from_file_location("retype._test_platform_win_abi", mod_path)
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+
+    with mock.patch.object(sys, "platform", "win32"), \
+         mock.patch.object(ctypes, "wintypes", fake_wintypes, create=True), \
+         mock.patch.object(ctypes, "WinDLL", side_effect=_make_dll, create=True), \
+         mock.patch.object(ctypes, "WINFUNCTYPE", side_effect=_fake_winfunctype, create=True):
+        spec.loader.exec_module(mod)
+
+    return mod, dlls
+
+
+class TestWindowsHookABI(unittest.TestCase):
+    def test_win64_hookproc_and_signatures_preserve_64bit_values(self) -> None:
+        import ctypes
+        import sys
+
+        pw, dlls = _load_platform_win_for_abi_test()
+
+        # LRESULT must be pointer-sized on both 32-bit and 64-bit Windows
+        self.assertEqual(ctypes.sizeof(pw.LRESULT), ctypes.sizeof(ctypes.c_void_p))
+        if sys.platform == "win32":
+            self.assertEqual(pw.HOOKPROC._restype_, pw.LRESULT)
+        else:
+            self.assertEqual(pw.HOOKPROC._restype_, pw.LRESULT)
+            dll_names = [(d.dll_name, d.use_last_error) for d in dlls]
+            self.assertEqual(dll_names, [("user32", True), ("kernel32", True)])
+
+        # CallNextHookEx, SetWindowsHookExW, UnhookWindowsHookEx must have explicit signatures
+        for fn_name in ("CallNextHookEx", "SetWindowsHookExW", "UnhookWindowsHookEx"):
+            fn = getattr(pw.user32, fn_name)
+            self.assertIsNotNone(fn.argtypes, f"{fn_name} missing argtypes")
+            self.assertIsNotNone(fn.restype, f"{fn_name} missing restype")
+
+        # Verify pointer-sized types preserve values > 0xFFFFFFFF
+        big_val = 0x1_2345_6789
+        self.assertEqual(pw.user32.CallNextHookEx.restype(big_val).value, big_val)
+        self.assertEqual(pw.user32.CallNextHookEx.argtypes[2](big_val).value, big_val)
+        self.assertEqual(pw.user32.CallNextHookEx.argtypes[3](big_val).value, big_val)
+        self.assertEqual(pw.user32.SetWindowsHookExW.restype(big_val).value, big_val)
+        self.assertEqual(pw.user32.UnhookWindowsHookEx.argtypes[0](big_val).value, big_val)
+
+        # INPUT must include MOUSEINPUT so sizeof(INPUT) matches Win32 (40B on 64-bit, 28B on 32-bit)
+        expected_size = 40 if ctypes.sizeof(ctypes.c_void_p) == 8 else 28
+        self.assertEqual(ctypes.sizeof(pw.INPUT), expected_size)
+
+    def test_mouse_proc_fast_skips_mousemove_and_guards_callnexthookex(self) -> None:
+        from unittest import mock
+
+        from retype.keycodes import BTN_LEFT
+
+        pw, _ = _load_platform_win_for_abi_test()
+
+        with mock.patch.object(pw.WindowsInputMonitor, "_start_hook_thread"):
+            mon = pw.WindowsInputMonitor()
+        mon._h_mouse = 0xCAFE
+
+        with mock.patch.object(pw.user32, "CallNextHookEx", return_value=7) as m_next:
+            # WM_MOUSEMOVE (0x0200) must be fast-skipped without queueing
+            ret = mon._mouse_proc(0, 0x0200, 0x1_0000_0001)
+            self.assertEqual(ret, 7)
+            self.assertEqual(mon.read_nonblocking(), [])
+            m_next.assert_called_once_with(0xCAFE, 0, 0x0200, 0x1_0000_0001)
+
+            # WM_LBUTTONDOWN must enqueue BTN_LEFT
+            m_next.reset_mock()
+            ret = mon._mouse_proc(0, pw.WM_LBUTTONDOWN, 0x1_0000_0002)
+            self.assertEqual(ret, 7)
+            evs = mon.read_nonblocking()
+            self.assertEqual(len(evs), 1)
+            self.assertEqual(evs[0].code, BTN_LEFT)
+            self.assertTrue(evs[0].is_pointer)
+            m_next.assert_called_once_with(0xCAFE, 0, pw.WM_LBUTTONDOWN, 0x1_0000_0002)
+
+            # Even if queue.put raises, CallNextHookEx MUST still run
+            m_next.reset_mock()
+            with mock.patch.object(mon._queue, "put", side_effect=RuntimeError("boom")):
+                ret = mon._mouse_proc(0, pw.WM_LBUTTONDOWN, 0x1_0000_0003)
+            self.assertEqual(ret, 7)
+            m_next.assert_called_once_with(0xCAFE, 0, pw.WM_LBUTTONDOWN, 0x1_0000_0003)
+
+            # _kbd_proc must also still call CallNextHookEx on unexpected exception
+            m_next.reset_mock()
+            mon._h_kbd = 0xBEEF
+            with mock.patch.object(pw.ctypes, "cast", side_effect=RuntimeError("boom")):
+                ret = mon._kbd_proc(0, pw.WM_KEYDOWN, 0x1_0000_0004)
+            self.assertEqual(ret, 7)
+            m_next.assert_called_once_with(0xBEEF, 0, pw.WM_KEYDOWN, 0x1_0000_0004)
+
+    def test_daemon_initializes_detector_before_platform_backends(self) -> None:
+        from unittest import mock
+
+        from retype import daemon as daemon_mod
+        from retype.config import Config
+
+        order = []
+
+        def _fake_detector(*args, **kwargs):
+            order.append("detector")
+            return mock.MagicMock()
+
+        def _fake_backends(cfg):
+            order.append("backends")
+            return (mock.MagicMock(), mock.MagicMock(), mock.MagicMock())
+
+        with mock.patch.object(daemon_mod, "LanguageDetector", side_effect=_fake_detector), \
+             mock.patch.object(daemon_mod, "create_platform_backends", side_effect=_fake_backends):
+            daemon_mod.RetypeDaemon(Config())
+
+        self.assertEqual(order, ["detector", "backends"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
