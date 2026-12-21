@@ -14,7 +14,7 @@
     "db:migrate:remote": "wrangler d1 migrations apply retype-reports --remote"
   },
   "dependencies": {
-    "@uriv/chaff": "^0.4.49"
+    "@uriv/chaff": "^0.4.58"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20260401.0",
