@@ -1360,7 +1360,7 @@ mod win_tray {
     use std::ffi::c_void;
     use std::mem;
     use std::ptr;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicU8, AtomicUsize, Ordering};
     use std::sync::{Arc, Condvar, Mutex};
     use std::thread;
     use std::time::Duration;
@@ -1559,9 +1559,15 @@ mod win_tray {
         }
     }
 
-    unsafe fn make_hicon(active: bool) -> HICON {
+    unsafe fn make_hicon(active: bool, dx: isize, dy: isize, tint: Option<(u8, u8, u8)>) -> HICON {
         let size = 24usize;
-        let bgra = rgba_to_bgra(&render_icon_rgba(active, size));
+        let rgba = render_icon_rgba(active, size);
+        let rgba = if dx != 0 || dy != 0 || tint.is_some() {
+            shift_and_tint_rgba(&rgba, size, dx, dy, tint)
+        } else {
+            rgba
+        };
+        let bgra = rgba_to_bgra(&rgba);
         let mask_bytes = vec![0u8; size * size / 8];
         let hbm_color = CreateBitmap(
             size as i32,
@@ -1597,9 +1603,14 @@ mod win_tray {
     struct WinTrayShared {
         ctrl: Arc<TrayController>,
         stopping: AtomicBool,
+        shaking: AtomicBool,
         pending_notification: Mutex<Option<(String, String)>>,
         hicon_active: AtomicUsize,
         hicon_paused: AtomicUsize,
+        hicon_shake_left: AtomicUsize,
+        hicon_shake_right: AtomicUsize,
+        /// 0 = normal, 1 = shake left, 2 = shake right
+        shake_frame: AtomicU8,
     }
 
     static WIN_TRAY_STATE: Mutex<Option<Arc<WinTrayShared>>> = Mutex::new(None);
@@ -1617,10 +1628,16 @@ mod win_tray {
         nid.u_id = 1;
         nid.u_flags = NIF_MESSAGE | NIF_ICON | NIF_TIP;
         nid.u_callback_message = WM_TRAY;
-        nid.h_icon = if st.enabled {
-            shared.hicon_active.load(Ordering::Acquire) as HICON
-        } else {
-            shared.hicon_paused.load(Ordering::Acquire) as HICON
+        nid.h_icon = match shared.shake_frame.load(Ordering::Acquire) {
+            1 => shared.hicon_shake_left.load(Ordering::Acquire) as HICON,
+            2 => shared.hicon_shake_right.load(Ordering::Acquire) as HICON,
+            _ => {
+                if st.enabled {
+                    shared.hicon_active.load(Ordering::Acquire) as HICON
+                } else {
+                    shared.hicon_paused.load(Ordering::Acquire) as HICON
+                }
+            }
         };
         copy_wide(&mut nid.sz_tip, &tip);
         Shell_NotifyIconW(action, &nid);
@@ -1800,9 +1817,13 @@ mod win_tray {
                 shared: Arc::new(WinTrayShared {
                     ctrl,
                     stopping: AtomicBool::new(false),
+                    shaking: AtomicBool::new(false),
                     pending_notification: Mutex::new(None),
                     hicon_active: AtomicUsize::new(0),
                     hicon_paused: AtomicUsize::new(0),
+                    hicon_shake_left: AtomicUsize::new(0),
+                    hicon_shake_right: AtomicUsize::new(0),
+                    shake_frame: AtomicU8::new(0),
                 }),
                 hwnd: Arc::new(AtomicUsize::new(0)),
                 thread: None,
@@ -1825,14 +1846,22 @@ mod win_tray {
             let handle = thread::Builder::new()
                 .name("retype-win-tray".into())
                 .spawn(move || unsafe {
-                    let hicon_active = make_hicon(true);
-                    let hicon_paused = make_hicon(false);
+                    let hicon_active = make_hicon(true, 0, 0, None);
+                    let hicon_paused = make_hicon(false, 0, 0, None);
+                    let hicon_shake_left = make_hicon(true, -4, -2, Some((255, 195, 45)));
+                    let hicon_shake_right = make_hicon(true, 4, 2, Some((85, 225, 255)));
                     shared_bg
                         .hicon_active
                         .store(hicon_active as usize, Ordering::Release);
                     shared_bg
                         .hicon_paused
                         .store(hicon_paused as usize, Ordering::Release);
+                    shared_bg
+                        .hicon_shake_left
+                        .store(hicon_shake_left as usize, Ordering::Release);
+                    shared_bg
+                        .hicon_shake_right
+                        .store(hicon_shake_right as usize, Ordering::Release);
 
                     let hinst = GetModuleHandleW(ptr::null());
                     let cls_w = to_wide(&format!("RetypeTrayWnd_{}", std::process::id()));
@@ -1889,11 +1918,15 @@ mod win_tray {
                     }
 
                     hwnd_bg.store(0, Ordering::Release);
-                    if !hicon_active.is_null() {
-                        DestroyIcon(hicon_active);
-                    }
-                    if !hicon_paused.is_null() {
-                        DestroyIcon(hicon_paused);
+                    for hicon in [
+                        hicon_active,
+                        hicon_paused,
+                        hicon_shake_left,
+                        hicon_shake_right,
+                    ] {
+                        if !hicon.is_null() {
+                            DestroyIcon(hicon);
+                        }
                     }
                 })
                 .ok();
@@ -1936,21 +1969,39 @@ mod win_tray {
         }
 
         fn shake(&mut self) {
-            if let Some(ref h) = self.ksni_handle {
-                if self.shaking.swap(true, Ordering::SeqCst) {
-                    return;
-                }
-                let handle = h.clone();
-                let flag = Arc::clone(&self.shaking);
-                std::thread::spawn(move || {
+            if self.hwnd.load(Ordering::Acquire) == 0 {
+                return;
+            }
+            if self.shared.shaking.swap(true, Ordering::SeqCst) {
+                return;
+            }
+            let shared = Arc::clone(&self.shared);
+            let hwnd_arc = Arc::clone(&self.hwnd);
+            if thread::Builder::new()
+                .name("retype-win-tray-shake".into())
+                .spawn(move || {
                     for frame in [1u8, 2, 1, 2, 1, 2, 0] {
-                        handle.update(move |t| t.shake_frame = frame);
+                        if shared.stopping.load(Ordering::Acquire) {
+                            break;
+                        }
+                        shared.shake_frame.store(frame, Ordering::Release);
+                        let h = hwnd_arc.load(Ordering::Acquire) as HWND;
+                        if h.is_null() {
+                            break;
+                        }
+                        unsafe {
+                            PostMessageW(h, WM_REFRESH, 0, 0);
+                        }
                         if frame != 0 {
-                            std::thread::sleep(std::time::Duration::from_millis(90));
+                            thread::sleep(Duration::from_millis(90));
                         }
                     }
-                    flag.store(false, Ordering::SeqCst);
-                });
+                    shared.shake_frame.store(0, Ordering::Release);
+                    shared.shaking.store(false, Ordering::SeqCst);
+                })
+                .is_err()
+            {
+                self.shared.shaking.store(false, Ordering::SeqCst);
             }
         }
 
