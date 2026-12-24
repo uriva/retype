@@ -1,6 +1,6 @@
 [package]
 name = "retype"
-version = "0.3.11"
+version = "0.3.12"
 edition = "2021"
 description = "100% local desktop autocorrect and automatic keyboard language switching (Rust rewrite)"
 license = "MIT"
