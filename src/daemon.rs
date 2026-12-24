@@ -144,6 +144,22 @@ fn install_signal_handlers() {
     }
 }
 
+fn word_matches_layout(word: &str, layout: Layout) -> bool {
+    let mut has_us = false;
+    let mut has_il = false;
+    for c in word.chars() {
+        if c.is_ascii_alphabetic() {
+            has_us = true;
+        } else if ('\u{05d0}'..='\u{05ea}').contains(&c) {
+            has_il = true;
+        }
+    }
+    match layout {
+        Layout::Us => has_us && !has_il,
+        Layout::Il => has_il && !has_us,
+    }
+}
+
 pub struct RetypeDaemon {
     pub config: Config,
     pub detector: LanguageDetector,
@@ -281,6 +297,15 @@ impl RetypeDaemon {
             self.prev_words.pop_front();
         }
         self.prev_words.push_back(w);
+    }
+
+    /// Count consecutive trailing words in `prev_words` whose script matches `layout`.
+    fn context_word_count(&self, layout: Layout) -> usize {
+        self.prev_words
+            .iter()
+            .rev()
+            .take_while(|w| word_matches_layout(w, layout))
+            .count()
     }
 
     fn update_prev_word_entry(&mut self, text: &str, trigger_ks: KeyStroke, layout: Layout) {
@@ -518,10 +543,13 @@ impl RetypeDaemon {
         if idle_core_len >= 3
             && !self.detector.is_common_prefix(&self.word_buf, cur_layout)
         {
-            if let Some(dec) = self
-                .detector
-                .detect(&self.word_buf, cur_layout, &self.enabled_layouts)
-            {
+            let ctx_words = self.context_word_count(cur_layout);
+            if let Some(dec) = self.detector.detect_switch(
+                &self.word_buf,
+                cur_layout,
+                &self.enabled_layouts,
+                ctx_words,
+            ) {
                 self.switch_word(backend, &dec, None, "Idle switch");
                 return;
             }
@@ -910,8 +938,16 @@ impl RetypeDaemon {
                 && (!self.buf_poisoned || self.word_buf.len() >= 4)
             {
                 let cur_layout = backend.current_layout();
+                let ctx_words = self.context_word_count(cur_layout);
                 let switch_dec = fixable
-                    .then(|| self.detector.detect(&self.word_buf, cur_layout, &self.enabled_layouts))
+                    .then(|| {
+                        self.detector.detect_switch(
+                            &self.word_buf,
+                            cur_layout,
+                            &self.enabled_layouts,
+                            ctx_words,
+                        )
+                    })
                     .flatten()
                     .filter(|dec| {
                         if !self.buf_poisoned {
@@ -1803,6 +1839,67 @@ mod tests {
         assert!(daemon2.buf_poisoned);
         type_text(&mut daemon2, &mut backend2, "teh ");
         assert_eq!(backend2.screen, "helloteh ");
+    }
+
+    #[test]
+    fn switch_detection_uses_layout_matching_context_words() {
+        // Negative: short English typo after English context must not false-switch to Hebrew.
+        let mut daemon = make_test_daemon();
+        daemon.config.mid_word_switch = false;
+        let mut backend = MockBackend::new(Layout::Us);
+        type_text(&mut daemon, &mut backend, "good morning arh ");
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "good morning arh ");
+
+        // Same guard on the idle-correction switch path.
+        let mut idle_daemon = make_test_daemon();
+        idle_daemon.config.mid_word_switch = false;
+        let mut idle_backend = MockBackend::new(Layout::Us);
+        type_text(&mut idle_daemon, &mut idle_backend, "good morning arh");
+        assert_eq!(idle_daemon.context_word_count(Layout::Us), 2);
+        idle_daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));
+        idle_daemon.try_idle_correction(&mut idle_backend);
+        assert_eq!(idle_backend.layout, Layout::Us);
+        assert_eq!(idle_backend.screen, "good morning arh");
+
+        // Positive US -> IL: clear Hebrew words still switch at word boundary after English context.
+        for (keys, expected_he) in [
+            ("akuo ", "שלום "),
+            ("yuc ", "טוב "),
+            ("zv ", "זה "),
+            ("crur ", "ברור "),
+        ] {
+            let mut d = make_test_daemon();
+            d.config.mid_word_switch = false;
+            let mut b = MockBackend::new(Layout::Us);
+            type_text(&mut d, &mut b, "good morning ");
+            assert_eq!(d.context_word_count(Layout::Us), 2);
+            type_text(&mut d, &mut b, keys);
+            assert_eq!(b.layout, Layout::Il, "expected US->IL switch for {keys:?}");
+            assert_eq!(b.screen, format!("good morning {expected_he}"));
+        }
+
+        // Positive IL -> US: clear English word still switches at word boundary after Hebrew context.
+        let mut il_daemon = make_test_daemon();
+        il_daemon.config.mid_word_switch = false;
+        let mut il_backend = MockBackend::new(Layout::Il);
+        type_text(&mut il_daemon, &mut il_backend, "akuo yuc ");
+        assert_eq!(il_daemon.context_word_count(Layout::Il), 2);
+        type_text(&mut il_daemon, &mut il_backend, "hello ");
+        assert_eq!(il_backend.layout, Layout::Us);
+        assert_eq!(il_backend.screen, "שלום טוב hello ");
+
+        // Only consecutive trailing words matching the current layout count as context.
+        let mut ctx_daemon = make_test_daemon();
+        ctx_daemon.push_prev_word("hello".to_string());
+        ctx_daemon.push_prev_word("שלום".to_string());
+        ctx_daemon.push_prev_word("טוב".to_string());
+        assert_eq!(ctx_daemon.context_word_count(Layout::Il), 2);
+        assert_eq!(ctx_daemon.context_word_count(Layout::Us), 0);
+        ctx_daemon.push_prev_word("123".to_string());
+        assert_eq!(ctx_daemon.context_word_count(Layout::Il), 0);
+        ctx_daemon.push_prev_word("don't".to_string());
+        assert_eq!(ctx_daemon.context_word_count(Layout::Us), 1);
     }
 
     /// A text field plus the event queue between it and the daemon.
