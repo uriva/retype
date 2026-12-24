@@ -407,3 +407,97 @@ fn standalone_spelling_list_respects_case_and_ignored_words() {
         assert!(suggest(word).is_none(), "unexpected change to {word}");
     }
 }
+
+#[test]
+fn guards_ues_and_meidval_and_fixes_contractions_and_long_oov() {
+    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+
+    // #230: 3-char swap with strong adjacent-key substitution rival (`ues` = `use` vs `yes`)
+    let k_ues = string_to_keystrokes("ues", Layout::Us).unwrap();
+    assert!(
+        det.suggest_minor_typo(&k_ues, Layout::Us, &[]).is_none(),
+        "Must not blindly guess 'ues' -> 'use' without context"
+    );
+    let ctx_use: Vec<String> = ["i", "want", "to"].iter().map(|s| s.to_string()).collect();
+    assert_eq!(
+        det.suggest_minor_typo(&k_ues, Layout::Us, &ctx_use)
+            .map(|d| d.to_text)
+            .as_deref(),
+        Some("use")
+    );
+
+    // #247: 2-edit contextual rival guard (`meidval` must not become `medical` when `medieval` competes)
+    let k_for = string_to_keystrokes("for", Layout::Us).unwrap();
+    let k_meidval = string_to_keystrokes("meidval", Layout::Us).unwrap();
+    let prev_earlier: Vec<String> = ["castle", "scenario"].iter().map(|s| s.to_string()).collect();
+    let prev_full: Vec<String> = ["castle", "scenario", "for"]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    assert!(
+        det.suggest_context_typo(&k_for, &k_meidval, Layout::Us, &prev_earlier)
+            .is_none(),
+        "resolve_oov must not replace 'meidval' with 'medical'"
+    );
+    assert!(
+        det.suggest_minor_typo(&k_meidval, Layout::Us, &prev_full)
+            .is_none(),
+        "Contextual OOV rescue must not replace 'meidval' with 'medical'"
+    );
+
+    // #238 & #297: contraction `;` graze next to `'` and internal adjacent-key insertion
+    for (bad, good) in [
+        ("don';t", "don't"),
+        ("Don';t", "Don't"),
+        ("it';s", "it's"),
+        ("can;'t", "can't"),
+        ("dopesn't", "doesn't"),
+        ("coulfdn't", "couldn't"),
+    ] {
+        let ks = string_to_keystrokes(bad, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(good),
+            "Expected {bad:?} -> {good:?}"
+        );
+    }
+    for safe_contr in ["doesn't", "don't", "pet's", "Sue's", "User's", "foo';"] {
+        let ks = string_to_keystrokes(safe_contr, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "Must not alter {safe_contr:?}"
+        );
+    }
+
+    // #242 & #292: long (9+ char) OOV 1-edit words with strong MLP/CharLM evidence
+    for (bad, good) in [
+        ("dropdowbn", "dropdown"),
+        ("orchestartor", "orchestrator"),
+    ] {
+        let ks = string_to_keystrokes(bad, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(good),
+            "Expected {bad:?} -> {good:?}"
+        );
+    }
+    for safe_long in [
+        "Dropdowbn",
+        "Orchestartor",
+        "kubernetes",
+        "postgresql",
+        "importante",
+        "entwicklung",
+        "safescript",
+    ] {
+        let ks = string_to_keystrokes(safe_long, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "Must not alter {safe_long:?}"
+        );
+    }
+}

@@ -1104,10 +1104,28 @@ impl RetypeDaemon {
                     && self.word_buf.len() >= 4
                 {
                     let cur_layout = backend.current_layout();
-                    if let Some(dec) = self.detector.detect_mid_word(
+                    let ctx_words = self
+                        .prev_words
+                        .iter()
+                        .rev()
+                        .take_while(|w| {
+                            let core = strip_outer_punct(w, cur_layout);
+                            !core.is_empty()
+                                && match cur_layout {
+                                    Layout::Us => core
+                                        .chars()
+                                        .all(|c| c.is_ascii_alphabetic() || c == '\''),
+                                    Layout::Il => core
+                                        .chars()
+                                        .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
+                                }
+                        })
+                        .count();
+                    if let Some(dec) = self.detector.detect_prefix(
                         &self.word_buf,
                         cur_layout,
                         &self.enabled_layouts,
+                        ctx_words,
                     ) {
                         // One attempt per word: if it can't be applied, the word boundary retries.
                         self.mid_switched = true;
@@ -2162,5 +2180,28 @@ mod tests {
         daemon.run(&mut app);
         assert!(app.text.starts_with("שלום "), "{}", app.text);
         assert_eq!((app.holds, app.batches), (0, 0));
+    }
+
+    #[test]
+    fn mid_word_switch_uses_context_words_to_avoid_nthi_fp() {
+        let (mut daemon, mut app) = (TestDaemon::new(true), FakeBackend::new(false));
+        for ch in "not spy bot no nthing ".chars() {
+            app.press(&ch.to_string());
+            daemon.run(&mut app);
+        }
+        assert_eq!(app.layout, Layout::Us);
+        assert!(
+            !app.text.contains("מאין"),
+            "Must not mid-word switch 'nthi' -> 'מאין' in English context: {:?}",
+            app.text
+        );
+
+        // Real Hebrew switch mid-sentence still works cleanly
+        for ch in "akuo ".chars() {
+            app.press(&ch.to_string());
+            daemon.run(&mut app);
+        }
+        assert_eq!(app.layout, Layout::Il);
+        assert!(app.text.ends_with("שלום "), "got {:?}", app.text);
     }
 }

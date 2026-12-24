@@ -1257,6 +1257,18 @@ fn resolve_oov(
     {
         return None;
     }
+    // For 2+-edit neural-oov candidates, require a clear raw contextual log-prob margin over
+    // competing plausible 2-edit dictionary words (e.g. `meidval`: `medical` vs `medieval`).
+    if al1.dl_ops >= 2
+        && scored.iter().skip(1).any(|(_, lp2, _, _, z2, al2)| {
+            al2.dl_ops == 2
+                && *z2 >= 3.5
+                && al2.cost <= al1.cost + 0.40
+                && (lp1 - lp2) < 2.5
+        })
+    {
+        return None;
+    }
 
     // Protect lowercase missed-space merges of 'i' + attested English word
     if layout == Layout::Us
