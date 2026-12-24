@@ -148,7 +148,7 @@ const EN_TOP2_FUNCS: &[&str] = &[
     "up", "if", "no", "do", "go", "me", "us",
 ];
 
-fn lookup_en_common_misspelling(word: &str) -> Option<&'static str> {
+pub(crate) fn lookup_en_common_misspelling(word: &str) -> Option<&'static str> {
     Some(match word {
         "aafaik" => "afaik",
         "aasap" => "asap",
@@ -1132,7 +1132,12 @@ fn resolve_oov(
 ) -> Option<ContextSuggestion> {
     let t_chars: Vec<char> = typed.chars().collect();
     let t_len = t_chars.len();
-    if prev_words.is_empty() || t_len < 4 || is_proper_prefix || other_layout_zipf >= 2.5 {
+    if prev_words.is_empty()
+        || t_len < 4
+        || typed.contains('-')
+        || is_proper_prefix
+        || other_layout_zipf >= 2.5
+    {
         return None;
     }
 
@@ -3852,6 +3857,10 @@ pub fn suggest_context_typo(
                     resolve_oov(det, ctx_he, Layout::Il, &ctx_prev_he, &l2, is_pref_he, other_z_he)
                 {
                     if he_ctx.target != l2 && !det.ignore_words.contains(&he_ctx.target) {
+                        // Explicit phrase rules ran first. Prefer a standalone fix to a context guess.
+                        if let Some(fix) = det.suggest_minor_typo(cur_keys, layout, &[]) {
+                            return Some((fix, false));
+                        }
                         let fixed_w2 = format!("{}{}{}", &w2[..c2_start], he_ctx.target, &w2[c2_end..]);
                         if fixed_w2 != w2 && string_to_keystrokes(&fixed_w2, layout).is_some() {
                             return Some((
@@ -4147,6 +4156,10 @@ pub fn suggest_context_typo(
                 resolve_oov(det, ctx_en, Layout::Us, &ctx_prev_en, &l2, is_pref_en, other_z_en)
             {
                 if en_ctx.target != l2 && !det.ignore_words.contains(&en_ctx.target) {
+                    // Explicit phrase rules ran first. Prefer a standalone fix to a context guess.
+                    if let Some(fix) = det.suggest_minor_typo(cur_keys, layout, &[]) {
+                        return Some((fix, false));
+                    }
                     let fixed_w2 = format!("{}{}{}", &w2[..c2_start], en_ctx.target, &w2[c2_end..]);
                     if fixed_w2 != w2 && string_to_keystrokes(&fixed_w2, layout).is_some() {
                         return Some((

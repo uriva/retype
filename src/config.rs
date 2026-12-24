@@ -83,6 +83,7 @@ pub struct Config {
     pub min_word_length: usize,
     pub mid_word_switch: bool,
     pub idle_correction_ms: u64,
+    /// Linux and macOS only.
     pub switch_on_shortcut: bool,
     pub minor_typo_correction: bool,
     pub toggle_hotkey: String,
@@ -97,6 +98,8 @@ pub struct Config {
     pub pre_delete_settle_ms: f64,
     pub switch_settle_ms: f64,
     pub switch_timeout_ms: f64,
+    /// Windows: also treat keys injected by other software as typing. Read at daemon start.
+    pub accept_injected_keys: bool,
     pub verbose: bool,
 }
 
@@ -122,6 +125,7 @@ impl Default for Config {
             pre_delete_settle_ms: 12.0,
             switch_settle_ms: 25.0,
             switch_timeout_ms: 300.0,
+            accept_injected_keys: false,
             verbose: false,
         }
     }

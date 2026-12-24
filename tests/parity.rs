@@ -391,3 +391,19 @@ fn fixes_webnoise_ctx_and_contraction_adj_sub_safely() {
         );
     }
 }
+
+#[test]
+fn standalone_spelling_list_respects_case_and_ignored_words() {
+    let mut ignore = FxHashSet::default();
+    ignore.insert("recomend".to_string());
+    let det = LanguageDetector::load(&models_dir(), 2, ignore).unwrap();
+    let suggest = |word: &str| {
+        let keys = string_to_keystrokes(word, Layout::Us).unwrap();
+        det.suggest_minor_typo(&keys, Layout::Us, &[]).map(|t| t.to_text)
+    };
+    assert_eq!(suggest("recieve").as_deref(), Some("receive"));
+    assert_eq!(suggest("Definately").as_deref(), Some("Definitely"));
+    for word in ["recomend", "Ture", "ReCieve", "receive", "user_id"] {
+        assert!(suggest(word).is_none(), "unexpected change to {word}");
+    }
+}

@@ -8,6 +8,7 @@
 use rustc_hash::FxHashSet;
 
 use crate::detector::{LanguageDetector, TypoDecision};
+use crate::detector_space_ctx::lookup_en_common_misspelling;
 use crate::keyboard_align::{alphabet_chars, key_distance};
 use crate::keycodes::{render_keystrokes, KeyStroke, Layout};
 use crate::neural_lm::NeuralCharLM;
@@ -627,7 +628,9 @@ fn try_context_real_word_fix(
     } else if is_webnoise {
         (7.5, -8.0)
     } else {
-        (5.5, -7.5)
+        // A common neighbour can outscore an uncommon real word ("rook"
+        // vs "room") even in a valid sentence.
+        (10.0, -7.5)
     };
     let engine = det.typo_engine(layout);
     let aligned = engine.retrieve_and_align(lower, 8);
@@ -812,6 +815,9 @@ fn suggest_minor_typo_inner(
     {
         return None;
     }
+    if layout == Layout::Us && matches!(lower.as_str(), "tbh" | "sdk" | "otp") {
+        return None;
+    }
     if lower.contains('"') {
         return None;
     }
@@ -880,6 +886,24 @@ fn suggest_minor_typo_inner(
 
     let cur_z = wf.zipf(&lower);
     let mut cur_lm_cache: Option<f32> = None;
+
+    // Classic English misspellings (`definately` -> `definitely`, `recieve` -> `receive`)
+    if layout == Layout::Us && !(is_title && lower == "ture") {
+        if let Some(best) = lookup_en_common_misspelling(&lower) {
+            let bz = wf.zipf(best);
+            let dlm = lm.mean_log_prob(best) - lm.mean_log_prob(&lower);
+            return make_decision(
+                layout,
+                &raw,
+                lead,
+                core,
+                trail,
+                best,
+                "spell",
+                format!("typo:spell(z:{cur_z:.1}->{bz:.1}, Δlm:{dlm:+.2})"),
+            );
+        }
+    }
 
     // 3-char English typos: swaps (`teh`->`the`, `cna`->`can`), omitted double (`lok`->`look`),
     // trailing adjacent graze (`myt`->`my`), internal adjacent graze (`mty`->`my`).
@@ -1247,7 +1271,10 @@ fn suggest_minor_typo_inner(
     let is_strong_compound = cur_z == 0.0 && split_z >= 4.4;
     let is_morph = is_valid_morph_form(&lower, layout, &engine.index.word_to_zipf, false);
 
-    if !is_strong_compound && !is_morph {
+    // A plausible split ("pre"+"son") or suffix ("refuse"+"ed") alone
+    // doesn't prove the input is a compound or an inflection.
+    let protected = is_strong_compound || is_morph;
+    if !protected || (cur_z == 0.0 && clen >= 5 && !is_title) {
         if let Some((best, bz, dlm)) = pick_best(
             &cands_rs,
             &lower,
@@ -1290,7 +1317,22 @@ fn suggest_minor_typo_inner(
                     ambiguous_4 = true;
                 }
             }
-            if !ambiguous_4 {
+            if ambiguous_4 {
+                return None;
+            }
+            if !protected
+                || (bz >= 4.2
+                    && !det.ignore_words.contains(&best)
+                    && det.suggest_missing_space_typo(keys, layout).is_none()
+                    // Possible inflections need stronger evidence when a
+                    // different common word is also just one edit away.
+                    && (!is_morph
+                        || dlm >= 0.50
+                        || !has_dl1_rival(
+                            &chars, &lower, &best, 3.5, &cands_rep, &cands_swap, &cands_omit,
+                            layout, wf,
+                        )))
+            {
                 return make_decision(
                     layout,
                     &raw,
@@ -1302,7 +1344,6 @@ fn suggest_minor_typo_inner(
                     format!("typo:{kind}(z:{cur_z:.1}->{bz:.1}, Δlm:{dlm:+.2})"),
                 );
             }
-            return None;
         }
     }
 
@@ -1668,6 +1709,15 @@ fn suggest_minor_typo_inner(
         };
         let min_z_over_omit: f32 = if cur_z > 0.0 { 3.5 } else { 2.8 };
 
+        // Only lower the frequency floor for internal omissions with
+        // stronger evidence below. Short words need a clear winner.
+        let floor = match clen {
+            _ if layout != Layout::Us || is_title || cur_z != 0.0 => min_z_omit,
+            4 => 5.0,
+            6 => 4.0,
+            7 if split_z < 3.3 => 3.1,
+            _ => min_z_omit,
+        };
         if let Some((best, bz, dlm)) = pick_best(
             &cands_omit,
             &lower,
@@ -1675,7 +1725,7 @@ fn suggest_minor_typo_inner(
             &mut cur_lm_cache,
             wf,
             lm,
-            min_z_omit,
+            floor,
             1.3,
             min_z_over_omit,
             min_dlm_omit,
@@ -1685,7 +1735,20 @@ fn suggest_minor_typo_inner(
                 .iter()
                 .map(|rc| wf.zipf(rc))
                 .fold(0.0f32, f32::max);
-            if rival_rs_z < (bz - 0.5).max(3.5) {
+            let supported = bz >= min_z_omit
+                || (best.starts_with(chars[0])
+                    && best.ends_with(chars[clen - 1])
+                    && match clen {
+                        4 => !cands_omit.iter().any(|w| w != &best && wf.zipf(w) >= 3.0),
+                        _ => dlm >= 0.75,
+                    }
+                    && !det.ignore_words.contains(&best)
+                    && det.suggest_missing_space_typo(keys, layout).is_none()
+                    // Don't insert a letter when a more common word is one key away.
+                    && !engine.retrieve_and_align(&lower, 8).iter().any(|(_, z, al)| {
+                        *z >= bz && al.dl_ops == 1 && al.sub_adj == 1
+                    }));
+            if supported && rival_rs_z < (bz - 0.5).max(3.5) {
                 return make_decision(
                     layout,
                     &raw,
@@ -2434,8 +2497,20 @@ fn suggest_minor_typo_inner(
             && US_LEAD_INS_PROTECTED.contains(chars[0])
             && pred.prob < threshold;
 
+        // Allow one adjacent-key substitution below the global threshold
+        // only with independent character-model and frequency support.
+        let nearby = !is_title
+            && cur_z == 0.0
+            && split_z < 3.3
+            && pred.align.dl_ops == 1
+            && pred.align.sub_adj == 1
+            && pred.prob >= 0.82
+            && delta_lm >= 0.6
+            && pred.target_zipf >= 4.0
+            && !det.ignore_words.contains(&pred.target);
         if !lead_protected
             && (pred.prob >= threshold
+                || nearby
                 || strong_oov_1edit
                 || strong_oov_swap_or_double
                 || strong_oov_rot3

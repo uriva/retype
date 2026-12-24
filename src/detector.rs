@@ -137,9 +137,13 @@ impl LanguageDetector {
 
         let mlp_en = models_dir.join("typo_mlp_en.npz");
         let mlp_he = models_dir.join("typo_mlp_he.npz");
-        // Pre-warm both skip-bigram indexes eagerly at startup (takes ~20ms in Rust, zero mid-typing stall!)
+        // Build the skip-bigram and prefix indexes at startup so no keystroke has to wait for them.
         let typo_en = NoisyChannelTypoEngine::build(Layout::Us, &wf_en, Some(&mlp_en));
         let typo_he = NoisyChannelTypoEngine::build(Layout::Il, &wf_he, Some(&mlp_he));
+
+        for (wf, layout) in [(&wf_en, Layout::Us), (&wf_he, Layout::Il)] {
+            crate::detector_switch::prefix_index(wf, layout);
+        }
 
         Ok(Self {
             min_word_length: min_word_length.max(2),

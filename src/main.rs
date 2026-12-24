@@ -113,7 +113,7 @@ fn cmd_bench() -> ExitCode {
         }
     };
     let init_ms = t0.elapsed().as_secs_f64() * 1000.0;
-    println!("init (incl. BOTH SkipBigramIndexes pre-warmed): {init_ms:.1}ms");
+    println!("init (incl. typo and prefix indexes): {init_ms:.1}ms");
 
     let words = [
         "hello",

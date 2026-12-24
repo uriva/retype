@@ -1,0 +1,97 @@
+//! Exercise the public detector with the shipped dictionaries and neural models.
+use retype::detector::LanguageDetector;
+use retype::keycodes::{string_to_keystrokes, Layout};
+use std::path::Path;
+
+fn detector() -> LanguageDetector {
+    LanguageDetector::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("models"),
+        2,
+        ["sotry".to_owned()].into_iter().collect(),
+    )
+    .unwrap()
+}
+
+#[test]
+fn single_edits_survive_misleading_splits_and_suffixes() {
+    let detector = detector();
+    for (layout, input, expected) in [
+        (Layout::Us, "preson", "person"),
+        (Layout::Us, "refuseed", "refused"),
+        (Layout::Us, "oten", "often"),
+        (Layout::Us, "signls", "signals"),
+        (Layout::Us, "fimished", "finished"),
+        (Layout::Il, "בשיראל", "בישראל"),
+        (Layout::Il, "מששום", "משום"),
+    ] {
+        let keys = string_to_keystrokes(input, layout).unwrap();
+        let fix = detector.suggest_minor_typo(&keys, layout, &[]);
+        assert_eq!(fix.map(|d| d.to_text).as_deref(), Some(expected), "{input}");
+    }
+}
+
+#[test]
+fn ambiguous_words_names_and_abbreviations_are_left_alone() {
+    let detector = detector();
+    for word in ["השירר", "כנונה"] {
+        let keys = string_to_keystrokes(word, Layout::Il).unwrap();
+        assert!(
+            detector
+                .suggest_minor_typo(&keys, Layout::Il, &[])
+                .is_none(),
+            "{word}"
+        );
+    }
+    for word in [
+        "baed", "sctors", "shippes", "hwo", "fomr", "elates", "blocage", "bilings", "gorilas",
+        "comandos", "sotry", "tbh", "sdk", "otp",
+    ] {
+        let keys = string_to_keystrokes(word, Layout::Us).unwrap();
+        assert!(
+            detector
+                .detect(&keys, Layout::Us, &[Layout::Us, Layout::Il])
+                .is_none(),
+            "{word}"
+        );
+        assert!(
+            detector
+                .suggest_minor_typo(&keys, Layout::Us, &[])
+                .is_none(),
+            "{word}"
+        );
+    }
+
+    // Standalone `tbh` stays English, but still back-corrects to `אני` before Hebrew.
+    let tbh_keys = string_to_keystrokes("tbh", Layout::Us).unwrap();
+    assert!(detector.should_back_correct(&tbh_keys, Layout::Us, Layout::Il));
+}
+
+#[test]
+fn context_preserves_real_words_and_prefers_clear_single_word_fixes() {
+    let detector = detector();
+    for (prefix, typed, expected) in [
+        ("he moved his", "rook", "rook"),
+        ("the pig ate from the", "trough", "trough"),
+        ("she baked a", "tart", "tart"),
+        ("a cup of", "latte", "latte"),
+        ("wind from the", "north-east", "north-east"),
+        ("number and", "squarse", "squares"),
+        ("a musical", "ntation", "notation"),
+        ("i'd like", "tot", "to"),
+    ] {
+        let context: Vec<_> = prefix.split_whitespace().map(str::to_owned).collect();
+        let (prev, earlier) = context.split_last().unwrap();
+        let prev_keys = string_to_keystrokes(prev, Layout::Us).unwrap();
+        let keys = string_to_keystrokes(typed, Layout::Us).unwrap();
+        let result = match detector.suggest_context_typo(&prev_keys, &keys, Layout::Us, earlier) {
+            Some((fix, replace_previous)) => {
+                assert!(!replace_previous, "{prefix} {typed}");
+                fix.to_text
+            }
+            None => detector
+                .suggest_minor_typo(&keys, Layout::Us, &context)
+                .map_or_else(|| typed.to_owned(), |fix| fix.to_text),
+        };
+        assert_eq!(result, expected, "{prefix} {typed}");
+    }
+}

@@ -28,8 +28,10 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
   - Seamlessly handles bilingual sentences like `אני עובד על github עכשיו` or `I love שלום today`, and back-corrects ambiguous/short prefixes once the next word confirms the switch (`fi kdnrh` → `כן לגמרי`, `דם ן איןמל` → `so i think`).
 - **Keyboard shortcuts in Hebrew:**
   - On Linux pass-through mode, `Ctrl+c`, `Ctrl+v`, `Ctrl+x l` (chord shortcuts), `Ctrl+Shift+C`, and `Alt` shortcuts automatically switch to Latin *before* the app sees them — leaving `Super+*`, `AltGr+*`, and navigation/zoom shortcuts untouched.
+  - On Windows, `Ctrl` and `Alt` shortcuts do not flip the keyboard layout.
 - **Zero-FP neural & contextual typo fixes (opt-out):**
   - Enabled by default (`minor_typo_correction: true`) and toggleable anytime from the taskbar or `retype typos off`. Uses physical keyboard alignment, keystroke overlap timing, and `ContextGRU-LM` to fix rollovers (`wroks` → `works`), omissions (`personal assitance` → `personal assistance`), and real-word context slips (`where ware you` → `where are you`, `humans shoud be` → `humans should be`, `זה מבאמת` → `זה באמת`) without touching slang, code, or real words.
+  - Fixes common English misspellings such as `definately` and `recieve` from a built-in list.
 - **Taskbar / menu bar icon & customizable keyboard toggle (all OSes):**
   - Native zero-dependency tray icon on **Linux** (GNOME/KDE/Waybar StatusNotifierItem), **macOS** (menu bar `NSStatusBar`), and **Windows** (system tray) to pause/resume, opt out of typo fixes, pick a keyboard-only toggle key (Double-tap Right/Left Shift, Right/Left Ctrl, Right Alt, Scroll Lock, Pause, or Disabled), or quit cleanly.
 - **Fast-typing & rollover safe:** Single-stream `EVIOCGRAB → uinput` pass-through on Linux guarantees zero race conditions even at 200 WPM overlapping rollover.
@@ -113,6 +115,14 @@ retype updates off|on     # Disable or re-enable periodic anonymous update notif
 retype logs               # Follow systemd user service logs (Linux)
 retype restart            # Restart systemd user service (Linux)
 ```
+
+On Windows, Retype ignores keys injected by other software, so it leaves text expanders and password managers alone. If you type through a remote-desktop tool or on-screen keyboard, set `"accept_injected_keys": true` in `%APPDATA%\retype\config.json` and restart Retype.
+
+## Windows typing during a correction
+
+Retype holds new keystrokes for up to one second while applying a correction. It checks the layout switch before replacing text, then replays pending typing. If an editing key has already moved the cursor, Retype skips the correction.
+
+When Enter ends a word, Retype checks the word before delivering Enter to the app. If Enter already reached the app, Retype skips the edit to avoid sending a second message.
 
 ## Development & Tests
 
