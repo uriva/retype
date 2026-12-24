@@ -47,15 +47,20 @@ pub const ID_OPEN_ACCESSIBILITY: i32 = 9;
 pub const ID_REPORT_SETTINGS: i32 = 10;
 pub const ID_UPDATE_AVAILABLE: i32 = 11;
 pub const ID_CHECK_UPDATES: i32 = 12;
+pub const ID_LAYOUT_SWITCHING: i32 = 14;
 pub const ID_HOTKEY_BASE: i32 = 100; // 100 + index in TOGGLE_HOTKEY_OPTIONS
 
+const LAYOUT_SWITCHING_LABEL: &str = "Switch Hebrew / English Automatically";
+
 /// Snapshot of daemon state rendered by the native tray menu and status indicator.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct TrayState {
     pub enabled: bool,
+    pub layout_switching: bool,
     pub minor_typo_correction: bool,
     pub toggle_hotkey: String,
     pub layout: String,
+    pub correction_count: u64,
     pub autostart_supported: bool,
     pub autostart_enabled: bool,
     pub needs_accessibility: bool,
@@ -69,9 +74,11 @@ impl Default for TrayState {
     fn default() -> Self {
         Self {
             enabled: true,
+            layout_switching: true,
             minor_typo_correction: true,
             toggle_hotkey: "double_rshift".to_string(),
             layout: "?".to_string(),
+            correction_count: 0,
             autostart_supported: false,
             autostart_enabled: false,
             needs_accessibility: false,
@@ -97,6 +104,7 @@ pub fn update_available_label(state: &TrayState) -> String {
 pub struct TrayController {
     pub get_state: Arc<dyn Fn() -> TrayState + Send + Sync>,
     pub set_enabled: Arc<dyn Fn(bool) + Send + Sync>,
+    pub set_layout_switching: Arc<dyn Fn(bool) + Send + Sync>,
     pub set_minor_typo_correction: Arc<dyn Fn(bool) + Send + Sync>,
     pub set_toggle_hotkey: Arc<dyn Fn(&str) + Send + Sync>,
     pub request_quit: Arc<dyn Fn() + Send + Sync>,
@@ -125,6 +133,10 @@ impl TrayController {
             }
             ID_TOGGLE_ENABLED => {
                 (self.set_enabled)(!st.enabled);
+                true
+            }
+            ID_LAYOUT_SWITCHING => {
+                (self.set_layout_switching)(!st.layout_switching);
                 true
             }
             ID_TYPOS => {
@@ -384,7 +396,7 @@ pub fn build_menu_entries(ctrl: &TrayController, st: &TrayState) -> Vec<TrayMenu
     };
     entries.push(TrayMenuEntry {
         id: ID_STATUS,
-        label: format!("retype — {status_word} ({layout})"),
+        label: format!("retype — {status_word} ({layout}) · {} fixes", st.correction_count),
         enabled: false,
         checked: None,
         is_separator: false,
@@ -418,6 +430,14 @@ pub fn build_menu_entries(ctrl: &TrayController, st: &TrayState) -> Vec<TrayMenu
         enabled: false,
         checked: None,
         is_separator: true,
+        children: Vec::new(),
+    });
+    entries.push(TrayMenuEntry {
+        id: ID_LAYOUT_SWITCHING,
+        label: LAYOUT_SWITCHING_LABEL.to_string(),
+        enabled: true,
+        checked: Some(st.layout_switching),
+        is_separator: false,
         children: Vec::new(),
     });
     entries.push(TrayMenuEntry {
@@ -1128,6 +1148,7 @@ mod mac_tray {
                         msg_void_bool(upd_item, sel(b"setHidden:\0"), !initial.update_available);
                     }
                     Self::add_sep(menu);
+                    self.add_item(ID_LAYOUT_SWITCHING, LAYOUT_SWITCHING_LABEL, menu, true);
                     self.add_item(ID_TYPOS, "Minor Typo Fixes", menu, true);
 
                     let hk_parent = self.add_item(ID_HOTKEY_MENU, "Toggle Key", menu, false);
@@ -1185,9 +1206,10 @@ mod mac_tray {
                 };
                 if let Some(&item) = self.items.get(&ID_STATUS) {
                     let s = format!(
-                        "retype — {} ({})",
+                        "retype — {} ({}) · {} fixes",
                         if st.enabled { "Active" } else { "Paused" },
-                        layout
+                        layout,
+                        st.correction_count
                     );
                     msg_void_id(item, sel(b"setTitle:\0"), nsstring(&s));
                 }
@@ -1198,6 +1220,13 @@ mod mac_tray {
                         "Resume retype"
                     };
                     msg_void_id(item, sel(b"setTitle:\0"), nsstring(s));
+                }
+                if let Some(&item) = self.items.get(&ID_LAYOUT_SWITCHING) {
+                    msg_void_long(
+                        item,
+                        sel(b"setState:\0"),
+                        if st.layout_switching { 1 } else { 0 },
+                    );
                 }
                 if let Some(&item) = self.items.get(&ID_TYPOS) {
                     msg_void_long(
@@ -1611,8 +1640,9 @@ mod win_tray {
         }
 
         let status_w = to_wide(&format!(
-            "retype — {} ({layout})",
-            if st.enabled { "Active" } else { "Paused" }
+            "retype — {} ({layout}) · {} fixes",
+            if st.enabled { "Active" } else { "Paused" },
+            st.correction_count
         ));
         AppendMenuW(hmenu, MF_STRING | MF_GRAYED, ID_STATUS as usize, status_w.as_ptr());
 
@@ -1629,6 +1659,14 @@ mod win_tray {
         }
 
         AppendMenuW(hmenu, MF_SEPARATOR, 0, ptr::null());
+
+        let switching_w = to_wide(LAYOUT_SWITCHING_LABEL);
+        AppendMenuW(
+            hmenu,
+            MF_STRING | if st.layout_switching { MF_CHECKED } else { 0 },
+            ID_LAYOUT_SWITCHING as usize,
+            switching_w.as_ptr(),
+        );
 
         let typos_w = to_wide("Minor Typo Fixes");
         AppendMenuW(
@@ -2015,6 +2053,8 @@ mod tests {
     fn menu_includes_update_items() {
         let clicked_update = Arc::new(AtomicBool::new(false));
         let clicked_check = Arc::new(AtomicBool::new(false));
+        let switching = Arc::new(AtomicBool::new(true));
+        let sw = Arc::clone(&switching);
         let cu = Arc::clone(&clicked_update);
         let cc = Arc::clone(&clicked_check);
 
@@ -2025,6 +2065,7 @@ mod tests {
                 ..TrayState::default()
             }),
             set_enabled: Arc::new(|_| {}),
+            set_layout_switching: Arc::new(move |v| sw.store(v, Ordering::SeqCst)),
             set_minor_typo_correction: Arc::new(|_| {}),
             set_toggle_hotkey: Arc::new(|_| {}),
             request_quit: Arc::new(|| {}),
@@ -2044,6 +2085,12 @@ mod tests {
         assert!(entries
             .iter()
             .any(|e| e.id == ID_CHECK_UPDATES && e.label == "Check for Updates…"));
+
+        assert!(entries
+            .iter()
+            .any(|e| e.id == ID_LAYOUT_SWITCHING && e.checked == Some(true)));
+        ctrl.handle_menu_action(ID_LAYOUT_SWITCHING);
+        assert!(!switching.load(Ordering::SeqCst));
 
         ctrl.handle_menu_action(ID_UPDATE_AVAILABLE);
         ctrl.handle_menu_action(ID_CHECK_UPDATES);

@@ -22,6 +22,7 @@ fn print_help() {
          \x20 retype bench               Benchmark startup, detection, and typo latency\n\
          \x20 retype status              Show running daemon status\n\
          \x20 retype toggle|pause|resume Control running daemon\n\
+         \x20 retype switching on|off    Enable or disable Hebrew/English layout switching\n\
          \x20 retype typos on|off        Enable or disable minor typo fixes\n\
          \x20 retype updates on|off      Enable or disable periodic update checks\n\
          \x20 retype reports             List saved local issue reports\n\
@@ -183,7 +184,11 @@ fn cmd_status() -> ExitCode {
         }
     }
     println!("Model:        {}", resp["model"].as_str().unwrap_or("?"));
-    println!("Switches:     {}", resp["switch_count"]);
+    println!("This session: {}", resp["switch_count"]);
+    println!(
+        "All-time:     {} ({} typos, {} layout switches)",
+        resp["correction_count"], resp["typo_count"], resp["layout_count"]
+    );
     ExitCode::SUCCESS
 }
 
@@ -269,6 +274,21 @@ fn main() -> ExitCode {
                 eprintln!("retype daemon is not running.");
                 ExitCode::FAILURE
             }
+        }
+        "switching" if args.len() >= 2 => {
+            let command = format!("switching {}", args[1]);
+            let mut cfg = Config::load();
+            if !cfg.apply_setting(&command) {
+                eprintln!("Usage: retype switching on|off");
+                return ExitCode::FAILURE;
+            }
+            let _ = cfg.save();
+            let _ = send_ipc(&command);
+            println!(
+                "Hebrew/English switching: {}",
+                if cfg.layout_switching { "ON" } else { "OFF" }
+            );
+            ExitCode::SUCCESS
         }
         "typos" if args.len() >= 2 => {
             let mut cfg = Config::load();

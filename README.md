@@ -33,7 +33,7 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
   - Enabled by default (`minor_typo_correction: true`) and toggleable anytime from the taskbar or `retype typos off`. Uses physical keyboard alignment, keystroke overlap timing, and `ContextGRU-LM` to fix rollovers (`wroks` → `works`), omissions (`personal assitance` → `personal assistance`), and real-word context slips (`where ware you` → `where are you`, `humans shoud be` → `humans should be`, `זה מבאמת` → `זה באמת`) without touching slang, code, or real words.
   - Fixes common English misspellings such as `definately` and `recieve` from a built-in list.
 - **Taskbar / menu bar icon & customizable keyboard toggle (all OSes):**
-  - Native zero-dependency tray icon on **Linux** (GNOME/KDE/Waybar StatusNotifierItem), **macOS** (menu bar `NSStatusBar`), and **Windows** (system tray) to pause/resume, opt out of typo fixes, pick a keyboard-only toggle key (Double-tap Right/Left Shift, Right/Left Ctrl, Right Alt, Scroll Lock, Pause, or Disabled), or quit cleanly.
+  - Native zero-dependency tray icon on **Linux** (GNOME/KDE/Waybar StatusNotifierItem), **macOS** (menu bar `NSStatusBar`), and **Windows** (system tray) to pause/resume, toggle layout switching and typo fixes separately, pick a keyboard-only toggle key (Double-tap Right/Left Shift, Right/Left Ctrl, Right Alt, Scroll Lock, Pause, or Disabled), or quit cleanly.
 - **Fast-typing & rollover safe:** Single-stream `EVIOCGRAB → uinput` pass-through on Linux guarantees zero race conditions even at 200 WPM overlapping rollover.
 - **Cross-platform (Linux, macOS, Windows):**
   - **Linux (GNOME Wayland):** Native `evdev` + `uinput` pass-through + live `IBus` (with USB/Bluetooth keyboard hotplugging).
@@ -106,6 +106,7 @@ Pulls the latest commits and rebuilds; restart your running `retype.exe run` pro
 ```bash
 retype status             # Live daemon status, toggle key, typo fixes, keyboards, recent switches
 retype toggle             # Pause or resume auto-switching
+retype switching on|off   # Turn Hebrew/English layout switching on or off without affecting typo fixes
 retype typos off|on       # Opt out of (or re-enable) minor single-char typo fixes
 retype hotkey list        # List keyboard-only toggle key options (or set e.g. `retype hotkey double_lshift`)
 retype ignore <word>      # Never auto-switch or typo-fix a specific word

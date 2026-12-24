@@ -10,6 +10,15 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
+/// `reg.exe` without a console window flash on Windows.
+#[cfg(target_os = "windows")]
+fn reg_command() -> Command {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new("reg");
+    cmd.creation_flags(0x08000000); // CREATE_NO_WINDOW
+    cmd
+}
+
 pub const MAC_LAUNCH_AGENT_LABEL: &str = "me.uriv.retype";
 pub const WIN_RUN_SUBKEY: &str = r"Software\Microsoft\Windows\CurrentVersion\Run";
 pub const WIN_RUN_VALUE: &str = "Retype";
@@ -27,9 +36,20 @@ pub fn launch_command() -> Vec<String> {
     let exe = env::current_exe()
         .ok()
         .and_then(|p| fs::canonicalize(&p).ok().or(Some(p)))
-        .map(|p| p.to_string_lossy().into_owned())
+        .map(|p| without_verbatim_prefix(&p.to_string_lossy()))
         .unwrap_or_else(|| "retype".to_string());
     vec![exe, "run".to_string()]
+}
+
+/// `canonicalize` returns `\\?\C:\...` on Windows. Write the plain form into login entries.
+fn without_verbatim_prefix(path: &str) -> String {
+    if let Some(rest) = path.strip_prefix(r"\\?\UNC\") {
+        format!(r"\\{rest}")
+    } else if let Some(rest) = path.strip_prefix(r"\\?\") {
+        rest.to_string()
+    } else {
+        path.to_string()
+    }
 }
 
 pub fn mac_launch_agent_path(home: Option<&Path>) -> PathBuf {
@@ -226,7 +246,7 @@ pub fn is_autostart_enabled() -> bool {
     #[cfg(target_os = "windows")]
     {
         let key = format!("HKCU\\{WIN_RUN_SUBKEY}");
-        Command::new("reg")
+        reg_command()
             .args(["query", &key, "/v", WIN_RUN_VALUE])
             .stdin(Stdio::null())
             .stdout(Stdio::null())
@@ -274,7 +294,7 @@ pub fn set_autostart(enabled: bool) -> bool {
         let key = format!("HKCU\\{WIN_RUN_SUBKEY}");
         if enabled {
             let cmd = quote_cmd(&launch_command());
-            Command::new("reg")
+            reg_command()
                 .args([
                     "add",
                     &key,
@@ -293,7 +313,7 @@ pub fn set_autostart(enabled: bool) -> bool {
                 .map(|s| s.success())
                 .unwrap_or(false)
         } else {
-            let _ = Command::new("reg")
+            let _ = reg_command()
                 .args(["delete", &key, "/v", WIN_RUN_VALUE, "/f"])
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
@@ -330,6 +350,19 @@ pub fn set_autostart(enabled: bool) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn login_entries_use_plain_windows_paths() {
+        assert_eq!(
+            without_verbatim_prefix(r"\\?\C:\Users\a\Retype.exe"),
+            r"C:\Users\a\Retype.exe"
+        );
+        assert_eq!(
+            without_verbatim_prefix(r"\\?\UNC\srv\share\r.exe"),
+            r"\\srv\share\r.exe"
+        );
+        assert_eq!(without_verbatim_prefix("/usr/bin/retype"), "/usr/bin/retype");
+    }
 
     #[test]
     fn test_paths() {
