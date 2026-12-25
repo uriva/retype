@@ -946,6 +946,43 @@ impl LanguageDetector {
                         }
                     }
                 }
+                // 8+ char English word or compound typed in Hebrew with a single adjacent swap
+                // (e.g. `דוקפרערקקמ` -> `sueprgreen`, 1 swap from `supergreen`).
+                if cand.zipf == 0.0
+                    && !slash_prefix
+                    && tgt_core_len >= 8
+                    && eff_cur.lm_score <= -4.40
+                    && cand.lm_score >= -3.60
+                    && (cand.lm_score - eff_cur.lm_score) >= 1.50
+                    && !self.is_known_prefix(eval_keys, Layout::Il)
+                    && self.suggest_minor_typo(eval_keys, Layout::Il, &[]).is_none()
+                {
+                    let bytes = tgt_core.as_bytes();
+                    let mut best_sw_z = 0.0f32;
+                    for i in 0..bytes.len() - 1 {
+                        if bytes[i] == bytes[i + 1] {
+                            continue;
+                        }
+                        let mut sw = bytes.to_vec();
+                        sw.swap(i, i + 1);
+                        if let Ok(sw_s) = std::str::from_utf8(&sw) {
+                            let sz = self
+                                .wf_en
+                                .zipf(sw_s)
+                                .max(target_compound_zipf(&self.wf_en, sw_s));
+                            if sz >= 4.0
+                                && sz > best_sw_z
+                                && self.lm_en.mean_log_prob(sw_s) >= -2.35
+                            {
+                                best_sw_z = sz;
+                            }
+                        }
+                    }
+                    if best_sw_z >= 4.0 {
+                        cand.zipf = best_sw_z;
+                        cand.total = cand.lm_score + ZIPF_WEIGHT * best_sw_z;
+                    }
+                }
             }
 
             // Protect 1-letter + comma/dot English fragments ('e,', 'a.', etc.)
@@ -1020,8 +1057,30 @@ impl LanguageDetector {
                 }
             }
 
-            // Guard 3-char rare targets (e.g. Hebrew typo "אםז" -> Latin "toz" z=1.61)
-            if tgt_core_len == 3 && !slash_prefix && !il_to_us_acronym && cand.zipf > 0.0 && cand.zipf < 2.0 {
+            // Reject IL->US false switches where Hebrew letter `ף` maps to trailing `;`
+            // onto a poor-LM English token (e.g. `אךף` -> `tl;`).
+            if current_layout == Layout::Il
+                && layout == Layout::Us
+                && eval_current_text.ends_with('ף')
+                && cand.text.ends_with(';')
+            {
+                let lm_gain = cand.lm_score - eff_cur.lm_score;
+                if cand.lm_score < -3.50 || lm_gain < 1.0 {
+                    continue;
+                }
+            }
+
+            // Guard 3-char rare targets (e.g. Hebrew typo "אםז" -> Latin "toz" z=1.61, "זןה" -> "ziv" z=1.98).
+            // Only vowel-less acronyms (`sql`, etc.) may bypass this 3-char Zipf floor.
+            let has_en_vowel = tgt_core
+                .bytes()
+                .any(|b| matches!(b.to_ascii_lowercase(), b'a' | b'e' | b'i' | b'o' | b'u'));
+            if tgt_core_len == 3
+                && !slash_prefix
+                && !(il_to_us_acronym && !has_en_vowel)
+                && cand.zipf > 0.0
+                && cand.zipf < 2.0
+            {
                 continue;
             }
 

@@ -71,7 +71,23 @@ fn cmd_test(args: &[String]) -> ExitCode {
             println!("  {word:?} [{}] -> (unmappable chars)", layout.as_str());
             continue;
         };
-        if let Some(dec) = det.detect(&keys, layout, &layouts) {
+        let ctx_words = prev_words
+            .iter()
+            .rev()
+            .take_while(|w| {
+                let core = retype::detector_switch::strip_outer_punct(w, layout);
+                !core.is_empty()
+                    && match layout {
+                        Layout::Us => core
+                            .chars()
+                            .all(|c| c.is_ascii_alphabetic() || c == '\''),
+                        Layout::Il => core
+                            .chars()
+                            .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
+                    }
+            })
+            .count();
+        if let Some(dec) = det.detect_switch(&keys, layout, &layouts, ctx_words) {
             println!(
                 "  {word:?} [{} -> {}] -> {:?} ({})",
                 dec.from_layout.as_str(),

@@ -541,6 +541,25 @@ impl RetypeDaemon {
         self.clear_word();
     }
 
+    fn context_word_count(&self, cur_layout: Layout) -> usize {
+        self.prev_words
+            .iter()
+            .rev()
+            .take_while(|w| {
+                let core = strip_outer_punct(w, cur_layout);
+                !core.is_empty()
+                    && match cur_layout {
+                        Layout::Us => core
+                            .chars()
+                            .all(|c| c.is_ascii_alphabetic() || c == '\''),
+                        Layout::Il => core
+                            .chars()
+                            .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
+                    }
+            })
+            .count()
+    }
+
     // Only the Linux loop has an idle tick; other platforms reach this from tests.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn try_idle_correction<B: PlatformBackend>(&mut self, backend: &mut B) {
@@ -569,10 +588,13 @@ impl RetypeDaemon {
         if idle_core_len >= 3
             && !self.detector.is_common_prefix(&self.word_buf, cur_layout)
         {
-            if let Some(dec) = self
-                .detector
-                .detect(&self.word_buf, cur_layout, &self.enabled_layouts)
-            {
+            let ctx_words = self.context_word_count(cur_layout);
+            if let Some(dec) = self.detector.detect_switch(
+                &self.word_buf,
+                cur_layout,
+                &self.enabled_layouts,
+                ctx_words,
+            ) {
                 self.switch_word(backend, &dec, None, "Idle switch");
                 return;
             }
@@ -913,8 +935,16 @@ impl RetypeDaemon {
                 && (!self.buf_poisoned || self.word_buf.len() >= 4)
             {
                 let cur_layout = backend.current_layout();
+                let ctx_words = self.context_word_count(cur_layout);
                 let switch_dec = fixable
-                    .then(|| self.detector.detect(&self.word_buf, cur_layout, &self.enabled_layouts))
+                    .then(|| {
+                        self.detector.detect_switch(
+                            &self.word_buf,
+                            cur_layout,
+                            &self.enabled_layouts,
+                            ctx_words,
+                        )
+                    })
                     .flatten()
                     .filter(|dec| {
                         if !self.buf_poisoned {
@@ -1107,23 +1137,7 @@ impl RetypeDaemon {
                     && self.word_buf.len() >= 4
                 {
                     let cur_layout = backend.current_layout();
-                    let ctx_words = self
-                        .prev_words
-                        .iter()
-                        .rev()
-                        .take_while(|w| {
-                            let core = strip_outer_punct(w, cur_layout);
-                            !core.is_empty()
-                                && match cur_layout {
-                                    Layout::Us => core
-                                        .chars()
-                                        .all(|c| c.is_ascii_alphabetic() || c == '\''),
-                                    Layout::Il => core
-                                        .chars()
-                                        .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
-                                }
-                        })
-                        .count();
+                    let ctx_words = self.context_word_count(cur_layout);
                     if let Some(dec) = self.detector.detect_prefix(
                         &self.word_buf,
                         cur_layout,
@@ -2160,5 +2174,28 @@ mod tests {
         type_text(&mut daemon, &mut backend, "akuo teh ");
         assert_eq!(backend.screen, "akuo the ");
         assert_eq!(backend.layout_switches, 0);
+    }
+
+    #[test]
+    fn word_boundary_switch_passes_context_and_guards_hebrew_fps() {
+        let mut cfg = Config::default();
+        cfg.pre_delete_settle_ms = 0.0;
+        cfg.key_delay_ms = 0.0;
+        cfg.mid_word_switch = false;
+        let mut daemon = RetypeDaemon::new(cfg).unwrap();
+        let mut backend = MockBackend::new(Layout::Il);
+        // Report #317: physical keys for `בכל זאת, אךף כל זןה ` in IL layout
+        // must stay Hebrew and never flip to `tl;` or `ziv`.
+        type_text(&mut daemon, &mut backend, "cfk zt,' tl; fk ziv ");
+        assert_eq!(backend.layout, Layout::Il);
+        assert!(
+            !backend.screen.contains("tl;") && !backend.screen.contains("ziv"),
+            "Must not false-switch Hebrew typos to tl;/ziv: {:?}",
+            backend.screen
+        );
+        // Real English switch mid-Hebrew sentence still works cleanly (`יקךךם ` -> `hello `)
+        type_text(&mut daemon, &mut backend, "hello ");
+        assert_eq!(backend.layout, Layout::Us);
+        assert!(backend.screen.ends_with("hello "), "got {:?}", backend.screen);
     }
 }

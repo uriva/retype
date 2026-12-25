@@ -501,3 +501,82 @@ fn guards_ues_and_meidval_and_fixes_contractions_and_long_oov() {
         );
     }
 }
+
+#[test]
+fn fixes_hebrew_switch_guards_morph_swaps_and_rot3_over_spurious_split() {
+    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let layouts = [Layout::Us, Layout::Il];
+
+    // #317: IL->US must not switch Hebrew typos to weak `;`-terminated or rare 3-char targets
+    for (he_word, ctx) in [("אךף", 0), ("אךף", 2), ("זןה", 0), ("זןה", 2)] {
+        let ks = string_to_keystrokes(he_word, Layout::Il).unwrap();
+        assert!(
+            det.detect_switch(&ks, Layout::Il, &layouts, ctx).is_none(),
+            "Must not switch {he_word:?} (ctx={ctx})"
+        );
+    }
+    // Genuine English ending in `;` typed in Hebrew still switches cleanly
+    let ks_hello_semi = string_to_keystrokes("יקךךםף", Layout::Il).unwrap();
+    assert_eq!(
+        det.detect_switch(&ks_hello_semi, Layout::Il, &layouts, 0)
+            .map(|d| d.to_text)
+            .as_deref(),
+        Some("hello;")
+    );
+
+    // #305: 8+ char English compound with 1 adjacent swap typed in Hebrew switches to US
+    let ks_sueprgreen = string_to_keystrokes("דוקפרערקקמ", Layout::Il).unwrap();
+    for ctx in [0, 1] {
+        assert_eq!(
+            det.detect_switch(&ks_sueprgreen, Layout::Il, &layouts, ctx)
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some("sueprgreen"),
+            "Expected IL->US switch for swapped compound (ctx={ctx})"
+        );
+    }
+    // Real long Hebrew words never false-switch
+    for safe_he in ["סופרמרקט", "אופטימיזציה", "האירוניה", "רלוונטי"] {
+        let ks = string_to_keystrokes(safe_he, Layout::Il).unwrap();
+        assert!(
+            det.detect_switch(&ks, Layout::Il, &layouts, 0).is_none(),
+            "Must not switch real Hebrew word {safe_he:?}"
+        );
+    }
+
+    // #307: 1-edit swap in productive OOV morphological words (`uncacehd` -> `uncached`)
+    let ks_uncacehd = string_to_keystrokes("uncacehd", Layout::Us).unwrap();
+    assert_eq!(
+        det.suggest_minor_typo(&ks_uncacehd, Layout::Us, &[])
+            .map(|d| d.to_text)
+            .as_deref(),
+        Some("uncached")
+    );
+    for safe_morph in ["uncached", "Uncacehd", "unmerged", "overfitted", "deserialized"] {
+        let ks = string_to_keystrokes(safe_morph, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "Must not alter {safe_morph:?}"
+        );
+    }
+
+    // #302: Hebrew 7+ char 1-edit adjacent-key insertion (`ראלוונטי` -> `רלוונטי`)
+    let ks_he_ins = string_to_keystrokes("ראלוונטי", Layout::Il).unwrap();
+    assert_eq!(
+        det.suggest_minor_typo(&ks_he_ins, Layout::Il, &[])
+            .map(|d| d.to_text)
+            .as_deref(),
+        Some("רלוונטי")
+    );
+
+    // #301: 3-char rollover past spurious split (`supergreen now upsports` -> `supports`)
+    let pk_now = string_to_keystrokes("now", Layout::Us).unwrap();
+    let ck_upsports = string_to_keystrokes("upsports", Layout::Us).unwrap();
+    let ear = vec!["supergreen".to_string()];
+    assert_eq!(
+        det.suggest_context_typo(&pk_now, &ck_upsports, Layout::Us, &ear)
+            .map(|(d, _)| d.to_text)
+            .as_deref(),
+        Some("supports")
+    );
+}

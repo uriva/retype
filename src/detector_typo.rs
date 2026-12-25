@@ -1684,6 +1684,63 @@ fn suggest_minor_typo_inner(
         }
     }
 
+    // Productive OOV morphological 1-edit swap/repeat fix (e.g. `uncacehd` -> `uncached`,
+    // `unmreged` -> `unmerged`) when the target is an attested prefix+stem or stem+suffix form
+    // absent from wordfreq and no attested 1-edit rival competes.
+    if layout == Layout::Us
+        && !is_title
+        && cur_z == 0.0
+        && clen >= 7
+        && !is_morph
+        && !is_strong_compound
+        && split_z < 3.0
+        && !cands_rs.is_empty()
+    {
+        let cur_lm = *cur_lm_cache.get_or_insert_with(|| lm.mean_log_prob(&lower));
+        if cur_lm <= -2.75 {
+            let has_attested_dl1 = cands_rep
+                .iter()
+                .chain(cands_swap.iter())
+                .chain(cands_omit.iter())
+                .chain(cands_ins.iter())
+                .any(|c| wf.zipf(c) >= 2.5);
+            if !has_attested_dl1 {
+                let w2z = &engine.index.word_to_zipf;
+                let mut morph_cands: Vec<&String> = cands_rs
+                    .iter()
+                    .filter(|c| {
+                        wf.zipf(c) == 0.0
+                            && c.starts_with(chars[0])
+                            && !det.ignore_words.contains(c.as_str())
+                            && is_valid_morph_form(c, Layout::Us, w2z, true)
+                    })
+                    .collect();
+                if morph_cands.len() == 1 {
+                    let best = morph_cands.remove(0);
+                    let best_lm = lm.mean_log_prob(best);
+                    let dlm = best_lm - cur_lm;
+                    if best_lm >= -2.40 && dlm >= 0.75 {
+                        let kind = if cands_rep.contains(best) {
+                            "repeat"
+                        } else {
+                            "swap"
+                        };
+                        return make_decision(
+                            layout,
+                            &raw,
+                            lead,
+                            core,
+                            trail,
+                            best,
+                            kind,
+                            format!("typo:{kind}(morph, Δlm:{dlm:+.2})"),
+                        );
+                    }
+                }
+            }
+        }
+    }
+
     // US len == 4 attested lowercase swap tiers (`godo` -> `good`, `liek` -> `like`, `tiem` -> `time`)
     if us_attested_short && !is_title && clen == 4 && !cands_swap.is_empty() {
         let cur_lm = *cur_lm_cache.get_or_insert_with(|| lm.mean_log_prob(&lower));
@@ -2551,6 +2608,19 @@ fn suggest_minor_typo_inner(
             && delta_lm >= 0.45
             && pred.target_zipf >= 2.0
             && pred.runner_up_align.map_or(true, |r| r.cost >= pred.align.cost + 0.50);
+        let strong_he_oov_adj_ins = layout == Layout::Il
+            && cur_z == 0.0
+            && clen >= 7
+            && !is_morph
+            && split_z < 3.0
+            && first_match
+            && pred.align.dl_ops == 1
+            && (pred.align.ins_adj + pred.align.ins_dbl_adj) == 1
+            && pred.align.cost <= 0.60
+            && pred.prob >= 0.92
+            && delta_lm >= 0.25
+            && pred.target_zipf >= 4.0
+            && pred.runner_up_align.map_or(true, |r| r.cost >= pred.align.cost + 0.50);
         let strong_oov_swap_or_double = cur_z == 0.0
             && first_match
             && pred.align.cost <= 0.90
@@ -2604,6 +2674,7 @@ fn suggest_minor_typo_inner(
                 || nearby
                 || strong_oov_1edit
                 || strong_oov_long_1edit
+                || strong_he_oov_adj_ins
                 || strong_oov_swap_or_double
                 || strong_oov_rot3
                 || strong_low_zipf_1edit)
