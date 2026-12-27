@@ -183,6 +183,9 @@ set -e
 if [ "$1" = "remove" ] || [ "$1" = "upgrade" ]; then
     if command -v systemctl >/dev/null 2>&1; then
         TARGET_USER="${SUDO_USER:-}"
+        if [ -z "$TARGET_USER" ] && command -v loginctl >/dev/null 2>&1; then
+            TARGET_USER="$(loginctl list-sessions --no-legend 2>/dev/null | awk 'NR==1 {print $3}')"
+        fi
         if [ -n "$TARGET_USER" ] && [ "$TARGET_USER" != "root" ]; then
             TARGET_UID="$(id -u "$TARGET_USER" 2>/dev/null || true)"
             if [ -n "$TARGET_UID" ] && [ -d "/run/user/$TARGET_UID" ]; then

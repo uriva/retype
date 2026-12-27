@@ -21,6 +21,48 @@ pub const RETYPE_MAGIC: i64 = 0x4153_5731;
 /// Default failsafe timeout for [`EventGrabGate`] so a stuck grab can never swallow keys forever.
 pub const GRAB_FAILSAFE: Duration = Duration::from_secs(1);
 
+/// Minimum interval between Accessibility permission / `CGEventTap` retry checks
+/// when the monitor started before Accessibility was granted.
+pub const ACCESSIBILITY_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+
+/// Throttles repeated retry attempts (e.g. polling `AXIsProcessTrusted` / recreating
+/// `CGEventTap` after first-launch permission grant) so the daemon never tight-loops.
+#[derive(Debug, Clone)]
+pub struct RetryThrottle {
+    interval: Duration,
+    last_attempt: Option<Instant>,
+}
+
+impl RetryThrottle {
+    pub fn new(interval: Duration) -> Self {
+        Self {
+            interval,
+            last_attempt: None,
+        }
+    }
+
+    /// Create a throttle that treats `now` as an already-performed initial attempt,
+    /// so the first retry waits a full `interval`.
+    pub fn started_at(interval: Duration, now: Instant) -> Self {
+        Self {
+            interval,
+            last_attempt: Some(now),
+        }
+    }
+
+    /// Returns `true` and records `now` if at least `interval` has elapsed since the
+    /// previous recorded attempt (or if no attempt has been recorded yet).
+    pub fn allow(&mut self, now: Instant) -> bool {
+        if let Some(last) = self.last_attempt {
+            if now.saturating_duration_since(last) < self.interval {
+                return false;
+            }
+        }
+        self.last_attempt = Some(now);
+        true
+    }
+}
+
 /// Platform-normalized key / pointer event produced by [`MacInputMonitor`].
 #[derive(Debug, Clone, Copy)]
 pub struct MacKeyEvent {
@@ -831,6 +873,7 @@ mod imp {
         ctx: Arc<TapContext>,
         permission_errors: Vec<String>,
         thread: Option<thread::JoinHandle<()>>,
+        retry_throttle: RetryThrottle,
     }
 
     impl MacInputMonitor {
@@ -841,30 +884,59 @@ mod imp {
                 gate: EventGrabGate::default(),
                 tap_port: AtomicPtr::new(ptr::null_mut()),
                 runloop: AtomicPtr::new(ptr::null_mut()),
-                tap_failed: AtomicBool::new(false),
+                tap_failed: AtomicBool::new(true),
             });
 
-            let mut permission_errors = Vec::new();
+            let mut monitor = Self {
+                ctx,
+                permission_errors: Vec::new(),
+                thread: None,
+                retry_throttle: RetryThrottle::started_at(
+                    ACCESSIBILITY_RETRY_INTERVAL,
+                    Instant::now(),
+                ),
+            };
+
             let should_prompt = std::env::var_os("CI").is_none();
             if !is_accessibility_trusted(should_prompt) {
-                ctx.tap_failed.store(true, Ordering::Release);
-                permission_errors.push(
+                monitor.permission_errors.push(
                     "macOS Accessibility permission is required.\n\
                        1. Open System Settings -> Privacy & Security -> Accessibility\n\
                        2. Enable Retype (or your terminal app) in the list\n\
                        3. Retype will start automatically as soon as permission is enabled."
                         .to_string(),
                 );
-                return Self {
-                    ctx,
-                    permission_errors,
-                    thread: None,
-                };
+                eprintln!(
+                    "[WARN] Waiting for macOS Accessibility permission — \
+                     keystroke monitoring will start automatically once enabled."
+                );
+                return monitor;
             }
+
+            if !monitor.spawn_tap() {
+                monitor.permission_errors.push(
+                    "macOS Accessibility permission required \
+                     (System Settings -> Privacy & Security -> Accessibility)"
+                        .to_string(),
+                );
+            }
+
+            monitor
+        }
+
+        /// Spawn the background `CFRunLoop` thread and install the `CGEventTap`.
+        /// Returns `true` only when the tap was created and enabled successfully;
+        /// on failure, joins any exited thread handle and leaves `self.thread = None`
+        /// with `tap_failed = true` so subsequent retries can succeed once trusted.
+        fn spawn_tap(&mut self) -> bool {
+            if self.thread.is_some() {
+                return true;
+            }
+            self.ctx.tap_failed.store(false, Ordering::Release);
 
             let ready = Arc::new((Mutex::new(false), Condvar::new()));
             let ready_bg = Arc::clone(&ready);
-            let ctx_bg = Arc::clone(&ctx);
+            let ctx_bg = Arc::clone(&self.ctx);
 
             let handle = thread::Builder::new()
                 .name("retype-mac-tap".into())
@@ -898,6 +970,15 @@ mod imp {
                     ctx_bg.tap_port.store(tap, Ordering::Release);
                     unsafe {
                         let src = CFMachPortCreateRunLoopSource(ptr::null(), tap, 0);
+                        if src.is_null() {
+                            ctx_bg.tap_port.store(ptr::null_mut(), Ordering::Release);
+                            CFRelease(tap as CFTypeRef);
+                            ctx_bg.tap_failed.store(true, Ordering::Release);
+                            let (lock, cv) = &*ready_bg;
+                            *lock.lock().unwrap_or_else(|e| e.into_inner()) = true;
+                            cv.notify_all();
+                            return;
+                        }
                         let rl = CFRunLoopGetCurrent();
                         ctx_bg.runloop.store(rl, Ordering::Release);
                         CFRunLoopAddSource(rl, src, kCFRunLoopCommonModes);
@@ -913,34 +994,58 @@ mod imp {
 
                         ctx_bg.runloop.store(ptr::null_mut(), Ordering::Release);
                         ctx_bg.tap_port.store(ptr::null_mut(), Ordering::Release);
-                        if !src.is_null() {
-                            CFRelease(src as CFTypeRef);
-                        }
+                        CFRelease(src as CFTypeRef);
                         CFRelease(tap as CFTypeRef);
                     }
                 })
                 .ok();
 
-            if handle.is_some() {
+            if let Some(handle) = handle {
                 let (lock, cv) = &*ready;
                 let guard = lock.lock().unwrap_or_else(|e| e.into_inner());
-                let _ = cv.wait_timeout_while(guard, Duration::from_secs(2), |done| !*done);
+                let (guard, _) = cv
+                    .wait_timeout_while(guard, Duration::from_secs(2), |done| !*done)
+                    .unwrap_or_else(|e| e.into_inner());
+                let done = *guard;
+                drop(guard);
+
+                if !done || self.ctx.tap_failed.load(Ordering::Acquire) {
+                    self.ctx.tap_failed.store(true, Ordering::Release);
+                    if done {
+                        let _ = handle.join();
+                    } else {
+                        self.thread = Some(handle);
+                    }
+                    return false;
+                }
+
+                self.permission_errors.clear();
+                self.thread = Some(handle);
+                true
             } else {
-                ctx.tap_failed.store(true, Ordering::Release);
+                self.ctx.tap_failed.store(true, Ordering::Release);
+                false
             }
+        }
 
-            if ctx.tap_failed.load(Ordering::Acquire) {
-                permission_errors.push(
-                    "macOS Accessibility permission required \
-                     (System Settings -> Privacy & Security -> Accessibility)"
-                        .to_string(),
+        /// When `Retype.app` starts before Accessibility is granted, periodically check
+        /// `AXIsProcessTrusted()` (throttled) and install the `CGEventTap` automatically
+        /// as soon as permission is enabled.
+        fn maybe_retry_tap(&mut self) {
+            if self.thread.is_some() || !self.ctx.tap_failed.load(Ordering::Acquire) {
+                return;
+            }
+            if !self.retry_throttle.allow(Instant::now()) {
+                return;
+            }
+            if !is_accessibility_trusted(false) {
+                return;
+            }
+            if self.spawn_tap() {
+                eprintln!(
+                    "[INFO] macOS Accessibility permission granted — \
+                     keystroke monitoring is now active."
                 );
-            }
-
-            Self {
-                ctx,
-                permission_errors,
-                thread: handle,
             }
         }
 
@@ -957,7 +1062,7 @@ mod imp {
         }
 
         pub fn has_devices(&self) -> bool {
-            !self.ctx.tap_failed.load(Ordering::Acquire)
+            self.thread.is_some() && !self.ctx.tap_failed.load(Ordering::Acquire)
         }
 
         pub fn grab_keyboards(&self) -> Vec<MacKeyEvent> {
@@ -982,7 +1087,8 @@ mod imp {
             q.drain(..).collect()
         }
 
-        pub fn poll(&self, timeout: Duration) -> Vec<MacKeyEvent> {
+        pub fn poll(&mut self, timeout: Duration) -> Vec<MacKeyEvent> {
+            self.maybe_retry_tap();
             let mut q = self.ctx.queue.lock().unwrap_or_else(|e| e.into_inner());
             if !q.is_empty() {
                 return q.drain(..).collect();
@@ -1189,7 +1295,7 @@ mod imp {
             Vec::new()
         }
 
-        pub fn poll(&self, _timeout: Duration) -> Vec<MacKeyEvent> {
+        pub fn poll(&mut self, _timeout: Duration) -> Vec<MacKeyEvent> {
             Vec::new()
         }
 
@@ -1322,5 +1428,31 @@ mod tests {
         };
         assert!(gate.on_key_up(0x0B, sw_up, t0, |e| delivered.push(e)));
         assert_eq!(delivered.len(), 1);
+    }
+
+    #[test]
+    fn retry_throttle_allows_first_attempt_then_enforces_interval() {
+        let interval = Duration::from_millis(500);
+        let t0 = Instant::now();
+        let mut throttle = RetryThrottle::new(interval);
+
+        assert!(throttle.allow(t0));
+        assert!(!throttle.allow(t0));
+        assert!(!throttle.allow(t0 + Duration::from_millis(499)));
+        assert!(throttle.allow(t0 + Duration::from_millis(500)));
+        assert!(!throttle.allow(t0 + Duration::from_millis(999)));
+        assert!(throttle.allow(t0 + Duration::from_millis(1000)));
+    }
+
+    #[test]
+    fn retry_throttle_started_at_waits_full_interval() {
+        let interval = ACCESSIBILITY_RETRY_INTERVAL;
+        let t0 = Instant::now();
+        let mut throttle = RetryThrottle::started_at(interval, t0);
+
+        assert!(!throttle.allow(t0));
+        assert!(!throttle.allow(t0 + interval - Duration::from_millis(1)));
+        assert!(throttle.allow(t0 + interval));
+        assert!(!throttle.allow(t0 + interval + Duration::from_millis(1)));
     }
 }

@@ -925,6 +925,11 @@ mod mac_tray {
         objc_getClass(name.as_ptr() as *const c_char)
     }
 
+    unsafe fn msg_void(obj: Id, s: Sel) {
+        let f: unsafe extern "C" fn(Id, Sel) = mem::transmute(objc_msgSend as *const c_void);
+        f(obj, s)
+    }
+
     unsafe fn msg_id(obj: Id, s: Sel) -> Id {
         let f: unsafe extern "C" fn(Id, Sel) -> Id = mem::transmute(objc_msgSend as *const c_void);
         f(obj, s)
@@ -1044,6 +1049,7 @@ mod mac_tray {
         menu: Id,
         target: Id,
         items: FxHashMap<i32, Id>,
+        menu_needs_accessibility: bool,
         started: bool,
     }
 
@@ -1059,6 +1065,7 @@ mod mac_tray {
                 menu: ptr::null_mut(),
                 target: ptr::null_mut(),
                 items: FxHashMap::default(),
+                menu_needs_accessibility: false,
                 started: false,
             }
         }
@@ -1098,6 +1105,69 @@ mod mac_tray {
             let sep = msg_id(cls(b"NSMenuItem\0"), sel(b"separatorItem\0"));
             msg_void_id(parent_menu, sel(b"addItem:\0"), sep);
         }
+
+        unsafe fn rebuild_menu(&mut self, st: &TrayState) {
+            let ns_menu = cls(b"NSMenu\0");
+            let menu = msg_id(msg_id(ns_menu, sel(b"alloc\0")), sel(b"init\0"));
+            msg_void_bool(menu, sel(b"setAutoenablesItems:\0"), false);
+
+            self.items.clear();
+            if st.needs_accessibility {
+                self.add_item(
+                    ID_STATUS,
+                    "retype — Accessibility permission needed",
+                    menu,
+                    false,
+                );
+                self.add_item(
+                    ID_OPEN_ACCESSIBILITY,
+                    "Open Accessibility Settings…",
+                    menu,
+                    true,
+                );
+                Self::add_sep(menu);
+                self.add_item(ID_QUIT, "Quit retype", menu, true);
+            } else {
+                self.add_item(ID_STATUS, "retype — Active", menu, false);
+                self.add_item(ID_TOGGLE_ENABLED, "Pause retype", menu, true);
+                if self.ctrl.open_update_url.is_some() {
+                    let upd_item =
+                        self.add_item(ID_UPDATE_AVAILABLE, &update_available_label(st), menu, true);
+                    msg_void_bool(upd_item, sel(b"setHidden:\0"), !st.update_available);
+                }
+                Self::add_sep(menu);
+                self.add_item(ID_LAYOUT_SWITCHING, LAYOUT_SWITCHING_LABEL, menu, true);
+                self.add_item(ID_TYPOS, "Minor Typo Fixes", menu, true);
+
+                let hk_parent = self.add_item(ID_HOTKEY_MENU, "Toggle Key", menu, false);
+                msg_void_bool(hk_parent, sel(b"setEnabled:\0"), true);
+                let submenu = msg_id(msg_id(ns_menu, sel(b"alloc\0")), sel(b"init\0"));
+                msg_void_bool(submenu, sel(b"setAutoenablesItems:\0"), false);
+                for (idx, &(_hk_id, hk_label)) in TOGGLE_HOTKEY_OPTIONS.iter().enumerate() {
+                    self.add_item(ID_HOTKEY_BASE + idx as i32, hk_label, submenu, true);
+                }
+                msg_void_id(hk_parent, sel(b"setSubmenu:\0"), submenu);
+
+                if self.ctrl.set_autostart.is_some() && st.autostart_supported {
+                    self.add_item(ID_AUTOSTART, "Start at Login", menu, true);
+                }
+                if self.ctrl.has_report_settings() {
+                    self.add_item(ID_REPORT_SETTINGS, "Issue Reporting…", menu, true);
+                }
+                if self.ctrl.check_for_updates.is_some() {
+                    self.add_item(ID_CHECK_UPDATES, "Check for Updates…", menu, true);
+                }
+                Self::add_sep(menu);
+                self.add_item(ID_QUIT, "Quit retype", menu, true);
+            }
+
+            msg_void_id(self.status_item, sel(b"setMenu:\0"), menu);
+            if !self.menu.is_null() {
+                msg_void(self.menu, sel(b"release\0"));
+            }
+            self.menu = menu;
+            self.menu_needs_accessibility = st.needs_accessibility;
+        }
     }
 
     impl TrayBackend for MacMenuBarTray {
@@ -1132,66 +1202,8 @@ mod mac_tray {
                 }
                 let _ = msg_id(self.status_item, sel(b"retain\0"));
 
-                let ns_menu = cls(b"NSMenu\0");
-                let menu = msg_id(msg_id(ns_menu, sel(b"alloc\0")), sel(b"init\0"));
-                msg_void_bool(menu, sel(b"setAutoenablesItems:\0"), false);
-
                 let initial = (self.ctrl.get_state)();
-                if initial.needs_accessibility {
-                    self.add_item(
-                        ID_STATUS,
-                        "retype — Accessibility permission needed",
-                        menu,
-                        false,
-                    );
-                    self.add_item(
-                        ID_OPEN_ACCESSIBILITY,
-                        "Open Accessibility Settings…",
-                        menu,
-                        true,
-                    );
-                    Self::add_sep(menu);
-                    self.add_item(ID_QUIT, "Quit retype", menu, true);
-                } else {
-                    self.add_item(ID_STATUS, "retype — Active", menu, false);
-                    self.add_item(ID_TOGGLE_ENABLED, "Pause retype", menu, true);
-                    if self.ctrl.open_update_url.is_some() {
-                        let upd_item = self.add_item(
-                            ID_UPDATE_AVAILABLE,
-                            &update_available_label(&initial),
-                            menu,
-                            true,
-                        );
-                        msg_void_bool(upd_item, sel(b"setHidden:\0"), !initial.update_available);
-                    }
-                    Self::add_sep(menu);
-                    self.add_item(ID_LAYOUT_SWITCHING, LAYOUT_SWITCHING_LABEL, menu, true);
-                    self.add_item(ID_TYPOS, "Minor Typo Fixes", menu, true);
-
-                    let hk_parent = self.add_item(ID_HOTKEY_MENU, "Toggle Key", menu, false);
-                    msg_void_bool(hk_parent, sel(b"setEnabled:\0"), true);
-                    let submenu = msg_id(msg_id(ns_menu, sel(b"alloc\0")), sel(b"init\0"));
-                    msg_void_bool(submenu, sel(b"setAutoenablesItems:\0"), false);
-                    for (idx, &(_hk_id, hk_label)) in TOGGLE_HOTKEY_OPTIONS.iter().enumerate() {
-                        self.add_item(ID_HOTKEY_BASE + idx as i32, hk_label, submenu, true);
-                    }
-                    msg_void_id(hk_parent, sel(b"setSubmenu:\0"), submenu);
-
-                    if self.ctrl.set_autostart.is_some() && initial.autostart_supported {
-                        self.add_item(ID_AUTOSTART, "Start at Login", menu, true);
-                    }
-                    if self.ctrl.has_report_settings() {
-                        self.add_item(ID_REPORT_SETTINGS, "Issue Reporting…", menu, true);
-                    }
-                    if self.ctrl.check_for_updates.is_some() {
-                        self.add_item(ID_CHECK_UPDATES, "Check for Updates…", menu, true);
-                    }
-                    Self::add_sep(menu);
-                    self.add_item(ID_QUIT, "Quit retype", menu, true);
-                }
-
-                msg_void_id(self.status_item, sel(b"setMenu:\0"), menu);
-                self.menu = menu;
+                self.rebuild_menu(&initial);
                 self.started = true;
                 self.refresh();
                 self.pump();
@@ -1205,6 +1217,9 @@ mod mac_tray {
             }
             unsafe {
                 let st = (self.ctrl.get_state)();
+                if self.menu.is_null() || st.needs_accessibility != self.menu_needs_accessibility {
+                    self.rebuild_menu(&st);
+                }
                 let button = msg_id(self.status_item, sel(b"button\0"));
                 if st.needs_accessibility {
                     if !button.is_null() {

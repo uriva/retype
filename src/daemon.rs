@@ -1510,8 +1510,8 @@ impl RetypeDaemon {
             }
         }
 
-        let vkbd = VirtualKeyboard::new(self.config.key_delay_ms)?;
         let listener = bind_ipc_listener()?;
+        let vkbd = VirtualKeyboard::new(self.config.key_delay_ms)?;
         let layout_mgr = GnomeLayoutTracker::new();
         let mut backend = LinuxBackend {
             vkbd,
@@ -1617,8 +1617,8 @@ impl RetypeDaemon {
             }
         }
 
-        let mut monitor = MacInputMonitor::new();
         let listener = bind_ipc_listener()?;
+        let mut monitor = MacInputMonitor::new();
         let mut backend = MacBackend {
             vkbd: MacVirtualKeyboard::new(self.config.key_delay_ms),
             layout_mgr: MacLayoutManager::new(),
