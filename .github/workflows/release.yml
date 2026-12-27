@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Version override (e.g. 0.3.0)"
+        description: "Version override (e.g. 0.3.16)"
         required: false
         default: ""
       publish_release:
@@ -27,14 +27,30 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: ver
+        name: Resolve and verify version consistency
         run: |
+          CARGO_VER=$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' Cargo.toml)
+          SITE_VER=$(python3 -c 'import json; print(json.load(open("site/version.json"))["version"])')
+
           if [ -n "${{ inputs.version }}" ]; then
             VER="${{ inputs.version }}"
+            VER="${VER#v}"
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VER="${GITHUB_REF#refs/tags/v}"
           else
-            VER=$(grep '^version = ' Cargo.toml | head -n1 | cut -d'"' -f2)
+            VER="${CARGO_VER}"
           fi
+
+          echo "Resolved version: ${VER} (Cargo.toml=${CARGO_VER}, site/version.json=${SITE_VER})"
+          if [ "${CARGO_VER}" != "${SITE_VER}" ]; then
+            echo "Error: Cargo.toml (${CARGO_VER}) does not match site/version.json (${SITE_VER})." >&2
+            exit 1
+          fi
+          if [ "${VER}" != "${CARGO_VER}" ]; then
+            echo "Error: release version (${VER}) does not match Cargo.toml (${CARGO_VER})." >&2
+            exit 1
+          fi
+
           echo "version=${VER}" >> "$GITHUB_OUTPUT"
           echo "tag=v${VER}" >> "$GITHUB_OUTPUT"
 
@@ -52,10 +68,18 @@ jobs:
           cp target/release/retype "retype-${VER}-linux-x86_64/"
           cp -r models "retype-${VER}-linux-x86_64/"
           tar -czf "dist/retype-${VER}-linux-x86_64.tar.gz" "retype-${VER}-linux-x86_64"
+      - name: Build Linux .deb package
+        run: |
+          VER="${{ needs.resolve-version.outputs.version }}"
+          RETYPE_VERSION="${VER}" RETYPE_BIN="target/release/retype" ./packaging/build_linux_deb.sh amd64
+          dpkg-deb -I "dist/retype_${VER}_amd64.deb"
+          dpkg-deb -c "dist/retype_${VER}_amd64.deb"
       - uses: actions/upload-artifact@v7
         with:
           name: retype-linux-x64
-          path: dist/retype-*-linux-x86_64.tar.gz
+          path: |
+            dist/retype-*-linux-x86_64.tar.gz
+            dist/retype_*_amd64.deb
 
   build-macos:
     needs: resolve-version
@@ -81,10 +105,21 @@ jobs:
           cp "target/${{ matrix.target }}/release/retype" "Retype-${VER}-macos-${{ matrix.arch }}/"
           cp -r models "Retype-${VER}-macos-${{ matrix.arch }}/"
           tar -czf "dist/Retype-${VER}-macos-${{ matrix.arch }}.tar.gz" "Retype-${VER}-macos-${{ matrix.arch }}"
+      - name: Build macOS .dmg installer
+        env:
+          RETYPE_VERSION: ${{ needs.resolve-version.outputs.version }}
+          RETYPE_BIN: target/${{ matrix.target }}/release/retype
+          MACOS_SIGN_IDENTITY: ${{ secrets.MACOS_SIGN_IDENTITY }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: ./packaging/build_macos_dmg.sh "${{ matrix.arch }}"
       - uses: actions/upload-artifact@v7
         with:
           name: retype-macos-${{ matrix.arch }}
-          path: dist/Retype-*-macos-*.tar.gz
+          path: |
+            dist/Retype-*-macos-*.tar.gz
+            dist/Retype-v*-macos-*.dmg
 
   build-windows:
     needs: resolve-version
@@ -101,10 +136,30 @@ jobs:
           Copy-Item target\release\retype.exe "Retype-$ver-windows-x64\"
           Copy-Item -Recurse models "Retype-$ver-windows-x64\"
           Compress-Archive -Path "Retype-$ver-windows-x64" -DestinationPath "dist\Retype-$ver-windows-x64.zip" -Force
+      - name: Build Windows Inno Setup installer
+        shell: pwsh
+        run: |
+          $ver = "${{ needs.resolve-version.outputs.version }}"
+          python packaging\make_icons.py build\icons
+          $cmd = Get-Command iscc -ErrorAction SilentlyContinue
+          $iscc = if ($cmd) { $cmd.Source } else { $null }
+          if (-not $iscc -and (Test-Path "C:\Program Files (x86)\Inno Setup 6\ISCC.exe")) {
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          if (-not $iscc) {
+            choco install innosetup -y --no-progress
+            $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          }
+          & $iscc "/DMyAppVersion=$ver" packaging\windows.iss
+          if (-not (Test-Path "dist\Retype-Setup-v$ver-windows-x64.exe")) {
+            throw "Expected installer dist\Retype-Setup-v$ver-windows-x64.exe was not created"
+          }
       - uses: actions/upload-artifact@v7
         with:
           name: retype-windows-x64
-          path: dist/Retype-*-windows-x64.zip
+          path: |
+            dist/Retype-*-windows-x64.zip
+            dist/Retype-Setup-v*-windows-x64.exe
 
   publish-release:
     needs: [resolve-version, build-macos, build-windows, build-linux]
@@ -127,6 +182,6 @@ jobs:
             gh release upload "$TAG" -R "${GITHUB_REPOSITORY}" release-artifacts/* --clobber
           else
             gh release create "$TAG" -R "${GITHUB_REPOSITORY}" release-artifacts/* \
-              --title "Retype v${VERSION} (Rust)" \
+              --title "Retype v${VERSION}" \
               --generate-notes
           fi
