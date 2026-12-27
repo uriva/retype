@@ -1,5 +1,10 @@
 # retype
 
+[![CI](https://github.com/uriva/retype/actions/workflows/ci.yml/badge.svg)](https://github.com/uriva/retype/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/uriva/retype)](https://github.com/uriva/retype/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Platforms: Linux · macOS · Windows](https://img.shields.io/badge/Platforms-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-informational)
+
 100% local desktop autocorrect and automatic keyboard language switching.
 
 **Live demo & docs:** [retype.uriv.me](https://retype.uriv.me) · **Privacy & trust:** [SECURITY.md](SECURITY.md)
@@ -42,23 +47,33 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
 
 ## Install
 
-### Linux (one-line install, no build tools required)
+Download the installer for your OS from **[GitHub Releases](https://github.com/uriva/retype/releases/latest)** — no terminal or build tools required:
 
-```bash
-curl -fsSL https://retype.uriv.me/install.sh | sh
-```
+### macOS (Apple Silicon & Intel)
 
-Downloads the latest prebuilt `x86_64` binary and models to `~/.local/share/retype`, symlinks `~/.local/bin/retype`, adds the `70-retype.rules` udev rule (no logout needed, daemon runs unprivileged), and enables + starts `retype.service`.
+1. Download **`Retype-v<version>-macos-arm64.dmg`** (Apple Silicon M1–M4) or **`Retype-v<version>-macos-x64.dmg`** (Intel) from [GitHub Releases](https://github.com/uriva/retype/releases/latest).
+2. Open the `.dmg`, drag **Retype** into **Applications**, and double-click **Retype** to launch it directly in the menu bar (no Terminal window needed).
+3. **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Allow Anyway**, then grant **Accessibility** permission when prompted. If you use Hebrew layout switching, make sure your Hebrew input source is standard **Hebrew** or **Hebrew - PC** (not Hebrew - QWERTY).
 
-### Download a prebuilt release (macOS & Windows)
+Portable `.tar.gz` archives (`Retype-<version>-macos-{arm64,x64}.tar.gz`) are also attached to every release for CLI users (`./retype run`).
 
-Grab the latest native binary from **[GitHub Releases](https://github.com/uriva/retype/releases)**:
+### Windows (64-bit, no admin required)
 
-- **macOS (Apple Silicon & Intel):** Download `Retype-<version>-macos-arm64.tar.gz` (Apple Silicon) or `Retype-<version>-macos-x64.tar.gz` (Intel), extract it, and run `./retype run`.
-  - **First-time opening (unsigned early release):** If macOS blocks the binary, open **System Settings → Privacy & Security** and click **Allow Anyway** (or run `xattr -cr ./retype`), then enable **Accessibility** permission when prompted. If you use Hebrew layout switching, make sure your Hebrew input source is standard **Hebrew** or **Hebrew - PC** (not Hebrew - QWERTY).
-- **Windows (64-bit):** Download `Retype-<version>-windows-x64.zip`, extract it, and run `retype.exe run` (no administrator password required).
-  - **First-time opening (unsigned early release):** If Windows SmartScreen says **"Windows protected your PC"**, click **More info** → **Run anyway**.
-- **Linux (x86_64 manual archive):** Also available as `retype-<version>-linux-x86_64.tar.gz` on GitHub Releases if you prefer manual extraction.
+1. Download and run **`Retype-Setup-v<version>-windows-x64.exe`** from [GitHub Releases](https://github.com/uriva/retype/releases/latest).
+2. Installs per-user with a Start Menu shortcut and optional **Start automatically when Windows starts** — no administrator password required.
+3. **First-time opening (unsigned early release):** If Windows SmartScreen says **"Windows protected your PC"**, click **More info** → **Run anyway**.
+
+A portable `.zip` archive (`Retype-<version>-windows-x64.zip`) is also available if you prefer extracting and running `retype.exe run` manually.
+
+### Linux (Ubuntu / Debian `.deb` or one-line curl)
+
+- **One-line install (no build tools required):**
+  ```bash
+  curl -fsSL https://retype.uriv.me/install.sh | sh
+  ```
+  Downloads the latest prebuilt `x86_64` binary and models to `~/.local/share/retype`, symlinks `~/.local/bin/retype`, adds the `70-retype.rules` udev rule (no logout needed, daemon runs unprivileged), and enables + starts `retype.service`.
+- **Debian / Ubuntu `.deb` (no terminal required):** Download **`retype_<version>_amd64.deb`** from [GitHub Releases](https://github.com/uriva/retype/releases/latest) and open it in Software Center (or run `sudo apt install ./retype_<version>_amd64.deb`). Installs `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher.
+- **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` is also available on GitHub Releases for Fedora, Arch, and other distros.
 
 ### From source (requires Rust / Cargo)
 
@@ -112,14 +127,18 @@ Pulls the latest commits and rebuilds; restart your running `retype.exe run` pro
 ## CLI Commands
 
 ```bash
-retype status             # Live daemon status, toggle key, typo fixes, keyboards, recent switches
-retype toggle             # Pause or resume auto-switching
+retype run                # Run the background daemon in the foreground
+retype status             # Live daemon status, layout, update status, and correction counts
+retype toggle             # Pause or resume auto-switching (also `retype pause` / `retype resume`)
 retype switching on|off   # Turn Hebrew/English layout switching on or off without affecting typo fixes
 retype typos off|on       # Opt out of (or re-enable) minor single-char typo fixes
 retype hotkey list        # List keyboard-only toggle key options (or set e.g. `retype hotkey double_lshift`)
 retype ignore <word>      # Never auto-switch or typo-fix a specific word
 retype test "akuo ,usv/"  # Dry-run test model scores offline
-retype update             # Pull the latest version from GitHub (use --check to preview; auto-restarts on Linux)
+retype bench              # Benchmark startup, detection, and typo latency
+retype reports            # List saved local issue reports
+retype reporting off|on   # Keep issue reports 100% local-only (or re-enable private upload)
+retype update --check     # Check for updates (run `retype update` to upgrade and restart on Linux)
 retype updates off|on     # Disable or re-enable periodic anonymous update notifications
 retype logs               # Follow systemd user service logs (Linux)
 retype restart            # Restart systemd user service (Linux)
@@ -147,20 +166,25 @@ Offline training and export scripts live in `scripts/`. To add another keyboard 
 
 ### Linux
 ```bash
+# If installed via the one-line curl installer:
 curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall          # stops service, removes binary, models, systemd unit, and udev rule
 curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall --purge  # also removes ~/.config/retype
+
+# If installed via the .deb package:
+sudo apt remove retype
 ```
 If you installed from a cloned repo, you can also run `./uninstall.sh` (or `./uninstall.sh --purge`) inside the repo and delete the cloned folder.
 
 ### macOS
+Quit **Retype** from the menu bar and drag **Retype.app** from **Applications** to Trash. If you installed from source:
 ```bash
 cd retype
 ./uninstall.sh --purge
 ```
-Optionally revoke Accessibility permission for your terminal in **System Settings → Privacy & Security → Accessibility**, and delete the cloned `retype` folder.
+Optionally revoke Accessibility permission in **System Settings → Privacy & Security → Accessibility**.
 
 ### Windows
-Stop `retype.exe run` (`Ctrl+C`) and delete the extracted/cloned `retype` folder (plus `%USERPROFILE%\.config\retype` if present).
+If you used the installer, uninstall **Retype** from **Settings → Apps → Installed apps** (or Add/Remove Programs). If you used the portable `.zip` or source build, quit Retype from the system tray and delete the extracted/cloned folder (plus `%APPDATA%\retype` if you want to remove config).
 
 ## Landing Page
 

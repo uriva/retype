@@ -1,62 +1,83 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Build standalone Linux Retype bundle, Debian/Ubuntu .deb package (no-terminal
-# install via Software Center / apt), and portable .tar.gz for other distros.
+# Build Debian/Ubuntu .deb package for the native Rust `retype` binary
+# (no-terminal install via Software Center / apt, plus udev + systemd user service).
 
 REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$REPO_ROOT"
 
-PYTHON_BIN="${PYTHON_BIN:-python3}"
-PYINSTALLER_BIN="${PYINSTALLER_BIN:-pyinstaller}"
-
-VERSION="${RETYPE_VERSION:-$("$PYTHON_BIN" -c 'import retype; print(retype.__version__)')}"
+VERSION="${RETYPE_VERSION:-$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' Cargo.toml)}"
 VERSION="${VERSION#v}"
-ARCH="$(dpkg --print-architecture 2>/dev/null || uname -m)"
+if [[ -z "$VERSION" ]]; then
+  echo "Error: could not determine version from Cargo.toml" >&2
+  exit 1
+fi
+
+ARCH="${1:-$(dpkg --print-architecture 2>/dev/null || uname -m)}"
 case "$ARCH" in
-  x86_64|amd64) DEB_ARCH="amd64"; TAR_ARCH="x86_64" ;;
-  aarch64|arm64) DEB_ARCH="arm64"; TAR_ARCH="arm64" ;;
-  *) DEB_ARCH="$ARCH"; TAR_ARCH="$ARCH" ;;
+  x86_64|amd64) DEB_ARCH="amd64" ;;
+  aarch64|arm64) DEB_ARCH="arm64" ;;
+  *) DEB_ARCH="$ARCH" ;;
 esac
 
-export RETYPE_VERSION="$VERSION"
-export RETYPE_ICON_DIR="$REPO_ROOT/build/icons"
+RETYPE_BIN="${RETYPE_BIN:-target/release/retype}"
+if [[ ! -x "$RETYPE_BIN" ]]; then
+  echo "==> Building release binary ($RETYPE_BIN)..."
+  cargo build --release --manifest-path "$REPO_ROOT/Cargo.toml"
+fi
 
-echo "==> Generating Retype icons..."
-"$PYTHON_BIN" packaging/make_icons.py "$RETYPE_ICON_DIR"
+if [[ ! -x "$RETYPE_BIN" ]]; then
+  echo "Error: compiled binary not found at $RETYPE_BIN" >&2
+  exit 1
+fi
 
-echo "==> Building standalone Linux bundle via PyInstaller ($VERSION, $DEB_ARCH)..."
-rm -rf build/retype dist/retype
-"$PYINSTALLER_BIN" --noconfirm --clean packaging/retype.spec
+if [[ ! -f "$REPO_ROOT/models/char_lm_en.npz" ]]; then
+  echo "Error: models/ directory is missing required model files" >&2
+  exit 1
+fi
 
-BIN_PATH="dist/retype/retype"
-echo "==> Smoke-testing bundled Linux binary..."
-"$BIN_PATH" --version
-"$BIN_PATH" test "akuo gkho" | grep -q "שלום"
-"$BIN_PATH" test "יקךךם" | grep -q "hello"
+echo "==> Smoke-testing native Rust binary ($VERSION, $DEB_ARCH)..."
+"$RETYPE_BIN" --version
+SMOKE_HE="$(RETYPE_MODELS_DIR="$REPO_ROOT/models" "$RETYPE_BIN" test "akuo gkho")"
+[[ "$SMOKE_HE" == *"שלום"* ]] || { echo "Smoke test failed (expected שלום): $SMOKE_HE" >&2; exit 1; }
+SMOKE_EN="$(RETYPE_MODELS_DIR="$REPO_ROOT/models" "$RETYPE_BIN" test "יקךךם")"
+[[ "$SMOKE_EN" == *"hello"* ]] || { echo "Smoke test failed (expected hello): $SMOKE_EN" >&2; exit 1; }
 
-# ------------------------------------------------------------------
-# 1. Build Debian / Ubuntu .deb package
-# ------------------------------------------------------------------
-PKG_ROOT="build/deb-pkg"
+ICON_DIR="${RETYPE_ICON_DIR:-$REPO_ROOT/build/icons}"
+if command -v python3 >/dev/null 2>&1 && [[ -f "$REPO_ROOT/packaging/make_icons.py" ]]; then
+  echo "==> Generating Retype icons..."
+  python3 "$REPO_ROOT/packaging/make_icons.py" "$ICON_DIR"
+fi
+
+PKG_ROOT="$REPO_ROOT/build/deb-pkg"
 rm -rf "$PKG_ROOT"
 mkdir -p \
   "$PKG_ROOT/DEBIAN" \
-  "$PKG_ROOT/opt/retype" \
   "$PKG_ROOT/usr/bin" \
+  "$PKG_ROOT/usr/lib/retype" \
+  "$PKG_ROOT/usr/share/retype/models" \
   "$PKG_ROOT/usr/lib/udev/rules.d" \
   "$PKG_ROOT/usr/lib/systemd/user" \
-  "$PKG_ROOT/usr/share/applications" \
-  "$PKG_ROOT/usr/share/icons/hicolor/128x128/apps" \
-  "$PKG_ROOT/usr/share/icons/hicolor/256x256/apps" \
-  "$PKG_ROOT/usr/share/icons/hicolor/512x512/apps"
+  "$PKG_ROOT/usr/share/applications"
 
-cp -a dist/retype/. "$PKG_ROOT/opt/retype/"
-ln -s /opt/retype/retype "$PKG_ROOT/usr/bin/retype"
+# Install binary in /usr/lib/retype/retype with symlink at /usr/bin/retype and
+# /usr/lib/retype/models -> /usr/share/retype/models so models_dir() resolves
+# /usr/share/retype/models automatically from any working directory or launcher.
+install -m 0755 "$RETYPE_BIN" "$PKG_ROOT/usr/lib/retype/retype"
+ln -s /usr/lib/retype/retype "$PKG_ROOT/usr/bin/retype"
+ln -s /usr/share/retype/models "$PKG_ROOT/usr/lib/retype/models"
 
-cp "$RETYPE_ICON_DIR/retype-128.png" "$PKG_ROOT/usr/share/icons/hicolor/128x128/apps/retype.png"
-cp "$RETYPE_ICON_DIR/retype-256.png" "$PKG_ROOT/usr/share/icons/hicolor/256x256/apps/retype.png"
-cp "$RETYPE_ICON_DIR/retype-512.png" "$PKG_ROOT/usr/share/icons/hicolor/512x512/apps/retype.png"
+cp -a "$REPO_ROOT/models/." "$PKG_ROOT/usr/share/retype/models/"
+chmod 0644 "$PKG_ROOT/usr/share/retype/models/"*
+
+for sz in 128 256 512; do
+  if [[ -f "$ICON_DIR/retype-${sz}.png" ]]; then
+    mkdir -p "$PKG_ROOT/usr/share/icons/hicolor/${sz}x${sz}/apps"
+    install -m 0644 "$ICON_DIR/retype-${sz}.png" \
+      "$PKG_ROOT/usr/share/icons/hicolor/${sz}x${sz}/apps/retype.png"
+  fi
+done
 
 cat > "$PKG_ROOT/usr/lib/udev/rules.d/70-retype.rules" <<'EOF'
 # Allow the active local desktop user to read keyboards/mice and create virtual uinput devices for retype
@@ -68,12 +89,14 @@ EOF
 
 cat > "$PKG_ROOT/usr/lib/systemd/user/retype.service" <<'EOF'
 [Unit]
-Description=Retype automatic Hebrew/English keyboard layout switcher
+Description=Automatic keyboard layout switcher & local typing correction (retype)
 After=graphical-session.target
 PartOf=graphical-session.target
 
 [Service]
 Type=simple
+Environment=RETYPE_MODELS_DIR=/usr/share/retype/models
+MemorySwapMax=0
 ExecStart=/usr/bin/retype run
 Restart=on-failure
 RestartSec=2
@@ -86,15 +109,15 @@ cat > "$PKG_ROOT/usr/share/applications/retype.desktop" <<'EOF'
 [Desktop Entry]
 Type=Application
 Name=Retype
-Comment=Automatic Hebrew and English keyboard layout switcher
-Exec=/usr/bin/retype
+Comment=100% local desktop autocorrect and automatic keyboard language switching
+Exec=/usr/bin/retype run
 Icon=retype
 Terminal=false
 Categories=Utility;
 StartupNotify=false
 EOF
 
-INSTALLED_KB="$(du -sk "$PKG_ROOT/opt" "$PKG_ROOT/usr" | awk '{sum += $1} END {print sum}')"
+INSTALLED_KB="$(du -sk "$PKG_ROOT/usr" | awk '{sum += $1} END {print sum}')"
 
 cat > "$PKG_ROOT/DEBIAN/control" <<EOF
 Package: retype
@@ -103,14 +126,15 @@ Section: utils
 Priority: optional
 Architecture: ${DEB_ARCH}
 Installed-Size: ${INSTALLED_KB}
-Depends: libc6, libgirepository-1.0-1 | libgirepository-2.0-0, gir1.2-ibus-1.0, gir1.2-glib-2.0
-Recommends: gnome-shell-extension-appindicator
+Depends: libc6, libgcc-s1
+Recommends: ibus, gnome-shell-extension-appindicator
 Maintainer: Uri Valevski <uri@uriv.me>
 Homepage: https://retype.uriv.me
-Description: Automatic Hebrew and English keyboard layout switcher
- Retype runs 100% locally on your computer and automatically fixes text
- typed in the wrong keyboard layout (Hebrew/English) without sending
- keystrokes anywhere.
+Description: 100% local desktop autocorrect and automatic keyboard language switching
+ Retype is a native Rust background daemon that runs 100% locally with
+ sub-millisecond neural models. It fixes English typing errors and
+ automatically switches between English and Hebrew keyboard layouts without
+ sending keystrokes anywhere.
 EOF
 
 cat > "$PKG_ROOT/DEBIAN/postinst" <<'EOF'
@@ -144,7 +168,7 @@ if [ "$1" = "configure" ]; then
         fi
     fi
 
-    if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+    if command -v gtk-update-icon-cache >/dev/null 2>&1 && [ -d /usr/share/icons/hicolor ]; then
         gtk-update-icon-cache -q /usr/share/icons/hicolor >/dev/null 2>&1 || true
     fi
 fi
@@ -189,8 +213,10 @@ exit 0
 EOF
 chmod 0755 "$PKG_ROOT/DEBIAN/postrm"
 
-DEB_PATH="dist/retype_${VERSION}_${DEB_ARCH}.deb"
+mkdir -p "$REPO_ROOT/dist"
+DEB_PATH="$REPO_ROOT/dist/retype_${VERSION}_${DEB_ARCH}.deb"
 rm -f "$DEB_PATH"
+
 echo "==> Building $DEB_PATH..."
 if command -v fakeroot >/dev/null 2>&1; then
   fakeroot dpkg-deb --build --root-owner-group "$PKG_ROOT" "$DEB_PATH"
@@ -198,20 +224,5 @@ else
   dpkg-deb --build --root-owner-group "$PKG_ROOT" "$DEB_PATH"
 fi
 
-# ------------------------------------------------------------------
-# 2. Build portable .tar.gz for Fedora / Arch / non-Debian Linux
-# ------------------------------------------------------------------
-TAR_STAGE="build/tar-stage/retype-${VERSION}"
-rm -rf "build/tar-stage"
-mkdir -p "$TAR_STAGE"
-cp -a dist/retype/. "$TAR_STAGE/"
-cp "$PKG_ROOT/usr/lib/udev/rules.d/70-retype.rules" "$TAR_STAGE/70-retype.rules"
-cp "$PKG_ROOT/usr/lib/systemd/user/retype.service" "$TAR_STAGE/retype.service"
-
-TAR_PATH="dist/retype-${VERSION}-linux-${TAR_ARCH}.tar.gz"
-rm -f "$TAR_PATH"
-echo "==> Building $TAR_PATH..."
-tar -C "build/tar-stage" -czf "$TAR_PATH" "retype-${VERSION}"
-
-ls -lh "$DEB_PATH" "$TAR_PATH"
-echo "==> Done!"
+ls -lh "$DEB_PATH"
+echo "==> Done: $DEB_PATH"
