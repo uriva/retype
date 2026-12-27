@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" />
+    <script src="/demo-engine.js"></script>
     <script>
       (function () {
         try {
@@ -84,6 +85,62 @@
           "price": "0",
           "priceCurrency": "USD"
         }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does Retype fix wrong English/Hebrew keyboard layout automatically?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Retype runs small local neural models (CharGRU-LM, TypoMLP, and ContextGRU-LM) inside a ~3 MB native Rust binary with under 1ms inference per word. When you start typing Hebrew on an English layout (like akuo) or English on a Hebrew layout (like יקךךם), it detects the mismatch live mid-word, deletes the mistyped characters, switches your OS keyboard layout, and replays the exact physical keystrokes (שלום or hello) without pressing Alt+Shift."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does Retype send my keystrokes to the cloud?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Normal typing, layout switching, and autocorrect run 100% locally and offline on your computer with zero background network calls or telemetry. Recent keystrokes stay only in a short in-memory buffer and are never written to disk unless you explicitly press double-tap Right Ctrl to report a missed fix—which first runs strict offline PII checks and can be disabled completely with retype reporting off."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How is Retype different from Punto Switcher, Kavanati, or Unfumble?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Retype is free, MIT open-source (every line is auditable on GitHub), runs 100% offline locally on your machine, includes contextual English typo autocorrect alongside automatic English/Hebrew layout switching, and supports Linux (including Ubuntu and GNOME Wayland), macOS (Apple Silicon and Intel), and Windows."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it work for English-only autocorrect without Hebrew?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. If you only have an English keyboard layout installed, Retype works out of the box as a local desktop autocorrect that fixes keyboard swaps (wroks to works), spelling slips (definately to definitely), missing spaces, and real-word context errors (where ware you to where are you) while leaving slang, URLs, and code untouched. You can also toggle layout switching (retype switching off) or typo fixes (retype typos off) independently."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I undo a fix, pause Retype, or report a missed typo?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Double-tap Right Shift anytime (or click the system tray / menu bar icon) to pause or resume Retype, and run retype ignore <word> to permanently skip any specific word. If Retype misses a typo or makes an unwanted change, double-tap Right Ctrl to capture a local diagnostic snapshot (with offline PII checks before any optional upload, or keep reports local-only with retype reporting off)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Why does macOS or Windows show a security warning on first open?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Early prebuilt releases are not yet signed with paid Apple or Microsoft developer certificates. On Windows, click More info and then Run anyway. On macOS, allow it in System Settings > Privacy & Security (or run xattr -cr ./retype) and grant Accessibility permission. Because Retype is open-source, you can also build it directly from source on GitHub."
+            }
+          }
+        ]
       }
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -570,6 +627,48 @@
         color: var(--invert-text);
       }
 
+      .demo-view-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0.16rem;
+        border: 1px solid var(--border);
+        border-radius: 9999px;
+        background: var(--surface-subtle);
+      }
+
+      .demo-view-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.71rem;
+        font-weight: 500;
+        padding: 0.2rem 0.62rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .demo-view-btn:hover {
+        color: var(--heading);
+      }
+
+      .demo-view-btn.active {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .demo-subbar {
+        padding: 0.4rem 1rem;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
       .replay-btn {
         display: inline-flex;
         align-items: center;
@@ -595,6 +694,129 @@
         flex-direction: column;
         justify-content: space-between;
         gap: 0.9rem;
+      }
+
+      .try-body {
+        padding: 0.95rem 1.15rem 0.95rem;
+        gap: 0.65rem;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .try-input {
+        width: 100%;
+        min-height: 4.1rem;
+        padding: 0.65rem 0.78rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-subtle);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 1.02rem;
+        line-height: 1.55;
+        letter-spacing: -0.01em;
+        resize: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .try-input::placeholder {
+        color: var(--text-faint);
+        font-size: 0.9rem;
+      }
+
+      .try-input:focus {
+        outline: none;
+        border-color: var(--invert-bg);
+        box-shadow: 0 0 0 3px var(--highlight-ring);
+      }
+
+      .try-chips-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.38rem;
+      }
+
+      .try-chip {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        padding: 0.24rem 0.56rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .try-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .try-chip code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        color: var(--text-code);
+      }
+
+      .try-clear-btn {
+        margin-left: auto;
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.71rem;
+        padding: 0.2rem 0.4rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .try-clear-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .trace-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-shrink: 0;
+      }
+
+      .trace-undo-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.68rem;
+        font-weight: 500;
+        padding: 0.1rem 0.45rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .trace-undo-btn:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      [hidden] {
+        display: none !important;
       }
 
       .editor-text {
@@ -1067,6 +1289,87 @@
         background: var(--pill-subtle-bg);
       }
 
+      /* FAQ section */
+      .faq-section {
+        padding-top: 0.5rem;
+        padding-bottom: 2.25rem;
+      }
+
+      .faq-heading {
+        margin: 0 0 0.85rem;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.015em;
+      }
+
+      .faq-list {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .faq-item + .faq-item {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .faq-item > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.88rem 1.05rem;
+        font-size: 0.86rem;
+        font-weight: 500;
+        color: var(--heading);
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+
+      .faq-item > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item > summary:hover {
+        background: var(--surface-hover);
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+        color: var(--heading);
+      }
+
+      .faq-answer {
+        margin: 0;
+        padding: 0 1.05rem 0.95rem;
+        font-size: 0.82rem;
+        line-height: 1.62;
+        color: var(--text-sub);
+      }
+
+      .faq-answer code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .faq-answer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
       .promo-wrap {
         padding-bottom: 0.95rem;
       }
@@ -1158,8 +1461,8 @@
         }
 
         main.wrap {
-          padding-top: clamp(1.5rem, 10.5vh, 8.5rem);
-          padding-bottom: 1.5rem;
+          padding-top: clamp(2rem, 9vh, 6.5rem);
+          padding-bottom: 2.75rem;
           display: grid;
           grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
           column-gap: clamp(2.25rem, 4.5vw, 4.25rem);
@@ -1194,6 +1497,30 @@
           max-width: 30rem;
         }
 
+        .faq-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+
+        .faq-list {
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+          overflow: visible;
+        }
+
+        .faq-item {
+          border: 1px solid var(--border);
+          border-radius: 0.9rem;
+          background: var(--surface);
+          overflow: hidden;
+        }
+
+        .faq-item + .faq-item {
+          border-top: 1px solid var(--border);
+        }
+
         footer.wrap {
           padding-bottom: 1.65rem;
         }
@@ -1209,7 +1536,88 @@
           padding-bottom: 0.75rem;
         }
 
-        .promo-wrap {
+        /* FAQ section */
+      .faq-section {
+        padding-top: 0.5rem;
+        padding-bottom: 2.25rem;
+      }
+
+      .faq-heading {
+        margin: 0 0 0.85rem;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.015em;
+      }
+
+      .faq-list {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .faq-item + .faq-item {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .faq-item > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.88rem 1.05rem;
+        font-size: 0.86rem;
+        font-weight: 500;
+        color: var(--heading);
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+
+      .faq-item > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item > summary:hover {
+        background: var(--surface-hover);
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+        color: var(--heading);
+      }
+
+      .faq-answer {
+        margin: 0;
+        padding: 0 1.05rem 0.95rem;
+        font-size: 0.82rem;
+        line-height: 1.62;
+        color: var(--text-sub);
+      }
+
+      .faq-answer code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .faq-answer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .promo-wrap {
           padding-bottom: 0.65rem;
         }
 
@@ -1357,7 +1765,16 @@
                 <span id="head-status" class="head-status">typing…</span>
               </div>
               <div class="head-right">
-                <div class="demo-modes" role="tablist" aria-label="Demo mode">
+                <div class="demo-view-toggle" role="tablist" aria-label="Demo interaction mode">
+                  <button class="demo-view-btn active" data-view="watch" role="tab" aria-selected="true" aria-controls="demo-watch-panel" type="button">Watch</button>
+                  <button class="demo-view-btn" data-view="try" role="tab" aria-selected="false" aria-controls="demo-try-panel" type="button">Try it</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="demo-watch-panel" role="tabpanel">
+              <div class="demo-subbar">
+                <div class="demo-modes" role="tablist" aria-label="Watch demo language">
                   <button class="demo-mode-btn" data-demo="en" role="tab" aria-selected="false" type="button">English</button>
                   <button class="demo-mode-btn" data-demo="bilingual" role="tab" aria-selected="false" type="button">EN + HE</button>
                 </div>
@@ -1369,16 +1786,49 @@
                   <span>Replay</span>
                 </button>
               </div>
+
+              <div class="demo-body">
+                <div class="editor-text" aria-live="polite">
+                  <span id="demo-text"></span><span id="caret" class="caret"></span>
+                </div>
+
+                <div class="trace-bar mono">
+                  <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% local</span>
+                  <span id="trace-badge" class="trace-pill" style="display: none"></span>
+                </div>
+              </div>
             </div>
 
-            <div class="demo-body">
-              <div class="editor-text" aria-live="polite">
-                <span id="demo-text"></span><span id="caret" class="caret"></span>
-              </div>
+            <div id="demo-try-panel" role="tabpanel" hidden>
+              <div class="demo-body try-body">
+                <label class="sr-only" for="try-input">Try typing wrong-layout words or English typos</label>
+                <textarea
+                  id="try-input"
+                  class="try-input"
+                  rows="2"
+                  dir="auto"
+                  spellcheck="false"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  placeholder='Type "akuo ", "יקךךם ", or "becuase " and press Space…'
+                ></textarea>
 
-              <div class="trace-bar mono">
-                <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% local</span>
-                <span id="trace-badge" class="trace-pill" style="display: none"></span>
+                <div class="try-chips-row" aria-label="One-click examples">
+                  <button class="try-chip" type="button" data-sample="akuo ">Try <code>akuo </code></button>
+                  <button class="try-chip" type="button" data-sample="יקךךם ">Try <code>יקךךם </code></button>
+                  <button class="try-chip" type="button" data-sample="becuase ">Try <code>becuase </code></button>
+                  <button class="try-chip" type="button" data-sample="definately wroks ">Try <code>definately wroks </code></button>
+                  <button id="try-clear-btn" class="try-clear-btn" type="button" hidden>Clear</button>
+                </div>
+
+                <div class="trace-bar mono">
+                  <span id="try-trace-event" class="trace-event">Runs locally in your browser · zero network calls</span>
+                  <div class="trace-actions">
+                    <button id="try-undo-btn" class="trace-undo-btn" type="button" hidden>Undo</button>
+                    <span id="try-trace-badge" class="trace-pill" style="display: none"></span>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -1498,6 +1948,83 @@
         </div>
       </main>
 
+      <section class="faq-section wrap" aria-labelledby="faq-title">
+        <h2 id="faq-title" class="faq-heading">Frequently asked questions</h2>
+        <div class="faq-list faq-grid">
+          <details class="faq-item">
+            <summary>
+              <span>How does Retype fix wrong English/Hebrew keyboard layout automatically?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Retype runs small local neural models (<code>CharGRU-LM</code>, <code>TypoMLP</code>, and <code>ContextGRU-LM</code>) inside a ~3 MB native Rust binary with under 1ms inference per word. When you start typing Hebrew on an English layout (like <code>akuo</code>) or English on a Hebrew layout (like <code>יקךךם</code>), it detects the mismatch live mid-word, deletes the mistyped characters, switches your OS keyboard layout, and replays the exact physical keystrokes (<code>שלום</code> or <code>hello</code>) without pressing Alt+Shift.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Does Retype send my keystrokes to the cloud?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              No. Normal typing, layout switching, and autocorrect run 100% locally and offline on your computer with zero background network calls or telemetry. Recent keystrokes stay only in a short in-memory buffer and are never written to disk unless you explicitly press double-tap <code>Right Ctrl</code> to report a missed fix&mdash;which first runs strict offline PII checks and can be disabled completely with <code>retype reporting off</code>. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How is Retype different from Punto Switcher, Kavanati, or Unfumble?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Retype is free, MIT open-source (every line is auditable on GitHub), runs 100% offline locally on your machine, includes contextual English typo autocorrect alongside automatic English/Hebrew layout switching, and supports Linux (including Ubuntu and GNOME Wayland), macOS (Apple Silicon and Intel), and Windows.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Does it work for English-only autocorrect without Hebrew?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Yes. If you only have an English keyboard layout installed, Retype works out of the box as a local desktop autocorrect that fixes keyboard swaps (<code>wroks</code> &rarr; <code>works</code>), spelling slips (<code>definately</code> &rarr; <code>definitely</code>), missing spaces, and real-word context errors (<code>where ware you</code> &rarr; <code>where are you</code>) while leaving slang, URLs, and code untouched. You can also toggle layout switching (<code>retype switching off</code>) or typo fixes (<code>retype typos off</code>) independently.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How do I undo a fix, pause Retype, or report a missed typo?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Double-tap <code>Right Shift</code> anytime (or click the system tray / menu bar icon) to pause or resume Retype, and run <code>retype ignore &lt;word&gt;</code> to permanently skip any specific word. If Retype misses a typo or makes an unwanted change, double-tap <code>Right Ctrl</code> to capture a local diagnostic snapshot (with offline PII checks before any optional upload, or keep reports local-only with <code>retype reporting off</code>).
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Why does macOS or Windows show a security warning on first open?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Early prebuilt releases are not yet signed with paid Apple or Microsoft developer certificates. On Windows, click <strong>More info &rarr; Run anyway</strong>. On macOS, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>) and grant Accessibility permission. Because Retype is open-source, you can also build it directly from source on GitHub.
+            </p>
+          </details>
+        </div>
+      </section>
+
       <aside class="promo-wrap wrap" aria-label="Intro network">
         <a
           class="promo-bar"
@@ -1540,6 +2067,7 @@
       </footer>
     </div>
 
+    <script src="/demo-engine.js"></script>
     <script>
       const THEME_STORAGE_KEY = "retype-theme";
       const themeToggleBtn = document.getElementById("theme-toggle");
@@ -2046,7 +2574,75 @@
         btn.addEventListener("click", () => setDemoMode(btn.dataset.demo, true));
       });
       replayBtn.addEventListener("click", () => playDemo());
-      setDemoMode(activeDemo, true);
+
+      // Watch vs. Interactive "Try it" mode toggle
+      const demoViewBtns = document.querySelectorAll(".demo-view-btn");
+      const demoWatchPanel = document.getElementById("demo-watch-panel");
+      const demoTryPanel = document.getElementById("demo-try-panel");
+      let activeDemoView = "watch";
+
+      const interactiveDemo =
+        window.RetypeDemoEngine &&
+        window.RetypeDemoEngine.attachInteractiveDemo({
+          input: document.getElementById("try-input"),
+          pillEl,
+          statusEl,
+          traceEl: document.getElementById("try-trace-event"),
+          badgeEl: document.getElementById("try-trace-badge"),
+          undoBtn: document.getElementById("try-undo-btn"),
+          clearBtn: document.getElementById("try-clear-btn"),
+          chipBtns: document.querySelectorAll(".try-chip"),
+          copy: {
+            idleTrace: "Runs locally in your browser · zero network calls",
+            idleStatus: "local sandbox",
+            switchedHe: "switched → HE",
+            switchedEn: "switched → EN",
+            fixedTypo: "fixed typo",
+            revertedStatus: "undone",
+            revertedPrefix: "Undid",
+          },
+        });
+
+      function setDemoView(view) {
+        const next = view === "try" ? "try" : "watch";
+        activeDemoView = next;
+        demoViewBtns.forEach((btn) => {
+          const on = btn.dataset.view === next;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", String(on));
+        });
+        if (next === "try") {
+          ++runId; // Pause watch animation cleanly
+          demoWatchPanel.hidden = true;
+          demoTryPanel.hidden = false;
+          if (interactiveDemo) {
+            interactiveDemo.reset();
+            interactiveDemo.focus();
+          }
+        } else {
+          if (interactiveDemo) interactiveDemo.stopChip();
+          demoTryPanel.hidden = true;
+          demoWatchPanel.hidden = false;
+          playDemo();
+        }
+      }
+
+      demoViewBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setDemoView(btn.dataset.view));
+      });
+
+      const wantsTryParam = (() => {
+        try {
+          return (new URLSearchParams(window.location.search).get("demo") || "").toLowerCase() === "try";
+        } catch {
+          return false;
+        }
+      })();
+
+      setDemoMode(activeDemo, !wantsTryParam);
+      if (wantsTryParam) {
+        setDemoView("try");
+      }
     </script>
   </body>
 </html>

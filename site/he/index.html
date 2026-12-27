@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" />
+    <script src="/demo-engine.js"></script>
     <script>
       (function () {
         try {
@@ -85,6 +86,62 @@
           "price": "0",
           "priceCurrency": "USD"
         }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "מה שמקלידים נשלח לאינטרנט?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "לא. הזיהוי, החלפת השפה ותיקון שגיאות ההקלדה רצים 100% מקומית על המחשב בלי קריאות רשת ובלי טלמטריה. רק אם לוחצים פעמיים על Right Ctrl כדי לדווח על תיקון שפוספס, מתבצעת בדיקה מקומית שחוסמת מידע אישי וסודות לפני שליחה, ואפשר לכבות את זה לגמרי עם retype reporting off."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "באילו מערכות הפעלה זה עובד?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "ב-Windows (64-bit, נייד, בלי הרשאות מנהל), ב-macOS (גם Apple Silicon וגם Intel) וב-Linux כולל Ubuntu ו-GNOME Wayland דרך evdev ו-uinput."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "הכלי עובד רק עם עברית ואנגלית, או גם באנגלית בלבד?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "באנגלית בלבד הוא עובד מיד ומתקן שגיאות הקלדה בזמן אמת בלי לגעת בקוד או בסלנג. אם מותקנת גם עברית, הוא מוסיף החלפת שפה אוטומטית בין עברית לאנגלית ותיקון של מילים שהוקלדו בשפה הלא נכונה כמו akuo ל-שלום או יקךךם ל-hello."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "מה ההבדל לעומת כלים סגורים להחלפת שפה?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "retype הוא קוד פתוח ברישיון MIT, כך שאפשר לקרוא ולבדוק כל שורה בקוד. הוא רץ אופליין לגמרי על המחשב, כולל תיקון שגיאות הקלדה באנגלית מעבר להחלפת הפריסה, ועובד גם ב-Linux ולא רק ב-Windows או macOS."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "איך משהים, מתעלמים ממילה או מדווחים על תיקון שפוספס?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "לחיצה כפולה על Right Shift (או לחיצה על האייקון במגש המערכת / שורת התפריטים) משהה או מחזירה את retype בכל רגע, והפקודה retype ignore <word> מחריגה מילה מסוימת לצמיתות. אם תיקון פוספס או הוחלף בטעות, לחיצה כפולה על Right Ctrl שומרת דוח מקומי (עם בדיקת פרטיות אופליין לפני כל שליחה, או מקומי בלבד עם retype reporting off)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "למה מופיעה אזהרת אבטחה בפתיחה הראשונה?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "הגרסאות המוקדמות עדיין לא חתומות בתעודות מפתח בתשלום של Apple או Microsoft. ב-Windows לוחצים על More info ואז Run anyway. ב-macOS מאשרים ב-System Settings > Privacy & Security (או מריצים xattr -cr ./retype) ואז מעניקים הרשאת Accessibility. אפשר גם לבנות הכל ישירות מקוד המקור ב-GitHub."
+            }
+          }
+        ]
       }
     </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -575,6 +632,48 @@
         color: var(--invert-text);
       }
 
+      .demo-view-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0.16rem;
+        border: 1px solid var(--border);
+        border-radius: 9999px;
+        background: var(--surface-subtle);
+      }
+
+      .demo-view-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        padding: 0.2rem 0.62rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .demo-view-btn:hover {
+        color: var(--heading);
+      }
+
+      .demo-view-btn.active {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .demo-subbar {
+        padding: 0.4rem 1rem;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
       .replay-btn {
         display: inline-flex;
         align-items: center;
@@ -600,6 +699,130 @@
         flex-direction: column;
         justify-content: space-between;
         gap: 0.9rem;
+      }
+
+      .try-body {
+        padding: 0.95rem 1.15rem 0.95rem;
+        gap: 0.65rem;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .try-input {
+        width: 100%;
+        min-height: 4.1rem;
+        padding: 0.65rem 0.78rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-subtle);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 1.02rem;
+        line-height: 1.58;
+        resize: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .try-input::placeholder {
+        color: var(--text-faint);
+        font-size: 0.9rem;
+      }
+
+      .try-input:focus {
+        outline: none;
+        border-color: var(--invert-bg);
+        box-shadow: 0 0 0 3px var(--highlight-ring);
+      }
+
+      .try-chips-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.38rem;
+      }
+
+      .try-chip {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.74rem;
+        font-weight: 500;
+        padding: 0.24rem 0.56rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .try-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .try-chip code {
+        direction: ltr;
+        unicode-bidi: isolate;
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        color: var(--text-code);
+      }
+
+      .try-clear-btn {
+        margin-inline-start: auto;
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.72rem;
+        padding: 0.2rem 0.4rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .try-clear-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .trace-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-shrink: 0;
+      }
+
+      .trace-undo-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: "Heebo", sans-serif;
+        font-size: 0.7rem;
+        font-weight: 500;
+        padding: 0.1rem 0.45rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .trace-undo-btn:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      [hidden] {
+        display: none !important;
       }
 
       .editor-text {
@@ -1465,6 +1688,15 @@
                 <span id="head-status" class="head-status">מקליד…</span>
               </div>
               <div class="head-right">
+                <div class="demo-view-toggle" role="tablist" aria-label="תצוגת הדגמה">
+                  <button class="demo-view-btn active" data-view="watch" role="tab" aria-selected="true" aria-controls="demo-watch-panel" type="button">צפו</button>
+                  <button class="demo-view-btn" data-view="try" role="tab" aria-selected="false" aria-controls="demo-try-panel" type="button">נסו בעצמכם</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="demo-watch-panel" role="tabpanel">
+              <div class="demo-subbar">
                 <div class="demo-modes" role="tablist" aria-label="מצב הדגמה">
                   <button class="demo-mode-btn active" data-demo="bilingual" role="tab" aria-selected="true" type="button">עברית + EN</button>
                   <button class="demo-mode-btn" data-demo="en" role="tab" aria-selected="false" type="button">English</button>
@@ -1477,16 +1709,49 @@
                   <span>שוב</span>
                 </button>
               </div>
+
+              <div class="demo-body">
+                <div class="editor-text" aria-live="polite">
+                  <span id="demo-text"></span><span id="caret" class="caret"></span>
+                </div>
+
+                <div class="trace-bar mono">
+                  <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% local</span>
+                  <span id="trace-badge" class="trace-pill" style="display: none"></span>
+                </div>
+              </div>
             </div>
 
-            <div class="demo-body">
-              <div class="editor-text" aria-live="polite">
-                <span id="demo-text"></span><span id="caret" class="caret"></span>
-              </div>
+            <div id="demo-try-panel" role="tabpanel" hidden>
+              <div class="demo-body try-body">
+                <label class="sr-only" for="try-input">נסו להקליד מילים בשפה הלא נכונה או שגיאות באנגלית</label>
+                <textarea
+                  id="try-input"
+                  class="try-input"
+                  rows="2"
+                  dir="auto"
+                  spellcheck="false"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  placeholder='הקלידו "akuo ", "יקךךם " או "becuase " ולחצו רווח…'
+                ></textarea>
 
-              <div class="trace-bar mono">
-                <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% local</span>
-                <span id="trace-badge" class="trace-pill" style="display: none"></span>
+                <div class="try-chips-row" aria-label="דוגמאות בלחיצה אחת">
+                  <button class="try-chip" type="button" data-sample="akuo ">נסו <code>akuo </code></button>
+                  <button class="try-chip" type="button" data-sample="יקךךם ">נסו <code>יקךךם </code></button>
+                  <button class="try-chip" type="button" data-sample="nv t,v guav ">נסו <code>nv t,v guav </code></button>
+                  <button class="try-chip" type="button" data-sample="becuase ">נסו <code>becuase </code></button>
+                  <button id="try-clear-btn" class="try-clear-btn" type="button" hidden>ניקוי</button>
+                </div>
+
+                <div class="trace-bar mono">
+                  <span id="try-trace-event" class="trace-event">רץ מקומית בדפדפן · ללא שליחה לרשת</span>
+                  <div class="trace-actions">
+                    <button id="try-undo-btn" class="trace-undo-btn" type="button" hidden>ביטול</button>
+                    <span id="try-trace-badge" class="trace-pill" style="display: none"></span>
+                  </div>
+                </div>
               </div>
             </div>
           </section>
@@ -1657,7 +1922,19 @@
             </p>
           </details>
 
-          <details class="faq-item faq-item-wide">
+          <details class="faq-item">
+            <summary>
+              <span>איך משהים, מתעלמים ממילה או מדווחים על תיקון שפוספס?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              לחיצה כפולה על <code>Right Shift</code> (או לחיצה על האייקון במגש המערכת / שורת התפריטים) משהה או מחזירה את <code>retype</code> בכל רגע, והפקודה <code>retype ignore &lt;word&gt;</code> מחריגה מילה מסוימת לצמיתות. אם תיקון פוספס או הוחלף בטעות, לחיצה כפולה על <code>Right Ctrl</code> שומרת דוח מקומי (עם בדיקת פרטיות אופליין לפני כל שליחה, או מקומי בלבד עם <code>retype reporting off</code>).
+            </p>
+          </details>
+
+          <details class="faq-item">
             <summary>
               <span>למה מופיעה אזהרת אבטחה בפתיחה הראשונה?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -1713,6 +1990,7 @@
       </footer>
     </div>
 
+    <script src="/demo-engine.js"></script>
     <script>
       const THEME_STORAGE_KEY = "retype-theme";
       const themeToggleBtn = document.getElementById("theme-toggle");
@@ -2212,7 +2490,75 @@
         btn.addEventListener("click", () => setDemoMode(btn.dataset.demo, true));
       });
       replayBtn.addEventListener("click", () => playDemo());
-      setDemoMode(activeDemo, true);
+
+      // Watch vs. Interactive "Try it" mode toggle
+      const demoViewBtns = document.querySelectorAll(".demo-view-btn");
+      const demoWatchPanel = document.getElementById("demo-watch-panel");
+      const demoTryPanel = document.getElementById("demo-try-panel");
+      let activeDemoView = "watch";
+
+      const interactiveDemo =
+        window.RetypeDemoEngine &&
+        window.RetypeDemoEngine.attachInteractiveDemo({
+          input: document.getElementById("try-input"),
+          pillEl,
+          statusEl,
+          traceEl: document.getElementById("try-trace-event"),
+          badgeEl: document.getElementById("try-trace-badge"),
+          undoBtn: document.getElementById("try-undo-btn"),
+          clearBtn: document.getElementById("try-clear-btn"),
+          chipBtns: document.querySelectorAll(".try-chip"),
+          copy: {
+            idleTrace: "רץ מקומית בדפדפן · ללא שליחה לרשת",
+            idleStatus: "הדגמה מקומית",
+            switchedHe: "הוחלף לעברית",
+            switchedEn: "הוחלף לאנגלית",
+            fixedTypo: "תוקנה שגיאה",
+            revertedStatus: "בוטל",
+            revertedPrefix: "בוטל",
+          },
+        });
+
+      function setDemoView(view) {
+        const next = view === "try" ? "try" : "watch";
+        activeDemoView = next;
+        demoViewBtns.forEach((btn) => {
+          const on = btn.dataset.view === next;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", String(on));
+        });
+        if (next === "try") {
+          ++runId; // Pause watch animation cleanly
+          demoWatchPanel.hidden = true;
+          demoTryPanel.hidden = false;
+          if (interactiveDemo) {
+            interactiveDemo.reset();
+            interactiveDemo.focus();
+          }
+        } else {
+          if (interactiveDemo) interactiveDemo.stopChip();
+          demoTryPanel.hidden = true;
+          demoWatchPanel.hidden = false;
+          playDemo();
+        }
+      }
+
+      demoViewBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setDemoView(btn.dataset.view));
+      });
+
+      const wantsTryParam = (() => {
+        try {
+          return (new URLSearchParams(window.location.search).get("demo") || "").toLowerCase() === "try";
+        } catch {
+          return false;
+        }
+      })();
+
+      setDemoMode(activeDemo, !wantsTryParam);
+      if (wantsTryParam) {
+        setDemoView("try");
+      }
     </script>
   </body>
 </html>
