@@ -184,8 +184,20 @@ jobs:
           if gh release view "$TAG" -R "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release upload "$TAG" -R "${GITHUB_REPOSITORY}" release-artifacts/* --clobber
           else
+            DL_BASE="https://github.com/${GITHUB_REPOSITORY}/releases/download/${TAG}"
+            cat > release-notes-header.md <<EOF
+          ## Download
+
+          - **macOS (Apple Silicon M1–M4):** [Retype-v${VERSION}-macos-arm64.dmg](${DL_BASE}/Retype-v${VERSION}-macos-arm64.dmg)
+          - **macOS (Intel):** [Retype-v${VERSION}-macos-x64.dmg](${DL_BASE}/Retype-v${VERSION}-macos-x64.dmg)
+          - **Windows (64-bit, no admin required):** [Retype-Setup-v${VERSION}-windows-x64.exe](${DL_BASE}/Retype-Setup-v${VERSION}-windows-x64.exe)
+          - **Linux (Ubuntu / Debian):** [retype_${VERSION}_amd64.deb](${DL_BASE}/retype_${VERSION}_amd64.deb) or one-line install: \`curl -fsSL https://retype.uriv.me/install.sh | sh\`
+
+          > **First-time opening (unsigned early release):** On **macOS**, open **System Settings → Privacy & Security → Allow Anyway**, then grant Accessibility. On **Windows**, click **More info → Run anyway** if SmartScreen prompts.
+          EOF
             gh release create "$TAG" -R "${GITHUB_REPOSITORY}" release-artifacts/* \
               --title "Retype v${VERSION}" \
+              --notes-file release-notes-header.md \
               --generate-notes
           fi
       - name: Trigger site deploy to sync version.json

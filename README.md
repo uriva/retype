@@ -7,7 +7,7 @@
 
 100% local desktop autocorrect and automatic keyboard language switching.
 
-**Live demo & docs:** [retype.uriv.me](https://retype.uriv.me) · **Privacy & trust:** [SECURITY.md](SECURITY.md)
+**Live in-browser "Try it" sandbox & docs:** [retype.uriv.me](https://retype.uriv.me) ([try it in your browser](https://retype.uriv.me/?demo=try)) · **Privacy & trust:** [SECURITY.md](SECURITY.md)
 
 ![retype demo showing instant English-to-Hebrew layout switching (akuo ,usv/ to שלום תודה.), English-only autocorrect (this wroks for yuo to this works for you), and zero false positives on code (const user_id = 42)](docs/demo.gif)
 
@@ -26,7 +26,7 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
 
 - **Native Rust, sub-millisecond inference (<1 ms worst-case):**
   - Single ~3 MB static-style binary with zero runtime dependencies. Pre-warms both English and Hebrew `SkipBigramIndex` tables at startup (~260 ms) so there are no mid-typing stalls or GC pauses.
-  - Runs pre-trained **Character-level GRU Language Models** (`models/char_lm_{en,he}.npz`), **Physical Keyboard-Aware `TypoMLP`** (`models/typo_mlp_{en,he}.npz`), and **Bilingual BPE `ContextGRU-LM`** (`models/ctx_lm_{en,he}.npz`, ~2.7 MB total), paired with compressed `wordfreq` Zipf tables (`models/wordfreq_{en,he}.bin.gz`).
+  - Runs pre-trained **Character-level GRU Language Models** (`models/char_lm_{en,he}.npz`), **Physical Keyboard-Aware `TypoMLP`** (`models/typo_mlp_{en,he}.npz`), and **Bilingual BPE `ContextGRU-LM`** (`models/ctx_lm_{en,he}.npz`), paired with compressed `wordfreq` Zipf tables (`models/wordfreq_{en,he}.bin.gz`, ~7.2 MB total).
   - Naturally learns slang, capitalization, layout-specific punctuation (`,`↔`ת`, `.`↔`ץ`, `/`↔`.`, `'`↔`,`, `q`↔`/`, `w`↔`'`), Hebrew final-letter distributions, and typos/OOV names.
 - **Live mid-word, bilingual & `@mention` switching:**
   - Switches live mid-word before you even press Space (`כמובן`, `thanks`, `@grok`), intercepts `Enter` before chat apps send, and preserves Hebrew proclitic prefixes like `ש-worker` or `ב-github`.
@@ -105,24 +105,31 @@ No administrator privileges required.
 
 ## Update
 
-### Linux
+### GUI installers (macOS `.dmg`, Windows `Setup.exe`, Linux `.deb`)
+
+Click the menu bar / system tray icon → **Check for Updates…**, or download the latest installer directly from [retype.uriv.me](https://retype.uriv.me) or [GitHub Releases](https://github.com/uriva/retype/releases/latest):
+
+- **macOS (`.dmg`):** Quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy.
+- **Windows (`Setup.exe`):** Download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
+- **Linux (`.deb`):** Download the latest `retype_<version>_amd64.deb` and install it via Software Center or `sudo apt install ./retype_<version>_amd64.deb`.
+
+### Linux (one-line `curl` installer)
 ```bash
 curl -fsSL https://retype.uriv.me/install.sh | sh
 ```
-Re-running the installer upgrades the prebuilt binary and models in place and restarts `retype.service`. If you installed from source, run `retype update` instead (pulls via `git pull --ff-only`, rebuilds, and restarts `retype.service`).
+Re-running the installer (or running `retype update`) upgrades the prebuilt binary and models in place and restarts `retype.service`.
 
-### macOS
-```bash
-retype update
-```
-Pulls the latest commits and rebuilds. If `retype run` is currently running, restart it (`Ctrl+C` or menu bar → **Quit**, then `retype run`) to apply the update.
+### Source builds only (from a `git` checkout)
 
-### Windows
-```powershell
-cd retype
-.\target\release\retype.exe update
-```
-Pulls the latest commits and rebuilds; restart your running `retype.exe run` process (`Ctrl+C` or system tray → **Quit**) to apply the update.
+`retype update` only rebuilds from a cloned git repository (on macOS and Windows installer builds it directs you to GitHub Releases):
+
+- **Linux / macOS:** Run `retype update` (pulls via `git pull --ff-only`, rebuilds, and restarts `retype.service` on Linux; on macOS, quit and re-run `retype run`).
+- **Windows:**
+  ```powershell
+  cd retype
+  .\target\release\retype.exe update
+  ```
+  Pulls the latest commits and rebuilds; restart your running `retype.exe run` process (`Ctrl+C` or system tray → **Quit**) to apply the update.
 
 ## CLI Commands
 
@@ -138,7 +145,7 @@ retype test "akuo ,usv/"  # Dry-run test model scores offline
 retype bench              # Benchmark startup, detection, and typo latency
 retype reports            # List saved local issue reports
 retype reporting off|on   # Keep issue reports 100% local-only (or re-enable private upload)
-retype update --check     # Check for updates (run `retype update` to upgrade and restart on Linux)
+retype update --check     # Check for updates (`retype update` upgrades source builds and Linux curl installs)
 retype updates off|on     # Disable or re-enable periodic anonymous update notifications
 retype logs               # Follow systemd user service logs (Linux)
 retype restart            # Restart systemd user service (Linux)

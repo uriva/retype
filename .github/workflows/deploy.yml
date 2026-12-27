@@ -76,13 +76,46 @@ jobs:
           if not re.fullmatch(r"[0-9]+(\.[0-9]+){1,3}", ver):
               raise SystemExit(f"Unexpected latest release tag_name: {tag!r}")
 
+          asset_patterns = {
+              "macosArm64Dmg": re.compile(r"^Retype-.*-macos-arm64\.dmg$", re.IGNORECASE),
+              "macosX64Dmg": re.compile(r"^Retype-.*-macos-x64\.dmg$", re.IGNORECASE),
+              "macosArm64Tar": re.compile(r"^Retype-.*-macos-arm64\.tar\.gz$", re.IGNORECASE),
+              "macosX64Tar": re.compile(r"^Retype-.*-macos-x64\.tar\.gz$", re.IGNORECASE),
+              "windowsSetupExe": re.compile(r"^Retype-Setup-.*-windows-x64\.exe$", re.IGNORECASE),
+              "windowsZip": re.compile(r"^Retype-.*-windows-x64\.zip$", re.IGNORECASE),
+              "linuxDeb": re.compile(r"^retype_.*_amd64\.deb$", re.IGNORECASE),
+              "linuxTar": re.compile(r"^retype-.*-linux-x86_64\.tar\.gz$", re.IGNORECASE),
+          }
+
+          assets = {}
+          for item in release.get("assets") or []:
+              if not isinstance(item, dict):
+                  continue
+              name = str(item.get("name") or "").strip()
+              dl_url = str(item.get("browser_download_url") or "").strip()
+              if not name or not dl_url.startswith("https://"):
+                  continue
+              for key, pattern in asset_patterns.items():
+                  if key not in assets and pattern.fullmatch(name):
+                      assets[key] = dl_url
+                      break
+
           manifest["version"] = ver
+          manifest["tag"] = tag
           manifest.setdefault("url", f"https://github.com/{repo}/releases/latest")
+          html_url = str(release.get("html_url") or "").strip()
+          if html_url.startswith("https://"):
+              manifest["releaseUrl"] = html_url
+          if assets:
+              manifest["assets"] = assets
+          else:
+              manifest.pop("assets", None)
+
           with open(manifest_path, "w", encoding="utf-8") as f:
               json.dump(manifest, f, indent=2)
               f.write("\n")
 
-          print(f"Synced {manifest_path} to published release {tag} -> version {ver}")
+          print(f"Synced {manifest_path} to published release {tag} -> version {ver} ({len(assets)} assets)")
           PY
 
       - name: Setup Node.js

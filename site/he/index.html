@@ -871,7 +871,6 @@
         font-size: 0.7rem;
         color: var(--text-muted);
         min-height: 1.65rem;
-        direction: ltr;
       }
 
       .trace-event {
@@ -879,6 +878,11 @@
         white-space: nowrap;
         overflow: hidden;
         text-overflow: ellipsis;
+      }
+
+      #trace-event {
+        direction: ltr;
+        unicode-bidi: isolate;
       }
 
       .trace-pill {
@@ -2076,6 +2080,7 @@
       });
 
       const RELEASES_FALLBACK_URL = "https://github.com/uriva/retype/releases/latest";
+      const VERSION_MANIFEST_URL = "/version.json";
       const RELEASES_API_URL = "https://api.github.com/repos/uriva/retype/releases/latest";
       const RELEASE_CACHE_KEY = "retype-latest-release-v2";
       const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
@@ -2348,7 +2353,66 @@
         copyUninstallBtn.textContent = "העתקה";
       }
 
+      function assetNameFromUrl(url) {
+        try {
+          const seg = new URL(url).pathname.split("/").pop() || "";
+          return decodeURIComponent(seg);
+        } catch {
+          return String(url).split("/").pop().split("?")[0] || "";
+        }
+      }
+
+      function parseReleaseFromManifest(json) {
+        if (!json || typeof json !== "object") return null;
+        const rawAssets = json.assets;
+        let assets = [];
+        if (rawAssets && typeof rawAssets === "object" && !Array.isArray(rawAssets)) {
+          assets = Object.values(rawAssets)
+            .filter((u) => typeof u === "string" && /^https:\/\//.test(u))
+            .map((u) => ({ name: assetNameFromUrl(u), url: u }))
+            .filter((a) => a.name);
+        } else if (Array.isArray(rawAssets)) {
+          assets = rawAssets
+            .filter((a) => a && typeof a.name === "string" && typeof a.url === "string")
+            .map((a) => ({ name: a.name, url: a.url }));
+        }
+        if (assets.length === 0) return null;
+        const rawVer = typeof json.version === "string" ? json.version.trim() : "";
+        const tag =
+          typeof json.tag === "string" && json.tag.trim()
+            ? json.tag.trim()
+            : rawVer
+            ? rawVer.startsWith("v")
+              ? rawVer
+              : "v" + rawVer
+            : "";
+        if (!tag) return null;
+        const htmlUrl =
+          typeof json.releaseUrl === "string" && /^https:\/\//.test(json.releaseUrl)
+            ? json.releaseUrl
+            : typeof json.url === "string" && /^https:\/\//.test(json.url)
+            ? json.url
+            : RELEASES_FALLBACK_URL;
+        return { tag, htmlUrl, assets };
+      }
+
       async function loadLatestRelease() {
+        try {
+          const res = await fetch(VERSION_MANIFEST_URL, {
+            headers: { Accept: "application/json" },
+          });
+          if (res.ok) {
+            const manifest = await res.json();
+            const parsed = parseReleaseFromManifest(manifest);
+            if (parsed) {
+              latestRelease = parsed;
+              updateReleaseBadge();
+              renderDownloadButtons(activeOs);
+              return;
+            }
+          }
+        } catch {}
+
         try {
           const cachedRaw = sessionStorage.getItem(RELEASE_CACHE_KEY);
           if (cachedRaw) {
