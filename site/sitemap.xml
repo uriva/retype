@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<urlset
+  xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+  xmlns:xhtml="http://www.w3.org/1999/xhtml"
+>
+  <url>
+    <loc>https://retype.uriv.me/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
+    <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
+  </url>
+  <url>
+    <loc>https://retype.uriv.me/he/</loc>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
+    <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
+  </url>
+</urlset>

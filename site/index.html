@@ -24,6 +24,9 @@
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="canonical" href="https://retype.uriv.me/" />
+    <link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
+    <link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
+    <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
     <meta
       name="description"
       content="Free, 100% local desktop autocorrect and automatic English/Hebrew keyboard layout switching for Linux, macOS, and Windows. Open-source and works offline."
@@ -62,6 +65,27 @@
       name="twitter:image:alt"
       content="retype: Fix wrong layouts and typos as you type. 100% local, free and open-source for Linux, macOS, and Windows. Fixes akuo to שלום, יקךךם to hello, and definately tomorow to definitely tomorrow."
     />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "retype",
+        "url": "https://retype.uriv.me/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Linux, macOS, Windows",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "inLanguage": ["en", "he"],
+        "description": "Free, 100% local desktop autocorrect and automatic English/Hebrew keyboard layout switching for Linux, macOS, and Windows. Open-source and works offline.",
+        "downloadUrl": "https://github.com/uriva/retype/releases/latest",
+        "codeRepository": "https://github.com/uriva/retype",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -198,6 +222,29 @@
         font-size: 1rem;
         font-weight: 600;
         letter-spacing: -0.02em;
+      }
+
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+      }
+
+      .lang-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.55rem;
+        border-radius: 9999px;
+        font-size: 0.76rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .lang-link:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
       }
 
       .theme-toggle {
@@ -1179,50 +1226,53 @@
           <img class="brand-mark" src="/favicon.svg" alt="retype" />
           <span class="brand-name">retype</span>
         </a>
-        <button
-          id="theme-toggle"
-          class="theme-toggle"
-          type="button"
-          aria-label="Switch to dark mode"
-          title="Switch to dark mode"
-        >
-          <svg
-            class="icon-sun"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
+        <div class="header-actions">
+          <a class="lang-link" href="/he/" hreflang="he" lang="he">עברית</a>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="Switch to dark mode"
+            title="Switch to dark mode"
           >
-            <circle cx="12" cy="12" r="4" />
-            <path d="M12 2v2" />
-            <path d="M12 20v2" />
-            <path d="m4.93 4.93 1.41 1.41" />
-            <path d="m17.66 17.66 1.41 1.41" />
-            <path d="M2 12h2" />
-            <path d="M20 12h2" />
-            <path d="m6.34 17.66-1.41 1.41" />
-            <path d="m19.07 4.93-1.41 1.41" />
-          </svg>
-          <svg
-            class="icon-moon"
-            width="14"
-            height="14"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
-          </svg>
-        </button>
+            <svg
+              class="icon-sun"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg
+              class="icon-moon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+        </div>
       </header>
 
       <main class="wrap">

@@ -1,0 +1,2218 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("retype-theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = saved === "dark" || (saved !== "light" && prefersDark);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        } catch (e) {}
+      })();
+    </script>
+    <title>retype: החלפת שפה אוטומטית בין עברית לאנגלית ותיקון שגיאות הקלדה</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://retype.uriv.me/he/" />
+    <link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
+    <link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
+    <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
+    <meta
+      name="description"
+      content="החלפת שפה אוטומטית בין עברית לאנגלית בלי Alt+Shift, תיקון טקסט שהוקלד בשפה הלא נכונה ותיקון שגיאות הקלדה מקומי. 100% מקומי ופרטי בקוד פתוח (MIT) ל-Windows, macOS ו-Linux."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="he_IL" />
+    <meta property="og:url" content="https://retype.uriv.me/he/" />
+    <meta property="og:site_name" content="retype" />
+    <meta
+      property="og:title"
+      content="retype: החלפת שפה אוטומטית בין עברית לאנגלית ותיקון שגיאות הקלדה"
+    />
+    <meta
+      property="og:description"
+      content="החלפת שפה אוטומטית בלי Alt+Shift ותיקון שגיאות הקלדה מקומי. חינמי, 100% מקומי ובקוד פתוח (MIT) ל-Windows, macOS ו-Linux."
+    />
+    <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="retype: תיקון טקסט שהוקלד בשפה הלא נכונה ושגיאות הקלדה. 100% מקומי ובקוד פתוח ל-Linux, macOS ו-Windows. מתקן akuo ל-שלום, יקךךם ל-hello ו-definately tomorow ל-definitely tomorrow."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="retype: החלפת שפה אוטומטית בין עברית לאנגלית ותיקון שגיאות הקלדה"
+    />
+    <meta
+      name="twitter:description"
+      content="החלפת שפה אוטומטית בלי Alt+Shift ותיקון שגיאות הקלדה מקומי. חינמי, 100% מקומי ובקוד פתוח (MIT) ל-Windows, macOS ו-Linux."
+    />
+    <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta
+      name="twitter:image:alt"
+      content="retype: תיקון טקסט שהוקלד בשפה הלא נכונה ושגיאות הקלדה. 100% מקומי ובקוד פתוח ל-Linux, macOS ו-Windows. מתקן akuo ל-שלום, יקךךם ל-hello ו-definately tomorow ל-definitely tomorrow."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "retype",
+        "url": "https://retype.uriv.me/he/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Linux, macOS, Windows",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "inLanguage": "he",
+        "description": "החלפת שפה אוטומטית בין עברית לאנגלית בלי Alt+Shift, תיקון טקסט שהוקלד בשפה הלא נכונה ותיקון שגיאות הקלדה מקומי. 100% מקומי ופרטי בקוד פתוח (MIT) ל-Windows, macOS ו-Linux.",
+        "downloadUrl": "https://github.com/uriva/retype/releases/latest",
+        "codeRepository": "https://github.com/uriva/retype",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #ffffff;
+        --surface-subtle: #fafafa;
+        --surface-hover: #fafafa;
+        --pill-subtle-bg: #f5f5f5;
+        --text: #0a0a0a;
+        --heading: #0a0a0a;
+        --text-sub: #525252;
+        --text-muted: #737373;
+        --text-faint: #a3a3a3;
+        --text-code: #404040;
+        --text-cmd: #171717;
+        --border: #e5e5e5;
+        --border-subtle: #f2f2f2;
+        --border-hover: #a3a3a3;
+        --invert-bg: #0a0a0a;
+        --invert-bg-hover: #262626;
+        --invert-text: #ffffff;
+        --toggle-hover-bg: #f5f5f5;
+        --toggle-hover-text: #0a0a0a;
+        --footer-link-hover: #404040;
+        --highlight-ring: rgba(10, 10, 10, 0.08);
+      }
+
+      html.dark {
+        --bg: #0a0a0a;
+        --surface: #111111;
+        --surface-subtle: #141414;
+        --surface-hover: #1c1c1c;
+        --pill-subtle-bg: #1c1c1c;
+        --text: #f5f5f5;
+        --heading: #ffffff;
+        --text-sub: #a3a3a3;
+        --text-muted: #a3a3a3;
+        --text-faint: #737373;
+        --text-code: #d4d4d4;
+        --text-cmd: #e5e5e5;
+        --border: #262626;
+        --border-subtle: rgba(38, 38, 38, 0.85);
+        --border-hover: #525252;
+        --invert-bg: #ffffff;
+        --invert-bg-hover: #e5e5e5;
+        --invert-text: #0a0a0a;
+        --toggle-hover-bg: #171717;
+        --toggle-hover-text: #ffffff;
+        --footer-link-hover: #e5e5e5;
+        --highlight-ring: rgba(255, 255, 255, 0.12);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Heebo", -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      html.theme-switching *,
+      html.theme-switching *::before,
+      html.theme-switching *::after {
+        transition: none !important;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--invert-bg);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      }
+
+      .page {
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 38rem;
+        margin: 0 auto;
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+      }
+
+      header.wrap {
+        padding-top: 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+        color: var(--text);
+        direction: ltr;
+      }
+
+      .brand-mark {
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 5px;
+      }
+
+      html.dark .brand-mark {
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+      }
+
+      .brand-name {
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+      }
+
+      .lang-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.55rem;
+        border-radius: 9999px;
+        font-size: 0.76rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .lang-link:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .theme-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.375rem;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: #a3a3a3;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .theme-toggle:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .theme-toggle .icon-sun {
+        display: none;
+      }
+
+      .theme-toggle .icon-moon {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-sun {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-moon {
+        display: none;
+      }
+
+      /* Mobile / tablet default: single column in optimal reading order */
+      main.wrap {
+        flex: 1;
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+
+      .col-left,
+      .col-right {
+        display: contents;
+      }
+
+      .hero {
+        order: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 1.05rem;
+      }
+
+      .card {
+        order: 2;
+      }
+
+      .install-card {
+        order: 3;
+      }
+
+      .highlights {
+        order: 4;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 6vw, 2.75rem);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1.12;
+        color: var(--heading);
+      }
+
+      .sub {
+        margin: 0;
+        font-size: 0.98rem;
+        line-height: 1.62;
+        color: var(--text-sub);
+        max-width: 32rem;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        flex-wrap: wrap;
+        padding-top: 0.2rem;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.68rem 1.35rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        text-decoration: none;
+        font-size: 0.9rem;
+        font-weight: 500;
+        transition: background 0.15s ease;
+      }
+
+      .btn-primary:hover {
+        background: var(--invert-bg-hover);
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.68rem 1.15rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+        font-size: 0.9rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      /* Progressive disclosure: interactive highlights */
+      .highlights {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .feat-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+      }
+
+      @media (max-width: 480px) {
+        .feat-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .feat-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        width: 100%;
+        text-align: right;
+        padding: 0.55rem 0.8rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.82rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .feat-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .feat-chip[aria-expanded="true"] {
+        border-color: var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .feat-chip-icon {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .feat-chip:hover .feat-chip-icon {
+        color: var(--text-muted);
+      }
+
+      .feat-chip[aria-expanded="true"] .feat-chip-icon {
+        color: var(--invert-text);
+        transform: rotate(45deg);
+      }
+
+      .collapse {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition:
+          grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.18s ease,
+          margin-top 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .collapse.open {
+        grid-template-rows: 1fr;
+        opacity: 1;
+      }
+
+      #feat-panel.open {
+        margin-top: 0.6rem;
+      }
+
+      .collapse-inner {
+        overflow: hidden;
+      }
+
+      .feat-panel-box {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0.78rem 0.92rem;
+        background: var(--surface-subtle);
+        font-size: 0.82rem;
+        line-height: 1.62;
+        color: var(--text-sub);
+      }
+
+      .feat-panel-box code {
+        direction: ltr;
+        unicode-bidi: isolate;
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.73rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      /* Demo card */
+      .card {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .card-head {
+        padding: 0.58rem 1rem;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.75rem;
+        color: var(--text-faint);
+      }
+
+      .head-left {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .layout-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.1rem;
+        padding: 0.15rem 0.45rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-size: 0.6875rem;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+        direction: ltr;
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+      }
+
+      .layout-pill.flash {
+        transform: scale(1.12);
+      }
+
+      .head-status {
+        color: var(--text-muted);
+      }
+
+      .head-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .demo-modes {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0.15rem;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--surface);
+      }
+
+      .demo-mode-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.71rem;
+        font-weight: 500;
+        padding: 0.18rem 0.48rem;
+        border-radius: 5px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .demo-mode-btn:hover {
+        color: var(--heading);
+      }
+
+      .demo-mode-btn.active {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .replay-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.75rem;
+        padding: 0.15rem 0.25rem;
+        cursor: pointer;
+        transition: color 0.15s ease;
+      }
+
+      .replay-btn:hover {
+        color: var(--heading);
+      }
+
+      .demo-body {
+        padding: 1.15rem 1.2rem 1rem;
+        min-height: 9.75rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.9rem;
+      }
+
+      .editor-text {
+        font-size: 1.06rem;
+        line-height: 1.65;
+        color: var(--text);
+        word-break: break-word;
+        min-height: 3.6rem;
+        direction: ltr;
+        text-align: left;
+      }
+
+      .caret {
+        display: inline-block;
+        width: 2px;
+        height: 1.15em;
+        background: var(--text);
+        vertical-align: -0.18em;
+        margin-left: 1px;
+        animation: blink 1s step-end infinite;
+      }
+
+      .caret.typing {
+        animation: none;
+        opacity: 1;
+      }
+
+      @keyframes blink {
+        0%,
+        50% {
+          opacity: 1;
+        }
+        50.01%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      .trace-bar {
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        min-height: 1.65rem;
+        direction: ltr;
+      }
+
+      .trace-event {
+        transition: opacity 0.2s ease;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .trace-pill {
+        flex-shrink: 0;
+        color: var(--text);
+        background: var(--pill-subtle-bg);
+        padding: 0.12rem 0.45rem;
+        border-radius: 6px;
+        font-weight: 500;
+      }
+
+      /* Install block */
+      .install-card {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+        transition: border-color 0.25s ease, box-shadow 0.25s ease;
+      }
+
+      .install-card.highlight {
+        border-color: var(--invert-bg);
+        box-shadow: 0 0 0 3px var(--highlight-ring);
+      }
+
+      .os-tabs {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.48rem 0.75rem;
+        border-bottom: 1px solid var(--border-subtle);
+        gap: 0.5rem;
+      }
+
+      .tab-group {
+        display: inline-flex;
+        gap: 0.25rem;
+        direction: ltr;
+      }
+
+      .os-tab {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.28rem 0.65rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .os-tab:hover {
+        color: var(--heading);
+      }
+
+      .os-tab.active {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .version-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        background: var(--pill-subtle-bg);
+        padding: 0.2rem 0.52rem;
+        border-radius: 9999px;
+        text-decoration: none;
+        direction: ltr;
+        transition: color 0.15s ease, background 0.15s ease;
+        flex-shrink: 0;
+      }
+
+      .version-pill:hover {
+        color: var(--heading);
+      }
+
+      .download-body {
+        padding: 0.9rem 1rem 0.85rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.72rem;
+      }
+
+      .dl-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        gap: 0.55rem;
+      }
+
+      .dl-grid.single {
+        grid-template-columns: 1fr;
+      }
+
+      @media (max-width: 420px) {
+        .dl-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .dl-btn {
+        display: flex;
+        align-items: center;
+        gap: 0.62rem;
+        padding: 0.62rem 0.85rem;
+        border-radius: 11px;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        min-width: 0;
+      }
+
+      .dl-btn-primary {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        border: 1px solid var(--invert-bg);
+      }
+
+      .dl-btn-primary:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .dl-btn-secondary {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      .dl-btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .dl-btn-icon {
+        flex-shrink: 0;
+      }
+
+      .dl-btn-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.12rem;
+        min-width: 0;
+      }
+
+      .dl-btn-title {
+        font-size: 0.84rem;
+        font-weight: 500;
+        line-height: 1.2;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .dl-btn-sub {
+        font-size: 0.68rem;
+        line-height: 1.2;
+        opacity: 0.72;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        direction: ltr;
+        text-align: right;
+      }
+
+      .quick-cmd-box {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        min-width: 0;
+        direction: ltr;
+      }
+
+      .quick-cmd-prompt {
+        color: var(--text-faint);
+        font-size: 0.76rem;
+        user-select: none;
+        flex-shrink: 0;
+      }
+
+      .quick-cmd-code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.76rem;
+        line-height: 1.4;
+        color: var(--text-code);
+        text-align: left;
+        scrollbar-width: none;
+      }
+
+      .quick-cmd-code::-webkit-scrollbar {
+        display: none;
+      }
+
+      .quick-copy-btn {
+        flex-shrink: 0;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-family: "Heebo", sans-serif;
+        font-size: 0.76rem;
+        font-weight: 500;
+        padding: 0.42rem 0.78rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .quick-copy-btn:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .dl-disclosure {
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 0.42rem;
+      }
+
+      .first-open-note {
+        margin: 0;
+        font-size: 0.76rem;
+        line-height: 1.56;
+        color: var(--text-sub);
+      }
+
+      .first-open-note strong {
+        font-weight: 500;
+        color: var(--text);
+      }
+
+      .first-open-note code {
+        direction: ltr;
+        unicode-bidi: isolate;
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .trust-line {
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+
+      .trust-line a {
+        color: var(--text-sub);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      .trust-line a:hover {
+        color: var(--heading);
+      }
+
+      /* Collapsible source / terminal install */
+      details.source-details {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      details.source-details > summary {
+        list-style: none;
+      }
+
+      details.source-details > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .details-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.56rem 1rem;
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.76rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .details-toggle:hover {
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .details-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .details-toggle:hover .details-chevron {
+        color: var(--heading);
+      }
+
+      details.source-details[open] .details-chevron {
+        transform: rotate(180deg);
+      }
+
+      .source-body {
+        border-top: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+      }
+
+      .source-cmd-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.45rem 1rem 0.15rem 0.75rem;
+        font-size: 0.72rem;
+        color: var(--text-muted);
+      }
+
+      .copy-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.73rem;
+        cursor: pointer;
+        padding: 0.2rem 0.48rem;
+        border-radius: 6px;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .copy-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .cmd-pre {
+        margin: 0;
+        padding: 0.4rem 1rem 0.75rem;
+        font-size: 0.74rem;
+        line-height: 1.56;
+        color: var(--text-cmd);
+        overflow-x: auto;
+        white-space: pre;
+        direction: ltr;
+        text-align: left;
+      }
+
+      .os-note {
+        padding: 0.55rem 1rem 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 0.75rem;
+        color: var(--text-muted);
+        line-height: 1.55;
+        background: var(--surface-subtle);
+      }
+
+      .os-meta-row {
+        padding: 0.5rem 1rem;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 0.73rem;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        background: var(--surface-subtle);
+      }
+
+      .os-meta-row:last-child {
+        padding-bottom: 0.65rem;
+      }
+
+      .os-meta-left {
+        display: flex;
+        align-items: baseline;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .os-meta-label {
+        color: var(--text-muted);
+        min-width: 3.2rem;
+        flex-shrink: 0;
+      }
+
+      .os-meta-row code {
+        direction: ltr;
+        unicode-bidi: isolate;
+        color: var(--text-code);
+        word-break: break-word;
+      }
+
+      .mini-copy-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.72rem;
+        cursor: pointer;
+        padding: 0.15rem 0.4rem;
+        border-radius: 5px;
+        flex-shrink: 0;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .mini-copy-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      /* FAQ section */
+      .faq-section {
+        padding-top: 0.5rem;
+        padding-bottom: 2.25rem;
+      }
+
+      .faq-heading {
+        margin: 0 0 0.85rem;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.01em;
+      }
+
+      .faq-list {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .faq-item + .faq-item {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .faq-item > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.88rem 1.05rem;
+        font-size: 0.88rem;
+        font-weight: 500;
+        color: var(--heading);
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+
+      .faq-item > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item > summary:hover {
+        background: var(--surface-hover);
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+        color: var(--heading);
+      }
+
+      .faq-answer {
+        margin: 0;
+        padding: 0 1.05rem 0.95rem;
+        font-size: 0.84rem;
+        line-height: 1.66;
+        color: var(--text-sub);
+      }
+
+      .faq-answer code {
+        direction: ltr;
+        unicode-bidi: isolate;
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.73rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .faq-answer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .promo-wrap {
+        padding-bottom: 0.95rem;
+      }
+
+      .promo-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.55rem 1rem;
+        flex-wrap: wrap;
+        padding: 0.65rem 0.95rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-subtle);
+        color: var(--text-sub);
+        text-decoration: none;
+        font-size: 0.84rem;
+        line-height: 1.5;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .promo-bar:hover {
+        border-color: var(--border-hover);
+        background: var(--pill-subtle-bg);
+      }
+
+      .promo-copy strong {
+        color: var(--heading);
+        font-weight: 500;
+      }
+
+      .promo-cta {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        color: var(--heading);
+        font-size: 0.76rem;
+        font-weight: 500;
+        white-space: nowrap;
+        flex-shrink: 0;
+        direction: ltr;
+      }
+
+      .promo-cta svg {
+        transition: transform 0.15s ease;
+      }
+
+      .promo-bar:hover .promo-cta svg {
+        transform: translate(1.5px, -1.5px);
+      }
+
+      footer.wrap {
+        padding-bottom: 1.5rem;
+        font-size: 0.75rem;
+        color: var(--text-faint);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .footer-links {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.9rem;
+        direction: ltr;
+      }
+
+      footer a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      footer a:hover {
+        color: var(--footer-link-hover);
+      }
+
+      /* Large desktop screens: balanced 2-column stage */
+      @media (min-width: 960px) {
+        .wrap {
+          max-width: 66rem;
+          padding-left: 2.25rem;
+          padding-right: 2.25rem;
+        }
+
+        header.wrap {
+          padding-top: 1.75rem;
+        }
+
+        main.wrap {
+          padding-top: clamp(2rem, 9vh, 6.5rem);
+          padding-bottom: 2.75rem;
+          display: grid;
+          grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+          column-gap: clamp(2.25rem, 4.5vw, 4.25rem);
+          align-items: start;
+        }
+
+        .col-left {
+          display: flex;
+          flex-direction: column;
+          gap: 1.65rem;
+        }
+
+        .col-right {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+        }
+
+        .hero,
+        .card,
+        .install-card,
+        .highlights {
+          order: unset;
+        }
+
+        h1 {
+          font-size: clamp(2.25rem, 3.5vw, 2.9rem);
+        }
+
+        .sub {
+          font-size: 1rem;
+          max-width: 30rem;
+        }
+
+        .faq-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+
+        .faq-list {
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+          overflow: visible;
+        }
+
+        .faq-item {
+          border: 1px solid var(--border);
+          border-radius: 0.9rem;
+          background: var(--surface);
+          overflow: hidden;
+        }
+
+        .faq-item + .faq-item {
+          border-top: 1px solid var(--border);
+        }
+
+        .faq-item-wide {
+          grid-column: 1 / -1;
+        }
+
+        footer.wrap {
+          padding-bottom: 1.65rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="wrap">
+        <a class="brand" href="/he/">
+          <img class="brand-mark" src="/favicon.svg" alt="retype" />
+          <span class="brand-name">retype</span>
+        </a>
+        <div class="header-actions">
+          <a class="lang-link" href="/" hreflang="en" lang="en">EN</a>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="מעבר למצב כהה"
+            title="מעבר למצב כהה"
+          >
+            <svg
+              class="icon-sun"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg
+              class="icon-moon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="wrap">
+        <div class="col-left">
+          <section class="hero">
+            <h1>החלפת שפה אוטומטית ותיקון שגיאות הקלדה.</h1>
+            <p class="sub">
+              הקלדת <code>akuo</code> במקום <code>שלום</code> או <code>יקךךם</code> במקום <code>hello</code>? הכלי מזהה את השפה לבד ומחליף בין עברית לאנגלית בלי Alt+Shift. בנוסף הוא מתקן שגיאות הקלדה באנגלית ומשאיר קוד וסלנג כמו שהם. קובץ Rust קטן (~3 MB), מהיר (&lt;1ms למילה), 100% מקומי ופרטי בקוד פתוח (MIT) ל-Windows, macOS ו-Linux.
+            </p>
+            <div class="actions">
+              <a id="hero-download-btn" class="btn-primary" href="#download">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span id="hero-download-label">הורדה חינם</span>
+              </a>
+              <a
+                class="btn-secondary"
+                href="https://github.com/uriva/retype"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <span>קוד מקור ב-GitHub</span>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M7 17 17 7" />
+                  <path d="M7 7h10v10" />
+                </svg>
+              </a>
+            </div>
+          </section>
+
+          <section class="highlights" aria-label="יכולות עיקריות">
+            <div class="feat-grid">
+              <button class="feat-chip" type="button" data-feat="midword" aria-expanded="false" aria-controls="feat-panel">
+                <span>בלי Alt+Shift, באמצע המילה</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+              <button class="feat-chip" type="button" data-feat="typos" aria-expanded="false" aria-controls="feat-panel">
+                <span>תיקון שגיאות הקלדה מקומי</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+              <button class="feat-chip" type="button" data-feat="privacy" aria-expanded="false" aria-controls="feat-panel">
+                <span>100% מקומי ופרטי</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+              <button class="feat-chip" type="button" data-feat="taskbar" aria-expanded="false" aria-controls="feat-panel">
+                <span>קיצורים והשהיה מיידית</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+            </div>
+            <div id="feat-panel" class="collapse" aria-live="polite">
+              <div class="collapse-inner">
+                <div id="feat-panel-box" class="feat-panel-box"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="col-right">
+          <section class="card" aria-label="הדגמה חיה">
+            <div class="card-head">
+              <div class="head-left">
+                <span id="layout-pill" class="layout-pill mono">EN</span>
+                <span id="head-status" class="head-status">מקליד…</span>
+              </div>
+              <div class="head-right">
+                <div class="demo-modes" role="tablist" aria-label="מצב הדגמה">
+                  <button class="demo-mode-btn active" data-demo="bilingual" role="tab" aria-selected="true" type="button">עברית + EN</button>
+                  <button class="demo-mode-btn" data-demo="en" role="tab" aria-selected="false" type="button">English</button>
+                </div>
+                <button id="replay-btn" class="replay-btn" type="button" aria-label="הפעלת ההדגמה מחדש">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                  <span>שוב</span>
+                </button>
+              </div>
+            </div>
+
+            <div class="demo-body">
+              <div class="editor-text" aria-live="polite">
+                <span id="demo-text"></span><span id="caret" class="caret"></span>
+              </div>
+
+              <div class="trace-bar mono">
+                <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% local</span>
+                <span id="trace-badge" class="trace-pill" style="display: none"></span>
+              </div>
+            </div>
+          </section>
+
+          <section id="download" class="install-card" aria-label="הורדת retype">
+            <div class="os-tabs">
+              <div class="tab-group" role="tablist" aria-label="מערכת הפעלה">
+                <button class="os-tab active" data-os="mac" role="tab" aria-selected="true" type="button">macOS</button>
+                <button class="os-tab" data-os="windows" role="tab" aria-selected="false" type="button">Windows</button>
+                <button class="os-tab" data-os="linux" role="tab" aria-selected="false" type="button">Linux</button>
+              </div>
+              <a
+                id="release-version-link"
+                class="version-pill mono"
+                href="https://github.com/uriva/retype/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="צפייה בגרסאות ב-GitHub"
+              >
+                Releases
+              </a>
+            </div>
+
+            <div class="download-body">
+              <div id="download-buttons" class="dl-grid" role="group" aria-label="הורדת גרסאות">
+                <a
+                  class="dl-btn dl-btn-primary"
+                  href="https://github.com/uriva/retype/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span class="dl-btn-text">
+                    <span class="dl-btn-title">Apple Silicon</span>
+                    <span class="dl-btn-sub mono">macOS .tar.gz · M1-M4</span>
+                  </span>
+                </a>
+                <a
+                  class="dl-btn dl-btn-secondary"
+                  href="https://github.com/uriva/retype/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span class="dl-btn-text">
+                    <span class="dl-btn-title">Intel Mac</span>
+                    <span class="dl-btn-sub mono">macOS .tar.gz · x64</span>
+                  </span>
+                </a>
+              </div>
+
+              <div class="dl-disclosure">
+                <p id="first-open-note" class="first-open-note">
+                  מחלצים ומריצים <code>./retype run</code>. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr ./retype</code>) ואז מאשרים Accessibility.
+                </p>
+                <div class="trust-line">
+                  <span>קוד פתוח MIT</span>
+                  <span aria-hidden="true">&middot;</span>
+                  <a
+                    href="https://github.com/uriva/retype/blob/main/SECURITY.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    אבטחה ופרטיות
+                  </a>
+                  <span aria-hidden="true">&middot;</span>
+                  <a
+                    href="https://github.com/uriva/retype"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    קוד מקור
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <details id="source-details" class="source-details">
+              <summary class="details-toggle">
+                <span>התקנה מקוד המקור / טרמינל</span>
+                <svg class="details-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <div class="source-body">
+                <div class="source-cmd-head">
+                  <span id="source-os-label">macOS (Terminal)</span>
+                  <button id="copy-btn" class="copy-btn" type="button">העתקה</button>
+                </div>
+                <pre id="install-cmd" class="cmd-pre mono"></pre>
+                <div id="install-note" class="os-note"></div>
+                <div class="os-meta-row">
+                  <div class="os-meta-left">
+                    <span class="os-meta-label">עדכון</span>
+                    <code id="install-update" class="mono"></code>
+                  </div>
+                  <button id="copy-update-btn" class="mini-copy-btn" type="button">העתקה</button>
+                </div>
+                <div class="os-meta-row">
+                  <div class="os-meta-left">
+                    <span class="os-meta-label">הסרה</span>
+                    <code id="install-uninstall" class="mono"></code>
+                  </div>
+                  <button id="copy-uninstall-btn" class="mini-copy-btn" type="button">העתקה</button>
+                </div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </main>
+
+      <section class="faq-section wrap" aria-labelledby="faq-title">
+        <h2 id="faq-title" class="faq-heading">שאלות נפוצות</h2>
+        <div class="faq-list faq-grid">
+          <details class="faq-item">
+            <summary>
+              <span>מה שמקלידים נשלח לאינטרנט?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              לא. הזיהוי, החלפת השפה ותיקון שגיאות ההקלדה רצים 100% מקומית על המחשב בלי קריאות רשת ובלי טלמטריה. רק אם לוחצים פעמיים על <code>Right Ctrl</code> כדי לדווח על תיקון שפוספס, מתבצעת בדיקה מקומית שחוסמת מידע אישי וסודות לפני שליחה, ואפשר לכבות את זה לגמרי עם <code>retype reporting off</code>. כל הפרטים ב-<a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>באילו מערכות הפעלה זה עובד?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              ב-Windows (64-bit, נייד, בלי הרשאות מנהל), ב-macOS (גם Apple Silicon וגם Intel) וב-Linux כולל Ubuntu ו-GNOME Wayland דרך <code>evdev</code> ו-<code>uinput</code>.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>הכלי עובד רק עם עברית ואנגלית, או גם באנגלית בלבד?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              באנגלית בלבד הוא עובד מיד ומתקן שגיאות הקלדה בזמן אמת בלי לגעת בקוד או בסלנג. אם מותקנת גם עברית, הוא מוסיף החלפת שפה אוטומטית בין עברית לאנגלית ותיקון של מילים שהוקלדו בשפה הלא נכונה כמו <code>akuo</code> ל-<code>שלום</code> או <code>יקךךם</code> ל-<code>hello</code>.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>מה ההבדל לעומת כלים סגורים להחלפת שפה?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              retype הוא קוד פתוח ברישיון MIT, כך שאפשר לקרוא ולבדוק כל שורה בקוד. הוא רץ אופליין לגמרי על המחשב, כולל תיקון שגיאות הקלדה באנגלית מעבר להחלפת הפריסה, ועובד גם ב-Linux ולא רק ב-Windows או macOS.
+            </p>
+          </details>
+
+          <details class="faq-item faq-item-wide">
+            <summary>
+              <span>למה מופיעה אזהרת אבטחה בפתיחה הראשונה?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              הגרסאות המוקדמות עדיין לא חתומות בתעודות מפתח בתשלום של Apple או Microsoft. ב-Windows לוחצים על <strong>More info &rarr; Run anyway</strong>. ב-macOS מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr ./retype</code>) ואז מעניקים הרשאת Accessibility. אפשר גם לבנות הכל ישירות מקוד המקור ב-GitHub.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <aside class="promo-wrap wrap" aria-label="רשת Intro">
+        <a
+          class="promo-bar"
+          href="https://heyintro.me/he?utm_source=retype&amp;utm_medium=footer"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          <span class="promo-copy">
+            <strong>עובדים בהייטק או מחפשים חיבורים חמים?</strong>
+            תכירו את Intro, רשת ההיכרויות המקצועית שלנו ב-WhatsApp.
+          </span>
+          <span class="promo-cta mono">
+            <span>heyintro.me/he</span>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M7 17 17 7" />
+              <path d="M7 7h10v10" />
+            </svg>
+          </span>
+        </a>
+      </aside>
+
+      <footer class="wrap">
+        <span>קוד פתוח MIT · Rust (&lt;1ms) · 100% מקומי · לחיצה כפולה על Right Shift להשהיה · Linux, macOS ו-Windows</span>
+        <div class="footer-links">
+          <a
+            href="https://github.com/uriva/retype/blob/main/SECURITY.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Security
+          </a>
+          <a
+            href="https://github.com/uriva/retype"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            github.com/uriva/retype
+          </a>
+        </div>
+      </footer>
+    </div>
+
+    <script>
+      const THEME_STORAGE_KEY = "retype-theme";
+      const themeToggleBtn = document.getElementById("theme-toggle");
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+
+      function getCurrentTheme() {
+        return document.documentElement.classList.contains("dark") ? "dark" : "light";
+      }
+
+      function applyTheme(theme, disableTransitions = false) {
+        if (disableTransitions) {
+          document.documentElement.classList.add("theme-switching");
+        }
+        const isDark = theme === "dark";
+        document.documentElement.classList.toggle("dark", isDark);
+        document.documentElement.style.colorScheme = theme;
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        }
+        const label = isDark ? "מעבר למצב בהיר" : "מעבר למצב כהה";
+        themeToggleBtn.setAttribute("aria-label", label);
+        themeToggleBtn.setAttribute("title", label);
+        if (disableTransitions) {
+          void document.documentElement.offsetHeight;
+          document.documentElement.classList.remove("theme-switching");
+        }
+      }
+
+      applyTheme(getCurrentTheme());
+
+      themeToggleBtn.addEventListener("click", () => {
+        const next = getCurrentTheme() === "dark" ? "light" : "dark";
+        applyTheme(next, true);
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch {}
+      });
+
+      if (window.matchMedia) {
+        const media = window.matchMedia("(prefers-color-scheme: dark)");
+        media.addEventListener("change", (e) => {
+          try {
+            const saved = localStorage.getItem(THEME_STORAGE_KEY);
+            if (saved === "light" || saved === "dark") return;
+          } catch {}
+          applyTheme(e.matches ? "dark" : "light", true);
+        });
+      }
+
+      // Progressive disclosure: interactive highlights
+      const FEATURE_DETAILS = {
+        midword:
+          'מזהה מילים שהוקלדו בשפה הלא נכונה עוד לפני Space (<code>akuo</code> &rarr; <code>שלום</code>, <code>יקךךם</code> &rarr; <code>hello</code>), מתקן גם הודעות שנשלחו עם <code>Enter</code>, מסתדר עם <code>@mentions</code> ומשאיר תחיליות כמו <code>ש-worker</code> שלמות.',
+        typos:
+          'עובד גם באנגלית בלבד בקובץ Rust של כ-3 MB (פחות מ-1ms למילה). מודל מקלדת פיזי יחד עם <code>TypoMLP</code> ו-<code>ContextGRU-LM</code> מתקנים החלפות אותיות (<code>wroks</code>), איות (<code>definately</code>), רווחים חסרים ושגיאות לפי הקשר, בזמן שקוד כמו <code>const user_id = 42</code> נשאר כמו שהוא.',
+        privacy:
+          'הקלדה רגילה ותיקונים רצים 100% מקומית בלי קריאות רשת או טלמטריה. כלום לא יוצא מהמחשב אלא אם לוחצים פעמיים על <code>Right Ctrl</code> אחרי תיקון שפוספס (אייקון השורה מסתובב לאישור). לפני כל העלאה רצות בדיקות אופליין שחוסמות פרטים אישיים וסודות, ואפשר להריץ <code>retype reporting off</code> כדי להישאר מקומי לגמרי. הכל מתועד ב-<a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
+        taskbar:
+          'מתקן קיצורי <code>Ctrl+c</code> / <code>Ctrl+v</code> גם כשהמקלדת על עברית ב-Linux, יושב במגש המערכת בכל מערכת הפעלה, ומשהה את עצמו בלחיצה כפולה על <code>Right Shift</code>.',
+      };
+
+      const featChips = document.querySelectorAll(".feat-chip");
+      const featPanel = document.getElementById("feat-panel");
+      const featPanelBox = document.getElementById("feat-panel-box");
+      let activeFeat = null;
+
+      function setActiveFeat(key) {
+        const next = activeFeat === key ? null : key;
+        activeFeat = next;
+        featChips.forEach((chip) => {
+          chip.setAttribute("aria-expanded", String(chip.dataset.feat === next));
+        });
+        if (next) {
+          featPanelBox.innerHTML = FEATURE_DETAILS[next];
+          featPanel.classList.add("open");
+        } else {
+          featPanel.classList.remove("open");
+        }
+      }
+
+      featChips.forEach((chip) => {
+        chip.addEventListener("click", () => setActiveFeat(chip.dataset.feat));
+      });
+
+      const RELEASES_FALLBACK_URL = "https://github.com/uriva/retype/releases/latest";
+      const RELEASES_API_URL = "https://api.github.com/repos/uriva/retype/releases/latest";
+      const RELEASE_CACHE_KEY = "retype-latest-release-v1";
+      const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
+
+      const DOWNLOAD_ICON_SVG =
+        '<svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />' +
+        '<polyline points="7 10 12 15 17 10" />' +
+        '<line x1="12" y1="15" x2="12" y2="3" />' +
+        "</svg>";
+
+      const OS_CONFIG = {
+        mac: {
+          heroLabel: "הורדה ל-macOS",
+          sourceLabel: "macOS (Terminal)",
+          buttons: [
+            {
+              key: "macArm64",
+              title: "Apple Silicon",
+              sub: "macOS .tar.gz · M1-M4",
+              variant: "primary",
+              match: /^Retype-.*-macos-arm64\.tar\.gz$/i,
+            },
+            {
+              key: "macX64",
+              title: "Intel Mac",
+              sub: "macOS .tar.gz · x64",
+              variant: "secondary",
+              match: /^Retype-.*-macos-x64\.tar\.gz$/i,
+            },
+          ],
+          firstOpenHtml:
+            "מחלצים ומריצים <code>./retype run</code>. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr ./retype</code>) ואז מאשרים Accessibility.",
+          cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
+          note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד או בעברית + אנגלית. מאשרים Accessibility לטרמינל, לוחצים Quit & Reopen אם מופיע, ומריצים שוב retype run.",
+          update: "retype update",
+          uninstall: "cd retype && ./uninstall.sh --purge",
+        },
+        windows: {
+          heroLabel: "הורדה ל-Windows",
+          sourceLabel: "Windows (PowerShell)",
+          buttons: [
+            {
+              key: "winX64",
+              title: "הורדה ל-Windows",
+              sub: "Portable .zip · 64-bit · בלי admin",
+              variant: "primary",
+              match: /^Retype-.*-windows-x64\.zip$/i,
+            },
+          ],
+          firstOpenHtml:
+            'מחלצים ומריצים <code>retype.exe run</code> (בלי סיסמת מנהל). בגלל שהגרסה המוקדמת עוד לא חתומה, אם מופיע <strong>"Windows protected your PC"</strong> לוחצים <strong>More info &rarr; Run anyway</strong>.',
+          cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
+          note: "קובץ Rust מקומי (Win32 hook + SendInput + החלפת פריסת HKL ישירה). עובד באנגלית בלבד או בעברית + אנגלית, בלי צורך בהרשאות מנהל.",
+          update: "cd retype && .\\target\\release\\retype.exe update",
+          uninstall: "rmdir /s /q retype",
+        },
+        linux: {
+          heroLabel: "התקנה ל-Linux",
+          sourceLabel: "Linux (בנייה מקוד המקור)",
+          quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
+          buttons: [],
+          firstOpenHtml:
+            'מתקין את הקובץ המוכן ואת המודלים אל <code>~/.local/share/retype</code>, מגדיר כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד. עובד ב-Ubuntu ו-GNOME Wayland עם אנגלית בלבד או עברית + אנגלית. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">צפייה בסקריפט</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
+          cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
+          note: "בונה מקוד המקור (דורש Rust / Cargo). קובץ Rust מקומי (evdev + uinput + IBus). מתקין שירות systemd וכלל udev בלי צורך בהתנתקות.",
+          update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
+          uninstall: "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall",
+        },
+      };
+
+      const downloadButtonsEl = document.getElementById("download-buttons");
+      const firstOpenNoteEl = document.getElementById("first-open-note");
+      const releaseVersionLink = document.getElementById("release-version-link");
+      const sourceDetailsEl = document.getElementById("source-details");
+      const sourceOsLabelEl = document.getElementById("source-os-label");
+      const cmdEl = document.getElementById("install-cmd");
+      const noteEl = document.getElementById("install-note");
+      const updateEl = document.getElementById("install-update");
+      const uninstallEl = document.getElementById("install-uninstall");
+      const copyBtn = document.getElementById("copy-btn");
+      const copyUpdateBtn = document.getElementById("copy-update-btn");
+      const copyUninstallBtn = document.getElementById("copy-uninstall-btn");
+      const heroDownloadBtn = document.getElementById("hero-download-btn");
+      const heroDownloadLabel = document.getElementById("hero-download-label");
+      const installCard = document.getElementById("download");
+      const tabs = document.querySelectorAll(".os-tab");
+      let activeOs = "mac";
+      let latestRelease = null;
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if (activeFeat) setActiveFeat(null);
+          if (sourceDetailsEl && sourceDetailsEl.open) {
+            sourceDetailsEl.open = false;
+          }
+        }
+      });
+
+      function detectDesktopOs() {
+        const ua = navigator.userAgent || "";
+        if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return null;
+        if (/Mac/i.test(ua)) return "mac";
+        if (/Win/i.test(ua)) return "windows";
+        if (/Linux|X11/i.test(ua)) return "linux";
+        return null;
+      }
+
+      function findReleaseAsset(pattern) {
+        if (!latestRelease || !Array.isArray(latestRelease.assets)) return null;
+        return latestRelease.assets.find((a) => pattern.test(a.name)) || null;
+      }
+
+      function renderDownloadButtons(os) {
+        const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
+        downloadButtonsEl.innerHTML = "";
+        if (cfg.quickCmd) {
+          downloadButtonsEl.className = "dl-grid single";
+          const box = document.createElement("div");
+          box.className = "quick-cmd-box";
+          const prompt = document.createElement("span");
+          prompt.className = "quick-cmd-prompt mono";
+          prompt.setAttribute("aria-hidden", "true");
+          prompt.textContent = "$";
+          const code = document.createElement("code");
+          code.className = "quick-cmd-code mono";
+          code.textContent = cfg.quickCmd;
+          const btn = document.createElement("button");
+          btn.className = "quick-copy-btn";
+          btn.type = "button";
+          btn.textContent = "העתקה";
+          btn.addEventListener("click", () => copyText(cfg.quickCmd, btn));
+          box.appendChild(prompt);
+          box.appendChild(code);
+          box.appendChild(btn);
+          downloadButtonsEl.appendChild(box);
+          return;
+        }
+        downloadButtonsEl.className = "dl-grid" + (cfg.buttons.length === 1 ? " single" : "");
+        cfg.buttons.forEach((btn) => {
+          const asset = findReleaseAsset(btn.match);
+          const a = document.createElement("a");
+          a.className = "dl-btn " + (btn.variant === "primary" ? "dl-btn-primary" : "dl-btn-secondary");
+          a.dataset.assetKey = btn.key;
+          if (asset && asset.url) {
+            a.href = asset.url;
+            a.setAttribute("download", asset.name);
+            a.title = "הורדה: " + asset.name;
+          } else {
+            a.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.title = "צפייה בגרסה האחרונה ב-GitHub";
+          }
+          a.innerHTML =
+            DOWNLOAD_ICON_SVG +
+            '<span class="dl-btn-text">' +
+            '<span class="dl-btn-title"></span>' +
+            '<span class="dl-btn-sub mono"></span>' +
+            "</span>";
+          a.querySelector(".dl-btn-title").textContent = btn.title;
+          a.querySelector(".dl-btn-sub").textContent = btn.sub;
+          downloadButtonsEl.appendChild(a);
+        });
+      }
+
+      function updateReleaseBadge() {
+        if (latestRelease && latestRelease.tag) {
+          releaseVersionLink.textContent = latestRelease.tag;
+          releaseVersionLink.href = latestRelease.htmlUrl || RELEASES_FALLBACK_URL;
+          releaseVersionLink.title = "צפייה ב-" + latestRelease.tag + " ב-GitHub";
+        } else {
+          releaseVersionLink.textContent = "Releases";
+          releaseVersionLink.href = RELEASES_FALLBACK_URL;
+          releaseVersionLink.title = "צפייה בגרסאות ב-GitHub";
+        }
+      }
+
+      function selectOs(os) {
+        activeOs = OS_CONFIG[os] ? os : "mac";
+        const cfg = OS_CONFIG[activeOs];
+        tabs.forEach((t) => {
+          const on = t.dataset.os === activeOs;
+          t.classList.toggle("active", on);
+          t.setAttribute("aria-selected", String(on));
+        });
+        renderDownloadButtons(activeOs);
+        firstOpenNoteEl.innerHTML = cfg.firstOpenHtml;
+        sourceOsLabelEl.textContent = cfg.sourceLabel;
+        cmdEl.textContent = cfg.cmd;
+        noteEl.textContent = cfg.note;
+        updateEl.textContent = cfg.update;
+        uninstallEl.textContent = cfg.uninstall;
+        copyBtn.textContent = "העתקה";
+        copyUpdateBtn.textContent = "העתקה";
+        copyUninstallBtn.textContent = "העתקה";
+      }
+
+      async function loadLatestRelease() {
+        try {
+          const cachedRaw = sessionStorage.getItem(RELEASE_CACHE_KEY);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached && cached.ts && Date.now() - cached.ts < RELEASE_CACHE_TTL_MS && cached.data) {
+              latestRelease = cached.data;
+              updateReleaseBadge();
+              renderDownloadButtons(activeOs);
+              return;
+            }
+          }
+        } catch {}
+
+        try {
+          const res = await fetch(RELEASES_API_URL, {
+            headers: { Accept: "application/vnd.github+json" },
+          });
+          if (!res.ok) return;
+          const json = await res.json();
+          if (!json || !json.tag_name) return;
+          const parsed = {
+            tag: String(json.tag_name),
+            htmlUrl: typeof json.html_url === "string" ? json.html_url : RELEASES_FALLBACK_URL,
+            assets: Array.isArray(json.assets)
+              ? json.assets
+                  .filter((a) => a && typeof a.name === "string" && typeof a.browser_download_url === "string")
+                  .map((a) => ({ name: a.name, url: a.browser_download_url }))
+              : [],
+          };
+          latestRelease = parsed;
+          try {
+            sessionStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: parsed }));
+          } catch {}
+          updateReleaseBadge();
+          renderDownloadButtons(activeOs);
+        } catch {}
+      }
+
+      async function copyText(text, btn) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {}
+        btn.textContent = "הועתק";
+        setTimeout(() => {
+          btn.textContent = "העתקה";
+        }, 1400);
+      }
+
+      const detectedOs = detectDesktopOs();
+      if (detectedOs && OS_CONFIG[detectedOs]) {
+        heroDownloadLabel.textContent = OS_CONFIG[detectedOs].heroLabel;
+      } else {
+        heroDownloadLabel.textContent = "הורדה חינם";
+      }
+
+      heroDownloadBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (detectedOs && activeOs !== detectedOs) {
+          selectOs(detectedOs);
+        }
+        installCard.classList.add("highlight");
+        const rect = installCard.getBoundingClientRect();
+        const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
+        if (!inView) {
+          installCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        const firstBtn = downloadButtonsEl.querySelector("a.dl-btn, button.quick-copy-btn");
+        if (firstBtn) {
+          try {
+            firstBtn.focus({ preventScroll: true });
+          } catch {}
+        }
+        setTimeout(() => {
+          installCard.classList.remove("highlight");
+        }, 1500);
+      });
+
+      tabs.forEach((t) => t.addEventListener("click", () => selectOs(t.dataset.os)));
+      copyBtn.addEventListener("click", () => copyText(OS_CONFIG[activeOs].cmd, copyBtn));
+      copyUpdateBtn.addEventListener("click", () => copyText(OS_CONFIG[activeOs].update, copyUpdateBtn));
+      copyUninstallBtn.addEventListener("click", () => copyText(OS_CONFIG[activeOs].uninstall, copyUninstallBtn));
+
+      selectOs(detectedOs || "mac");
+      loadLatestRelease();
+
+      // Animated live typing demo (bilingual default on /he/)
+      const textEl = document.getElementById("demo-text");
+      const caretEl = document.getElementById("caret");
+      const pillEl = document.getElementById("layout-pill");
+      const statusEl = document.getElementById("head-status");
+      const traceEl = document.getElementById("trace-event");
+      const badgeEl = document.getElementById("trace-badge");
+      const replayBtn = document.getElementById("replay-btn");
+      const demoModeBtns = document.querySelectorAll(".demo-mode-btn");
+
+      const DEMO_SCRIPTS = {
+        bilingual: [
+          { type: "layout", to: "EN" },
+          { type: "type", text: "akuo" },
+          { type: "switch", del: 4, to: "HE", retype: "שלום", trace: "'akuo' → 'שלום'", badge: "mid-word · +6.5", status: "הוחלף לעברית" },
+          { type: "type", text: " יקךךם" },
+          { type: "switch", del: 5, to: "EN", retype: "hello", trace: "'יקךךם' → 'hello'", badge: "HE→EN · +6.8", status: "הוחלף לאנגלית" },
+          { type: "type", text: " definately " },
+          { type: "fix", del: 11, retype: "definitely ", trace: "'definately' → 'definitely'", badge: "typo · spell", status: "תוקנה שגיאה" },
+          { type: "type", text: "wroks " },
+          { type: "fix", del: 6, retype: "works ", trace: "'wroks' → 'works'", badge: "typo · swap", status: "תוקנה שגיאה" },
+          { type: "type", text: "| const user_id = 42" },
+        ],
+        en: [
+          { type: "layout", to: "EN" },
+          { type: "type", text: "definately " },
+          { type: "fix", del: 11, retype: "definitely ", trace: "'definately' → 'definitely'", badge: "typo · spell", status: "תוקנה שגיאה" },
+          { type: "type", text: "wroks " },
+          { type: "fix", del: 6, retype: "works ", trace: "'wroks' → 'works'", badge: "typo · swap", status: "תוקנה שגיאה" },
+          { type: "type", text: "where ware you " },
+          { type: "fix", del: 9, retype: "are you ", trace: "'where ware you' → 'where are you'", badge: "ContextGRU-LM · +12.4", status: "תוקן לפי הקשר" },
+          { type: "type", text: "| const user_id = 42" },
+        ],
+      };
+
+      function detectInitialDemo() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const q = (params.get("demo") || "").toLowerCase();
+          if (q === "en" || q === "english") return "en";
+          if (q === "he" || q === "bilingual") return "bilingual";
+        } catch {}
+        return "bilingual";
+      }
+
+      let activeDemo = detectInitialDemo();
+      let runId = 0;
+
+      function setDemoMode(mode, restart = true) {
+        activeDemo = DEMO_SCRIPTS[mode] ? mode : "bilingual";
+        demoModeBtns.forEach((btn) => {
+          const on = btn.dataset.demo === activeDemo;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", String(on));
+        });
+        if (restart) playDemo();
+      }
+
+      function wait(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      async function playDemo() {
+        const myId = ++runId;
+        const script = DEMO_SCRIPTS[activeDemo] || DEMO_SCRIPTS.bilingual;
+        let buf = "";
+        textEl.textContent = "";
+        badgeEl.style.display = "none";
+        traceEl.textContent = "Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · <1ms · 100% local";
+        statusEl.textContent = "מקליד…";
+
+        const setLayout = (lang, flash = false) => {
+          pillEl.textContent = lang;
+          if (flash) {
+            pillEl.classList.add("flash");
+            setTimeout(() => pillEl.classList.remove("flash"), 220);
+          }
+        };
+
+        await wait(350);
+        for (const step of script) {
+          if (myId !== runId) return;
+          if (step.type === "layout") {
+            setLayout(step.to, false);
+          } else if (step.type === "type") {
+            caretEl.classList.add("typing");
+            statusEl.textContent = "מקליד…";
+            for (const ch of step.text) {
+              if (myId !== runId) return;
+              buf += ch;
+              textEl.textContent = buf;
+              await wait(ch === " " ? 105 : 68 + Math.random() * 26);
+            }
+          } else if (step.type === "switch" || step.type === "fix") {
+            statusEl.textContent = step.status || (step.to === "HE" ? "הוחלף לעברית" : "הוחלף לאנגלית");
+            traceEl.textContent = step.trace;
+            badgeEl.textContent = step.badge;
+            badgeEl.style.display = "inline-block";
+            await wait(110);
+            for (let i = 0; i < step.del; i++) {
+              if (myId !== runId) return;
+              buf = buf.slice(0, -1);
+              textEl.textContent = buf;
+              await wait(22);
+            }
+            if (step.type === "switch") {
+              setLayout(step.to, true);
+            }
+            await wait(70);
+            for (const ch of step.retype) {
+              if (myId !== runId) return;
+              buf += ch;
+              textEl.textContent = buf;
+              await wait(26);
+            }
+            await wait(260);
+          }
+        }
+
+        if (myId !== runId) return;
+        caretEl.classList.remove("typing");
+        statusEl.textContent = "בוצע";
+        await wait(4500);
+        if (myId === runId) playDemo();
+      }
+
+      demoModeBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setDemoMode(btn.dataset.demo, true));
+      });
+      replayBtn.addEventListener("click", () => playDemo());
+      setDemoMode(activeDemo, true);
+    </script>
+  </body>
+</html>
