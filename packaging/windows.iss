@@ -1,7 +1,7 @@
 ; Inno Setup script for Retype native Rust binary (per-user install, no UAC admin prompt required)
-; Build with: iscc /DMyAppVersion=0.3.17 packaging\windows.iss
+; Build with: iscc /DMyAppVersion=0.3.18 packaging\windows.iss
 #ifndef MyAppVersion
-  #define MyAppVersion "0.3.17"
+  #define MyAppVersion "0.3.18"
 #endif
 
 #ifndef MyAppBinDir

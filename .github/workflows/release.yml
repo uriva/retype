@@ -21,6 +21,7 @@ permissions:
 jobs:
   resolve-version:
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     outputs:
       version: ${{ steps.ver.outputs.version }}
       tag: ${{ steps.ver.outputs.tag }}
@@ -30,7 +31,6 @@ jobs:
         name: Resolve and verify version consistency
         run: |
           CARGO_VER=$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' Cargo.toml)
-          SITE_VER=$(python3 -c 'import json; print(json.load(open("site/version.json"))["version"])')
 
           if [ -n "${{ inputs.version }}" ]; then
             VER="${{ inputs.version }}"
@@ -41,11 +41,7 @@ jobs:
             VER="${CARGO_VER}"
           fi
 
-          echo "Resolved version: ${VER} (Cargo.toml=${CARGO_VER}, site/version.json=${SITE_VER})"
-          if [ "${CARGO_VER}" != "${SITE_VER}" ]; then
-            echo "Error: Cargo.toml (${CARGO_VER}) does not match site/version.json (${SITE_VER})." >&2
-            exit 1
-          fi
+          echo "Resolved version: ${VER} (Cargo.toml=${CARGO_VER})"
           if [ "${VER}" != "${CARGO_VER}" ]; then
             echo "Error: release version (${VER}) does not match Cargo.toml (${CARGO_VER})." >&2
             exit 1
@@ -57,6 +53,7 @@ jobs:
   build-linux:
     needs: resolve-version
     runs-on: ubuntu-24.04
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -83,6 +80,7 @@ jobs:
 
   build-macos:
     needs: resolve-version
+    timeout-minutes: 25
     strategy:
       fail-fast: false
       matrix:
@@ -124,6 +122,7 @@ jobs:
   build-windows:
     needs: resolve-version
     runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -165,6 +164,10 @@ jobs:
     needs: [resolve-version, build-macos, build-windows, build-linux]
     if: startsWith(github.ref, 'refs/tags/v') || inputs.publish_release == true
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: write
     env:
       GH_TOKEN: ${{ github.token }}
       TAG: ${{ needs.resolve-version.outputs.tag }}
@@ -185,3 +188,5 @@ jobs:
               --title "Retype v${VERSION}" \
               --generate-notes
           fi
+      - name: Trigger site deploy to sync version.json
+        run: gh workflow run deploy.yml -R "${GITHUB_REPOSITORY}" --ref main
