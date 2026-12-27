@@ -95,3 +95,53 @@ fn context_preserves_real_words_and_prefers_clear_single_word_fixes() {
         assert_eq!(result, expected, "{prefix} {typed}");
     }
 }
+
+#[test]
+fn elongated_switch_guards_block_false_positives_and_keep_real_words() {
+    let detector = detector();
+    let layouts = [Layout::Us, Layout::Il];
+
+    // Held-key leading runs before common English words must stay US.
+    for word in ["aaaaok", "oooohi", "uuuugo", "pppgo", "vvvto", "kkkcut"] {
+        let keys = string_to_keystrokes(word, Layout::Us).unwrap();
+        assert!(
+            detector
+                .detect_switch(&keys, Layout::Us, &layouts, 0)
+                .is_none(),
+            "leading run should stay US: {word}"
+        );
+    }
+
+    // Rare 3-char collapsed Hebrew targets (zipf < 5.0) must stay US even at sentence start.
+    for word in ["kujjj", "aeyyy", "rdkkk"] {
+        let keys = string_to_keystrokes(word, Layout::Us).unwrap();
+        assert!(
+            detector
+                .detect_switch(&keys, Layout::Us, &layouts, 0)
+                .is_none(),
+            "rare 3-char elongated target should stay US: {word}"
+        );
+    }
+
+    // Mid-sentence English context blocks 3-char elongated US->IL targets.
+    let yuccc_keys = string_to_keystrokes("yuccc", Layout::Us).unwrap();
+    assert!(
+        detector
+            .detect_switch(&yuccc_keys, Layout::Us, &layouts, 1)
+            .is_none(),
+        "mid-sentence 3-char elongated target should stay US: yuccc"
+    );
+
+    // Genuine stretched words still switch cleanly.
+    for (from_layout, input, expected) in [
+        (Layout::Us, "yuccc", "טובבב"),
+        (Layout::Us, "xcccv", "סבבבה"),
+        (Layout::Us, "pgnnhho", "פעמיים"),
+        (Layout::Us, "hhtkkv", "ייאללה"),
+        (Layout::Il, "טקדדדד", "yessss"),
+    ] {
+        let keys = string_to_keystrokes(input, from_layout).unwrap();
+        let dec = detector.detect_switch(&keys, from_layout, &layouts, 0);
+        assert_eq!(dec.map(|d| d.to_text).as_deref(), Some(expected), "{input}");
+    }
+}

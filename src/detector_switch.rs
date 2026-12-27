@@ -383,6 +383,22 @@ fn distinct_char_count(s: &str) -> usize {
     seen.len()
 }
 
+fn has_leading_run_en_word(wf_en: &WordFreqTable, word: &str) -> bool {
+    let bytes = word.as_bytes();
+    let Some(&first) = bytes.first() else {
+        return false;
+    };
+    if !first.is_ascii_alphabetic() {
+        return false;
+    }
+    let run_len = bytes.iter().take_while(|&&b| b == first).count();
+    if run_len < 3 {
+        return false;
+    }
+    let tail = &word[run_len..];
+    tail.len() >= 2 && wf_en.zipf(tail) >= 4.5
+}
+
 fn target_compound_zipf(wf_en: &WordFreqTable, word: &str) -> f32 {
     if !word.is_ascii() || word.len() < 7 {
         return 0.0;
@@ -1207,11 +1223,17 @@ impl LanguageDetector {
             };
             let cur_vars = collapse_elongated_variants(&cur_low);
             let cur_wf = self.wf(current_layout);
+            let skip_us_to_il =
+                current_layout == Layout::Us && has_leading_run_en_word(&self.wf_en, &cur_low);
             if !cur_vars.is_empty() && !cur_vars.iter().any(|v| cur_wf.zipf(v) >= 2.0) {
                 let mut best_el: Option<(f32, &CandidateScore, String, f32)> = None;
                 for cand in &scores {
                     let layout = cand.layout;
                     if layout == current_layout || cand.text == eval_current_text {
+                        continue;
+                    }
+                    let is_us_to_il = current_layout == Layout::Us && layout == Layout::Il;
+                    if is_us_to_il && skip_us_to_il {
                         continue;
                     }
                     if slash_prefix && render_keystrokes(&keys[..1], layout) != "/" {
@@ -1239,8 +1261,13 @@ impl LanguageDetector {
                     let mut top_z = 0.0f32;
                     let mut top_lm = -99.0f32;
                     for v in &tgt_vars {
+                        let v_len = v.chars().count();
+                        if is_us_to_il && context_words >= 1 && v_len < 4 {
+                            continue;
+                        }
+                        let min_vz = if v_len == 3 { 5.0 } else { 3.8 };
                         let vz = tgt_wf.zipf(v);
-                        if vz >= 3.8 && vz > top_z {
+                        if vz >= min_vz && vz > top_z {
                             let vlm = tgt_lm.mean_log_prob(v);
                             if vlm >= -3.10 {
                                 top_v = v.clone();
