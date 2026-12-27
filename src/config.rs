@@ -340,27 +340,48 @@ mod tests {
         let _ = fs::remove_dir_all(&root);
 
         // macOS Retype.app/Contents/MacOS/Retype -> ../Resources/models
-        let mac_bin = root.join("Retype.app/Contents/MacOS/Retype");
-        let mac_models = root.join("Retype.app/Contents/Resources/models");
+        let mac_bin = root
+            .join("Retype.app")
+            .join("Contents")
+            .join("MacOS")
+            .join("Retype");
+        let mac_models = root
+            .join("Retype.app")
+            .join("Contents")
+            .join("Resources")
+            .join("models");
         fs::create_dir_all(mac_bin.parent().unwrap()).unwrap();
         fs::create_dir_all(&mac_models).unwrap();
         fs::write(&mac_bin, b"").unwrap();
         fs::write(mac_models.join("char_lm_en.npz"), b"x").unwrap();
-        assert_eq!(resolve_models_dir(None, Some(&mac_bin)), mac_models);
+        assert_eq!(
+            fs::canonicalize(resolve_models_dir(None, Some(&mac_bin))).unwrap(),
+            fs::canonicalize(&mac_models).unwrap()
+        );
 
         // Linux FHS: <prefix>/bin/retype -> <prefix>/share/retype/models
-        let fhs_bin = root.join("prefix/bin/retype");
-        let fhs_models = root.join("prefix/share/retype/models");
+        let fhs_bin = root.join("prefix").join("bin").join("retype");
+        let fhs_models = root
+            .join("prefix")
+            .join("share")
+            .join("retype")
+            .join("models");
         fs::create_dir_all(fhs_bin.parent().unwrap()).unwrap();
         fs::create_dir_all(&fhs_models).unwrap();
         fs::write(&fhs_bin, b"").unwrap();
         fs::write(fhs_models.join("char_lm_en.npz"), b"x").unwrap();
-        assert_eq!(resolve_models_dir(None, Some(&fhs_bin)), fhs_models);
+        assert_eq!(
+            fs::canonicalize(resolve_models_dir(None, Some(&fhs_bin))).unwrap(),
+            fs::canonicalize(&fhs_models).unwrap()
+        );
 
         // Env override wins when directory exists
         let custom = root.join("custom_models");
         fs::create_dir_all(&custom).unwrap();
-        assert_eq!(resolve_models_dir(Some(&custom), Some(&mac_bin)), custom);
+        assert_eq!(
+            fs::canonicalize(resolve_models_dir(Some(&custom), Some(&mac_bin))).unwrap(),
+            fs::canonicalize(&custom).unwrap()
+        );
 
         let _ = fs::remove_dir_all(&root);
     }
