@@ -1790,7 +1790,7 @@
                   </svg>
                   <span class="dl-btn-text">
                     <span class="dl-btn-title">Apple Silicon</span>
-                    <span class="dl-btn-sub mono">macOS .tar.gz · M1-M4</span>
+                    <span class="dl-btn-sub mono">macOS .dmg · M1-M4</span>
                   </span>
                 </a>
                 <a
@@ -1806,14 +1806,14 @@
                   </svg>
                   <span class="dl-btn-text">
                     <span class="dl-btn-title">Intel Mac</span>
-                    <span class="dl-btn-sub mono">macOS .tar.gz · x64</span>
+                    <span class="dl-btn-sub mono">macOS .dmg · x64</span>
                   </span>
                 </a>
               </div>
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  מחלצים ומריצים <code>./retype run</code>. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr ./retype</code>) ואז מאשרים Accessibility.
+                  פותחים את קובץ ה-<code>.dmg</code>, גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים &mdash; בלי טרמינל. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> ואז מאשרים Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>קוד פתוח MIT</span>
@@ -2077,7 +2077,7 @@
 
       const RELEASES_FALLBACK_URL = "https://github.com/uriva/retype/releases/latest";
       const RELEASES_API_URL = "https://api.github.com/repos/uriva/retype/releases/latest";
-      const RELEASE_CACHE_KEY = "retype-latest-release-v1";
+      const RELEASE_CACHE_KEY = "retype-latest-release-v2";
       const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
 
       const DOWNLOAD_ICON_SVG =
@@ -2087,6 +2087,9 @@
         '<line x1="12" y1="15" x2="12" y2="3" />' +
         "</svg>";
 
+      const LINUX_DEB_PATTERN = /^retype_.*_amd64\.deb$/i;
+      const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
+
       const OS_CONFIG = {
         mac: {
           heroLabel: "הורדה ל-macOS",
@@ -2095,19 +2098,27 @@
             {
               key: "macArm64",
               title: "Apple Silicon",
-              sub: "macOS .tar.gz · M1-M4",
+              sub: "macOS .dmg · M1-M4",
               variant: "primary",
-              match: /^Retype-.*-macos-arm64\.tar\.gz$/i,
+              candidates: [
+                { pattern: /^Retype-.*-macos-arm64\.dmg$/i, sub: "macOS .dmg · M1-M4", kind: "native" },
+                { pattern: /^Retype-.*-macos-arm64\.tar\.gz$/i, sub: "macOS .tar.gz · M1-M4", kind: "archive" },
+              ],
             },
             {
               key: "macX64",
               title: "Intel Mac",
-              sub: "macOS .tar.gz · x64",
+              sub: "macOS .dmg · x64",
               variant: "secondary",
-              match: /^Retype-.*-macos-x64\.tar\.gz$/i,
+              candidates: [
+                { pattern: /^Retype-.*-macos-x64\.dmg$/i, sub: "macOS .dmg · x64", kind: "native" },
+                { pattern: /^Retype-.*-macos-x64\.tar\.gz$/i, sub: "macOS .tar.gz · x64", kind: "archive" },
+              ],
             },
           ],
           firstOpenHtml:
+            "פותחים את קובץ ה-<code>.dmg</code>, גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים &mdash; בלי טרמינל. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> ואז מאשרים Accessibility.",
+          firstOpenFallbackHtml:
             "מחלצים ומריצים <code>./retype run</code>. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr ./retype</code>) ואז מאשרים Accessibility.",
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
           note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד או בעברית + אנגלית. מאשרים Accessibility לטרמינל, לוחצים Quit & Reopen אם מופיע, ומריצים שוב retype run.",
@@ -2121,12 +2132,17 @@
             {
               key: "winX64",
               title: "הורדה ל-Windows",
-              sub: "Portable .zip · 64-bit · בלי admin",
+              sub: "Windows Setup .exe · 64-bit · בלי admin",
               variant: "primary",
-              match: /^Retype-.*-windows-x64\.zip$/i,
+              candidates: [
+                { pattern: /^Retype-Setup-.*-windows-x64\.exe$/i, sub: "Windows Setup .exe · 64-bit · בלי admin", kind: "native" },
+                { pattern: /^Retype-.*-windows-x64\.zip$/i, sub: "Portable .zip · 64-bit · בלי admin", kind: "archive" },
+              ],
             },
           ],
           firstOpenHtml:
+            'לוחצים פעמיים על קובץ ההתקנה &mdash; בלי טרמינל ובלי סיסמת מנהל (כולל אפשרות להפעלה אוטומטית עם Windows). בגלל שהגרסה המוקדמת עוד לא חתומה, אם מופיע <strong>"Windows protected your PC"</strong> לוחצים <strong>More info &rarr; Run anyway</strong>.',
+          firstOpenFallbackHtml:
             'מחלצים ומריצים <code>retype.exe run</code> (בלי סיסמת מנהל). בגלל שהגרסה המוקדמת עוד לא חתומה, אם מופיע <strong>"Windows protected your PC"</strong> לוחצים <strong>More info &rarr; Run anyway</strong>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
           note: "קובץ Rust מקומי (Win32 hook + SendInput + החלפת פריסת HKL ישירה). עובד באנגלית בלבד או בעברית + אנגלית, בלי צורך בהרשאות מנהל.",
@@ -2139,7 +2155,7 @@
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           buttons: [],
           firstOpenHtml:
-            'מתקין את הקובץ המוכן ואת המודלים אל <code>~/.local/share/retype</code>, מגדיר כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד. עובד ב-Ubuntu ו-GNOME Wayland עם אנגלית בלבד או עברית + אנגלית. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">צפייה בסקריפט</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
+            'מתקין את הקובץ המוכן ואת המודלים אל <code>~/.local/share/retype</code>, מגדיר כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד. עובד ב-Ubuntu ו-GNOME Wayland עם אנגלית בלבד או עברית + אנגלית. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">צפייה בסקריפט</a><span id="linux-deb-wrap" hidden> &middot; <a id="linux-deb-link" href="https://github.com/uriva/retype/releases/latest" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">חבילת .deb ל-Ubuntu / Debian</a></span> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
           note: "בונה מקוד המקור (דורש Rust / Cargo). קובץ Rust מקומי (evdev + uinput + IBus). מתקין שירות systemd וכלל udev בלי צורך בהתנתקות.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
@@ -2189,6 +2205,56 @@
         return latestRelease.assets.find((a) => pattern.test(a.name)) || null;
       }
 
+      function resolveButtonAsset(btn) {
+        if (Array.isArray(btn.candidates)) {
+          for (const candidate of btn.candidates) {
+            const asset = findReleaseAsset(candidate.pattern);
+            if (asset) {
+              return { asset, sub: candidate.sub, kind: candidate.kind };
+            }
+          }
+        } else if (btn.match) {
+          const asset = findReleaseAsset(btn.match);
+          if (asset) {
+            return { asset, sub: btn.sub, kind: "default" };
+          }
+        }
+        return { asset: null, sub: btn.sub, kind: "default" };
+      }
+
+      function updateLinuxExtraLinks() {
+        const debWrap = document.getElementById("linux-deb-wrap");
+        const debLink = document.getElementById("linux-deb-link");
+        const tarLink = document.getElementById("linux-tar-link");
+        const debAsset = findReleaseAsset(LINUX_DEB_PATTERN);
+        if (debWrap && debLink) {
+          if (debAsset && debAsset.url) {
+            debWrap.hidden = false;
+            debLink.href = debAsset.url;
+            debLink.setAttribute("download", debAsset.name);
+            debLink.title = "הורדה: " + debAsset.name;
+          } else {
+            debWrap.hidden = true;
+          }
+        }
+        if (tarLink) {
+          const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN);
+          if (tarAsset && tarAsset.url) {
+            tarLink.href = tarAsset.url;
+            tarLink.setAttribute("download", tarAsset.name);
+            tarLink.removeAttribute("target");
+            tarLink.removeAttribute("rel");
+            tarLink.title = "הורדה: " + tarAsset.name;
+          } else {
+            tarLink.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
+            tarLink.removeAttribute("download");
+            tarLink.target = "_blank";
+            tarLink.rel = "noopener noreferrer";
+            tarLink.title = "צפייה בגרסה האחרונה ב-GitHub";
+          }
+        }
+      }
+
       function renderDownloadButtons(os) {
         const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
         downloadButtonsEl.innerHTML = "";
@@ -2212,11 +2278,16 @@
           box.appendChild(code);
           box.appendChild(btn);
           downloadButtonsEl.appendChild(box);
+          firstOpenNoteEl.innerHTML = cfg.firstOpenHtml;
+          updateLinuxExtraLinks();
           return;
         }
         downloadButtonsEl.className = "dl-grid" + (cfg.buttons.length === 1 ? " single" : "");
-        cfg.buttons.forEach((btn) => {
-          const asset = findReleaseAsset(btn.match);
+        const resolved = cfg.buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
+        const usedArchiveFallback =
+          resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
+        resolved.forEach(({ btn, match }) => {
+          const asset = match.asset;
           const a = document.createElement("a");
           a.className = "dl-btn " + (btn.variant === "primary" ? "dl-btn-primary" : "dl-btn-secondary");
           a.dataset.assetKey = btn.key;
@@ -2237,9 +2308,13 @@
             '<span class="dl-btn-sub mono"></span>' +
             "</span>";
           a.querySelector(".dl-btn-title").textContent = btn.title;
-          a.querySelector(".dl-btn-sub").textContent = btn.sub;
+          a.querySelector(".dl-btn-sub").textContent = match.sub;
           downloadButtonsEl.appendChild(a);
         });
+        firstOpenNoteEl.innerHTML =
+          usedArchiveFallback && cfg.firstOpenFallbackHtml
+            ? cfg.firstOpenFallbackHtml
+            : cfg.firstOpenHtml;
       }
 
       function updateReleaseBadge() {
@@ -2263,7 +2338,6 @@
           t.setAttribute("aria-selected", String(on));
         });
         renderDownloadButtons(activeOs);
-        firstOpenNoteEl.innerHTML = cfg.firstOpenHtml;
         sourceOsLabelEl.textContent = cfg.sourceLabel;
         cmdEl.textContent = cfg.cmd;
         noteEl.textContent = cfg.note;
