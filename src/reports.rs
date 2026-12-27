@@ -1998,6 +1998,63 @@ mod tests {
     }
 
     #[test]
+    fn test_extract_sentence_merges_mid_word_and_idle_switch_kinds() {
+        // mid_word_switch followed by extended keep and more kept English words
+        let mut rec = FlightRecorder::default();
+        rec.record_decision("mid_word_switch", "il", "us", "כןךק", "file", "prefix", 0, None, None, None, None, Some(10.0));
+        rec.record_decision("keep", "us", "us", "files", "files", "ok", 0, None, None, None, None, Some(11.0));
+        rec.record_decision("keep", "us", "us", "are", "are", "ok", 1, None, None, None, None, Some(12.0));
+        rec.record_decision("keep", "us", "us", "ready", "ready", "ok", 2, None, None, None, None, Some(13.0));
+        let snap = rec.build_snapshot("hotkey", "", Some("us"), json!({}), None, 4, Some(14.0));
+        assert_eq!(extract_contextual_sentence(&snap, 20, 240), "files are ready");
+        assert!(snap["summary"].as_str().unwrap().contains("files are ready"));
+
+        // mid_word_switch merged with active word_buf_rendered
+        let mut rec_buf = FlightRecorder::default();
+        rec_buf.record_decision("mid_word_switch", "il", "us", "כןךק", "file", "prefix", 0, None, None, None, None, Some(10.0));
+        let snap_buf = rec_buf.build_snapshot(
+            "hotkey",
+            "",
+            Some("us"),
+            json!({ "word_buf_rendered": { "us": "files" } }),
+            None,
+            4,
+            Some(11.0),
+        );
+        assert_eq!(extract_contextual_sentence(&snap_buf, 20, 240), "files");
+
+        // idle_switch followed by keep of same word + another kept word (no duplicate)
+        let mut rec_idle = FlightRecorder::default();
+        rec_idle.record_decision("idle_switch", "il", "us", "יקךךם", "hello", "switch", 0, None, None, None, None, Some(10.0));
+        rec_idle.record_decision("keep", "us", "us", "hello", "hello", "ok", 0, None, None, None, None, Some(11.0));
+        rec_idle.record_decision("keep", "us", "us", "world", "world", "ok", 1, None, None, None, None, Some(12.0));
+        let snap_idle = rec_idle.build_snapshot("hotkey", "", Some("us"), json!({}), None, 4, Some(13.0));
+        assert_eq!(extract_contextual_sentence(&snap_idle, 20, 240), "hello world");
+
+        // idle_switch merged with active word_buf_rendered
+        let mut rec_idle_buf = FlightRecorder::default();
+        rec_idle_buf.record_decision("idle_switch", "il", "us", "יקךךם", "hello", "switch", 0, None, None, None, None, Some(10.0));
+        let snap_idle_buf = rec_idle_buf.build_snapshot(
+            "hotkey",
+            "",
+            Some("us"),
+            json!({ "word_buf_rendered": { "us": "hellos" } }),
+            None,
+            4,
+            Some(11.0),
+        );
+        assert_eq!(extract_contextual_sentence(&snap_idle_buf, 20, 240), "hellos");
+
+        // idle_typo_fix followed by keep of fixed word (no duplicate)
+        let mut rec_typo = FlightRecorder::default();
+        rec_typo.record_decision("idle_typo_fix", "us", "us", "teh", "the", "typo:swap", 0, None, None, None, None, Some(10.0));
+        rec_typo.record_decision("keep", "us", "us", "the", "the", "ok", 0, None, None, None, None, Some(11.0));
+        rec_typo.record_decision("keep", "us", "us", "cat", "cat", "ok", 1, None, None, None, None, Some(12.0));
+        let snap_typo = rec_typo.build_snapshot("hotkey", "", Some("us"), json!({}), None, 4, Some(13.0));
+        assert_eq!(extract_contextual_sentence(&snap_typo, 20, 240), "the cat");
+    }
+
+    #[test]
     fn test_jsonl_storage_roundtrip() {
         let dir = env::temp_dir().join(format!(
             "retype_reports_test_{}",

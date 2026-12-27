@@ -282,9 +282,16 @@ impl RetypeDaemon {
         self.last_key_at = None;
     }
 
-    fn record_switch(&mut self, from: Layout, to: Layout, from_text: &str, to_text: &str, reason: &str) {
+    fn record_switch(
+        &mut self,
+        kind: &str,
+        from: Layout,
+        to: Layout,
+        from_text: &str,
+        to_text: &str,
+        reason: &str,
+    ) {
         self.switch_count += 1;
-        let kind = if from == to { "typo_fix" } else { "switch" };
         {
             let mut state = self.usage_state.lock().unwrap();
             state.correction_count += 1;
@@ -476,6 +483,7 @@ impl RetypeDaemon {
         dec: &SwitchDecision,
         trigger: Option<KeyStroke>,
         label: &str,
+        kind: &str,
     ) -> bool {
         // A poisoned buffer has no trustworthy word history to reach back into.
         let back_prefix = if self.buf_poisoned {
@@ -506,6 +514,7 @@ impl RetypeDaemon {
         self.prev_ambig_words.clear();
         self.prev_word_entry = None;
         self.record_switch(
+            kind,
             dec.from_layout,
             dec.to_layout,
             &dec.from_text,
@@ -532,6 +541,7 @@ impl RetypeDaemon {
         string_to_keystrokes(&td.to_text, td.layout)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn fix_typo<B: PlatformBackend>(
         &mut self,
         backend: &mut B,
@@ -540,11 +550,12 @@ impl RetypeDaemon {
         keys: Vec<KeyStroke>,
         trigger: Option<KeyStroke>,
         label: &str,
+        kind: &str,
     ) -> bool {
         if !self.apply_edit(backend, &Edit { backspaces, keys, trigger, switch_to: None }) {
             return false;
         }
-        self.record_switch(td.layout, td.layout, &td.from_text, &td.to_text, &td.reason);
+        self.record_switch(kind, td.layout, td.layout, &td.from_text, &td.to_text, &td.reason);
         self.last_typo_fix = Some((td.from_text.clone(), td.to_text.clone(), Instant::now()));
         self.typo_bs_count = 0;
         eprintln!(
@@ -626,7 +637,9 @@ impl RetypeDaemon {
                 &self.enabled_layouts,
                 ctx_words,
             ) {
-                self.switch_word(backend, &dec, None, "Idle switch");
+                if self.switch_word(backend, &dec, None, "Idle switch", "idle_switch") {
+                    self.mid_switched = true;
+                }
                 return;
             }
         }
@@ -638,7 +651,7 @@ impl RetypeDaemon {
         if let Some(td) = self.detector.suggest_minor_typo(&self.word_buf, cur_layout, &prev_vec) {
             if let Some(new_keys) = self.typo_keys(&td) {
                 let old_len = self.word_buf.len();
-                if !self.fix_typo(backend, &td, old_len, new_keys.clone(), None, "Idle typo fix") {
+                if !self.fix_typo(backend, &td, old_len, new_keys.clone(), None, "Idle typo fix", "idle_typo_fix") {
                     return;
                 }
                 self.word_buf = new_keys;
@@ -661,7 +674,7 @@ impl RetypeDaemon {
             return;
         };
         let del_len = self.word_buf.len() + if replaces_prev { prev_keys.len() + 1 } else { 0 };
-        if !self.fix_typo(backend, &td, del_len, new_keys.clone(), None, "Idle context typo fix") {
+        if !self.fix_typo(backend, &td, del_len, new_keys.clone(), None, "Idle context typo fix", "idle_typo_fix") {
             return;
         }
         if !replaces_prev {
@@ -678,6 +691,23 @@ impl RetypeDaemon {
         }
     }
 
+    fn build_report_state(&self, cur_layout: Layout) -> serde_json::Value {
+        let mut word_buf_rendered = serde_json::Map::new();
+        if !self.word_buf.is_empty() {
+            word_buf_rendered.insert(
+                cur_layout.as_str().to_string(),
+                serde_json::json!(render_keystrokes(&self.word_buf, cur_layout)),
+            );
+        }
+        serde_json::json!({
+            "enabled": self.enabled,
+            "minor_typo_correction": self.config.minor_typo_correction,
+            "layout": cur_layout.as_str(),
+            "version": VERSION,
+            "word_buf_rendered": word_buf_rendered,
+        })
+    }
+
     fn capture_issue_report<B: PlatformBackend>(
         &mut self,
         source: &str,
@@ -686,12 +716,7 @@ impl RetypeDaemon {
         backend: &mut B,
     ) {
         let cur_layout = backend.current_layout();
-        let state = serde_json::json!({
-            "enabled": self.enabled,
-            "minor_typo_correction": self.config.minor_typo_correction,
-            "layout": cur_layout.as_str(),
-            "version": VERSION,
-        });
+        let state = self.build_report_state(cur_layout);
         let snap = self.flight_recorder.build_snapshot(
             source,
             note,
@@ -795,7 +820,7 @@ impl RetypeDaemon {
                                             last.shift = true;
                                         }
                                     }
-                                    self.record_switch(cur_layout, cur_layout, &lo.to_string(), &hi.to_string(), "typo:late-shift");
+                                    self.record_switch("typo_fix", cur_layout, cur_layout, &lo.to_string(), &hi.to_string(), "typo:late-shift");
                                     eprintln!("[INFO] Late-shift symbol fix [{}]: {:?} -> {:?}", cur_layout.as_str(), lo, hi);
                                 }
                             }
@@ -1061,7 +1086,7 @@ impl RetypeDaemon {
                             && self.detector.wf(dec.to_layout).zipf(&to_low) >= 4.0
                     });
                 if let Some(dec) = switch_dec {
-                    if self.switch_word(backend, &dec, edit_trigger, "Auto-switch") {
+                    if self.switch_word(backend, &dec, edit_trigger, "Auto-switch", "switch") {
                         self.update_prev_word_entry(&dec.to_text, trigger_ks, dec.to_layout);
                         self.push_prev_word(dec.to_text);
                         self.clear_word();
@@ -1102,7 +1127,7 @@ impl RetypeDaemon {
                             if let Some(td) = space_fix {
                                 if let Some(new_keys) = self.typo_keys(&td) {
                                     let del_len = prev_keys.len() + 1 + self.word_buf.len();
-                                    if self.fix_typo(backend, &td, del_len, new_keys, edit_trigger, "Space-shift fix") {
+                                    if self.fix_typo(backend, &td, del_len, new_keys, edit_trigger, "Space-shift fix", "typo_fix") {
                                         let _ = self.prev_words.pop_back();
                                         for tok in td.to_text.split_whitespace() {
                                             self.push_prev_word(tok.to_string());
@@ -1120,7 +1145,7 @@ impl RetypeDaemon {
                                 if let Some(new_keys) = self.typo_keys(&td) {
                                     let del_len = self.word_buf.len()
                                         + if replaces_prev { prev_keys.len() + 1 } else { 0 };
-                                    if !self.fix_typo(backend, &td, del_len, new_keys, edit_trigger, "Context typo fix") {
+                                    if !self.fix_typo(backend, &td, del_len, new_keys, edit_trigger, "Context typo fix", "typo_fix") {
                                         self.forget_recent_words();
                                         return;
                                     }
@@ -1147,7 +1172,7 @@ impl RetypeDaemon {
                     if let Some(td) = typo {
                         if let Some(new_keys) = self.typo_keys(&td) {
                             let old_len = self.word_buf.len();
-                            if self.fix_typo(backend, &td, old_len, new_keys, edit_trigger, "Minor typo fix") {
+                            if self.fix_typo(backend, &td, old_len, new_keys, edit_trigger, "Minor typo fix", "typo_fix") {
                                 self.prev_ambig_words.clear();
                                 self.update_prev_word_entry(&td.to_text, trigger_ks, cur_layout);
                                 for tok in td.to_text.split_whitespace() {
@@ -1181,6 +1206,22 @@ impl RetypeDaemon {
                     }
 
                     let rendered = render_keystrokes(&self.word_buf, cur_layout);
+                    if !rendered.is_empty() {
+                        self.flight_recorder.record_decision(
+                            "keep",
+                            cur_layout.as_str(),
+                            cur_layout.as_str(),
+                            &rendered,
+                            &rendered,
+                            "ok",
+                            ctx_words,
+                            None,
+                            Some(trigger_ks),
+                            None,
+                            None,
+                            None,
+                        );
+                    }
                     self.push_prev_word(rendered);
                 }
             }
@@ -1246,7 +1287,7 @@ impl RetypeDaemon {
                     ) {
                         // One attempt per word: if it can't be applied, the word boundary retries.
                         self.mid_switched = true;
-                        self.switch_word(backend, &dec, None, "Mid-word switch");
+                        self.switch_word(backend, &dec, None, "Mid-word switch", "mid_word_switch");
                     }
                 }
             }
@@ -2381,5 +2422,91 @@ mod tests {
         assert!(!daemon.buf_poisoned);
         type_text(&mut daemon, &mut backend, "waht ");
         assert!(backend.screen.ends_with("what "), "got {:?}", backend.screen);
+    }
+
+    #[test]
+    fn report_capture_preserves_kept_words_after_mid_word_switch() {
+        let mut daemon = make_test_daemon();
+        let mut backend = MockBackend::new(Layout::Il);
+        // Synthetic IL double-sofit `כןךק` -> `file`, followed by kept English words and an active buffer word.
+        type_text(&mut daemon, &mut backend, "file is ready to");
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "file is ready to");
+
+        let state = daemon.build_report_state(backend.layout);
+        let snap = daemon.flight_recorder.build_snapshot(
+            "Double Right Ctrl",
+            "",
+            Some(backend.layout.as_str()),
+            state,
+            None,
+            6,
+            None,
+        );
+        let decs = snap["decisions"].as_array().unwrap();
+        let kinds: Vec<&str> = decs
+            .iter()
+            .map(|d| d["kind"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(kinds, vec!["mid_word_switch", "keep", "keep", "keep"]);
+        assert_eq!(decs[0]["from_text"].as_str(), Some("כןךק"));
+        assert_eq!(decs[0]["to_text"].as_str(), Some("file"));
+
+        let sentence = crate::reports::extract_contextual_sentence(&snap, 20, 240);
+        assert_eq!(sentence, "file is ready to");
+    }
+
+    #[test]
+    fn idle_switch_logs_distinct_kind_and_sets_mid_switched() {
+        let cfg = Config {
+            mid_word_switch: false,
+            pre_delete_settle_ms: 0.0,
+            key_delay_ms: 0.0,
+            idle_correction_ms: 500,
+            ..Config::default()
+        };
+        let mut daemon = RetypeDaemon::new(cfg).unwrap();
+        let mut backend = MockBackend::new(Layout::Us);
+        type_text(&mut daemon, &mut backend, "akuo");
+        daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));
+        daemon.try_idle_correction(&mut backend);
+
+        assert_eq!(backend.layout, Layout::Il);
+        assert!(daemon.mid_switched);
+
+        let state = daemon.build_report_state(backend.layout);
+        let snap = daemon.flight_recorder.build_snapshot(
+            "Double Right Ctrl",
+            "",
+            Some(backend.layout.as_str()),
+            state,
+            None,
+            6,
+            None,
+        );
+        let decs = snap["decisions"].as_array().unwrap();
+        assert_eq!(decs.len(), 1);
+        assert_eq!(decs[0]["kind"].as_str(), Some("idle_switch"));
+        assert_eq!(decs[0]["to_text"].as_str(), Some("שלום"));
+
+        // Further keystrokes on the same word must not trigger a second mid-word switch.
+        daemon.config.mid_word_switch = true;
+        type_text(&mut daemon, &mut backend, "g ");
+        let snap_after = daemon.flight_recorder.build_snapshot(
+            "Double Right Ctrl",
+            "",
+            Some(backend.layout.as_str()),
+            daemon.build_report_state(backend.layout),
+            None,
+            6,
+            None,
+        );
+        let kinds_after: Vec<&str> = snap_after["decisions"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|d| d["kind"].as_str().unwrap_or(""))
+            .collect();
+        assert_eq!(kinds_after, vec!["idle_switch", "keep"]);
     }
 }
