@@ -12,6 +12,12 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+      - name: Check version sync & packaging scripts
+        run: |
+          CARGO_VER=$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' Cargo.toml)
+          SITE_VER=$(python3 -c 'import json; print(json.load(open("site/version.json"))["version"])')
+          test "$CARGO_VER" = "$SITE_VER" || { echo "Version mismatch: Cargo.toml=$CARGO_VER site/version.json=$SITE_VER" >&2; exit 1; }
+          bash -n packaging/build_linux_deb.sh packaging/build_macos_dmg.sh
       - name: Run Rust unit & parity tests
         run: cargo test --release
       - name: Build release binary & smoke-test CLI
