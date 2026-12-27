@@ -219,6 +219,7 @@ pub(crate) fn lookup_en_common_misspelling(word: &str) -> Option<&'static str> {
         "recieved" => "received",
         "recieving" => "receiving",
         "refered" => "referred",
+        "remeber" => "remember",
         "restaraunt" => "restaurant",
         "seperate" => "separate",
         "seperated" => "separated",

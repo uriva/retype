@@ -159,6 +159,11 @@ fn recent_report_typos_fix_cleanly_without_false_positives() {
         (Layout::Us, "ediatable", "editable"),
         (Layout::Us, "interruptsion", "interruption"),
         (Layout::Us, "retpye", "retype"),
+        (Layout::Us, "retpye-", "retype-"),
+        (Layout::Us, "uncacehd-", "uncached-"),
+        (Layout::Us, "remeber", "remember"),
+        (Layout::Us, "theoirize", "theorize"),
+        (Layout::Us, "harmoinize", "harmonize"),
     ] {
         let keys = string_to_keystrokes(input, layout).unwrap();
         let fix = detector.suggest_minor_typo(&keys, layout, &[]);
@@ -180,6 +185,12 @@ fn recent_report_typos_fix_cleanly_without_false_positives() {
         (Layout::Us, "spreadsheet"),
         (Layout::Us, "thses"),
         (Layout::Us, "unifty"),
+        (Layout::Us, "theorizer"),
+        (Layout::Us, "harmonizer"),
+        (Layout::Us, "diversitfy"),
+        (Layout::Us, "foo-"),
+        (Layout::Us, "(considering"),
+        (Layout::Us, "feedbacks,"),
         (Layout::Il, "הםגנה"),
         (Layout::Il, "ההפגה"),
     ] {

@@ -43,6 +43,35 @@ pub fn en_lower_acronym_typo(word: &str) -> Option<&'static str> {
     }
 }
 
+/// Guard Latin-script European cognates that collide with English suffixes:
+/// - French/UK plural `-[bcdfgptv]res` vs US `-ers` (`membres` != `members`, `filtres` != `filters`, `monstres` != `monsters`)
+/// - Portuguese `-ivel`/`-avel` vs English `-ible`/`-able` (`possivel` != `possible`, `visivel` != `visible`, `compativel` != `compatible`)
+fn is_foreign_cognate_twin(typed: &str, cand: &str) -> bool {
+    if !typed.is_ascii() || !cand.is_ascii() {
+        return false;
+    }
+    let n = typed.len();
+    if n >= 6
+        && n == cand.len()
+        && typed.ends_with("res")
+        && cand.ends_with("ers")
+        && typed[..n - 3] == cand[..n - 3]
+        && matches!(
+            typed.as_bytes()[n - 4],
+            b'b' | b'c' | b'd' | b'f' | b'g' | b'p' | b't' | b'v'
+        )
+    {
+        return true;
+    }
+    if n >= 7
+        && ((typed.ends_with("ivel") && cand.ends_with("ible"))
+            || (typed.ends_with("avel") && cand.ends_with("able")))
+    {
+        return true;
+    }
+    false
+}
+
 /// Physical keyboard adjacency matching Python `_keys_adjacent` (Euclidean distance <= 1.25).
 #[inline]
 pub fn keys_adjacent(a: char, b: char, layout: Layout) -> bool {
@@ -811,7 +840,9 @@ fn suggest_minor_typo_inner(
                 } else {
                     sub_core.to_string()
                 };
-                if det.wf(layout).zipf(&sub_low) >= 4.0 && sub.to_text != stem_raw {
+                if (det.wf(layout).zipf(&sub_low) >= 4.0 || sub.reason.contains("(morph,"))
+                    && sub.to_text != stem_raw
+                {
                     return Some(TypoDecision {
                         layout,
                         from_text: raw,
@@ -1359,9 +1390,13 @@ fn suggest_minor_typo_inner(
         }
     }
 
-    let mut cands_rs: FxHashSet<String> = cands_rep.union(&cands_swap).cloned().collect();
-    // Filter out US/UK spelling twins from all candidate pools
-    cands_rs.retain(|c| !is_us_uk_spelling_twin(&lower, c));
+    // Filter out US/UK spelling twins and European cognate twins from swap/repeat candidates
+    cands_swap.retain(|c| !is_us_uk_spelling_twin(&lower, c) && !is_foreign_cognate_twin(&lower, c));
+    let cands_rs: FxHashSet<String> = cands_rep
+        .union(&cands_swap)
+        .filter(|c| !is_us_uk_spelling_twin(&lower, c) && !is_foreign_cognate_twin(&lower, c))
+        .cloned()
+        .collect();
 
     // Guard valid compounds (e.g. 'tailscale') when cur_z == 0.0 and split_z >= 4.4
     let is_strong_compound = cur_z == 0.0 && split_z >= 4.4;
@@ -2115,7 +2150,10 @@ fn suggest_minor_typo_inner(
     }
 
     if layout == Layout::Us && cur_z == 0.0 && !cands_ins.is_empty() && !is_strong_compound && !is_morph {
-        let min_z_ins: f32 = if clen >= 8 {
+        let allow_long_low_z = !is_title && clen >= 9 && split_z < 3.0;
+        let min_z_ins: f32 = if allow_long_low_z {
+            2.2
+        } else if clen >= 8 {
             2.9
         } else if clen == 7 {
             2.95
@@ -2142,16 +2180,33 @@ fn suggest_minor_typo_inner(
             min_dlm_ins,
             None,
         ) {
-            return make_decision(
-                layout,
-                &raw,
-                lead,
-                core,
-                trail,
-                &best,
-                "insert",
-                format!("typo:insert(z:0.0->{bz:.1}, Δlm:{dlm:+.2})"),
-            );
+            let low_z_ok = bz >= 2.9
+                || (best.ends_with(chars[clen - 1])
+                    && dlm >= 0.30
+                    && !det.ignore_words.contains(&best)
+                    && !has_dl1_rival(
+                        &chars,
+                        &lower,
+                        &best,
+                        2.5,
+                        &cands_rep,
+                        &cands_swap,
+                        &cands_omit,
+                        layout,
+                        wf,
+                    ));
+            if low_z_ok {
+                return make_decision(
+                    layout,
+                    &raw,
+                    lead,
+                    core,
+                    trail,
+                    &best,
+                    "insert",
+                    format!("typo:insert(z:0.0->{bz:.1}, Δlm:{dlm:+.2})"),
+                );
+            }
         }
 
         // 10+ char lowercase OOV English adjacent-key insertion (`prioroitized` -> `prioritized`)
@@ -2731,7 +2786,9 @@ fn suggest_minor_typo_inner(
     //           `beter` -> `better`, `characteristcs` -> `characteristics`)
     // -----------------------------------------------------------------------
     if let (Some(pred), Some(scorer)) = (engine.predict(&lower, cur_z, lm, 16), engine.scorer.as_ref()) {
-        if is_us_uk_spelling_twin(&lower, &pred.target) {
+        if is_us_uk_spelling_twin(&lower, &pred.target)
+            || is_foreign_cognate_twin(&lower, &pred.target)
+        {
             return None;
         }
         if is_morph && pred.prob < 0.985 {
