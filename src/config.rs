@@ -1,4 +1,4 @@
-//! Configuration, persistent ignore lists, and runtime paths (compatible with Python ~/.config/retype).
+//! Configuration, persistent ignore lists, and runtime paths.
 
 use rustc_hash::FxHashSet;
 use serde::{Deserialize, Serialize};
@@ -52,27 +52,58 @@ pub fn usage_state_path() -> PathBuf {
     config_dir().join("state.json")
 }
 
-pub fn models_dir() -> PathBuf {
-    if let Ok(p) = env::var("RETYPE_MODELS_DIR") {
-        let pb = PathBuf::from(p);
+fn is_models_dir(path: &Path) -> bool {
+    path.join("char_lm_en.npz").is_file()
+}
+
+fn resolve_models_dir(env_override: Option<&Path>, exe_path: Option<&Path>) -> PathBuf {
+    if let Some(pb) = env_override {
         if pb.is_dir() {
-            return pb;
+            return pb.to_path_buf();
         }
     }
-    if let Ok(exe) = env::current_exe() {
-        let resolved = fs::canonicalize(&exe).unwrap_or(exe);
-        for anc in resolved.ancestors().skip(1) {
-            let cand = anc.join("models");
-            if cand.join("char_lm_en.npz").is_file() {
-                return cand;
+    if let Some(exe) = exe_path {
+        let resolved = fs::canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+        if let Some(exe_dir) = resolved.parent() {
+            let direct = exe_dir.join("models");
+            if is_models_dir(&direct) {
+                return direct;
+            }
+            if let Some(parent) = exe_dir.parent() {
+                // macOS app bundle: Retype.app/Contents/MacOS/Retype -> ../Resources/models
+                let mac_resources = parent.join("Resources").join("models");
+                if is_models_dir(&mac_resources) {
+                    return mac_resources;
+                }
+                // FHS / Linux package prefix: <prefix>/bin/retype -> <prefix>/share/retype/models
+                let fhs_share = parent.join("share").join("retype").join("models");
+                if is_models_dir(&fhs_share) {
+                    return fhs_share;
+                }
+            }
+            for anc in exe_dir.ancestors().skip(1) {
+                let cand = anc.join("models");
+                if is_models_dir(&cand) {
+                    return cand;
+                }
             }
         }
     }
+    let linux_pkg = PathBuf::from("/usr/share/retype/models");
+    if is_models_dir(&linux_pkg) {
+        return linux_pkg;
+    }
     let cwd_cand = PathBuf::from("models");
-    if cwd_cand.join("char_lm_en.npz").is_file() {
+    if is_models_dir(&cwd_cand) {
         return cwd_cand;
     }
     PathBuf::from("../models")
+}
+
+pub fn models_dir() -> PathBuf {
+    let env_override = env::var_os("RETYPE_MODELS_DIR").map(PathBuf::from);
+    let exe_path = env::current_exe().ok();
+    resolve_models_dir(env_override.as_deref(), exe_path.as_deref())
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -164,6 +195,8 @@ impl Config {
                     "switching" => self.layout_switching = value,
                     "typos" => self.minor_typo_correction = value,
                     "updates" => self.check_updates = value,
+                    "reporting" => self.reporting_enabled = value,
+                    "auto_report_on_edit" => self.auto_report_on_edit = value,
                     _ => return false,
                 }
             }
@@ -252,7 +285,10 @@ pub fn add_ignore_word(word: &str) -> io::Result<()> {
     existing.insert(w.clone());
     let path = config_dir().join("ignore.txt");
     use std::io::Write;
-    let mut f = fs::OpenOptions::new().create(true).append(true).open(path)?;
+    let mut f = fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(path)?;
     writeln!(f, "{w}")
 }
 
@@ -270,5 +306,62 @@ mod tests {
         assert!(cfg.apply_setting("switching on"));
         assert!(cfg.layout_switching);
         assert!(!cfg.apply_setting("switching maybe"));
+    }
+
+    #[test]
+    fn apply_setting_handles_reporting_auto_report_and_hotkeys() {
+        let mut cfg = Config::default();
+        assert!(cfg.reporting_enabled);
+        assert!(!cfg.auto_report_on_edit);
+
+        assert!(cfg.apply_setting("reporting off"));
+        assert!(!cfg.reporting_enabled);
+        assert!(cfg.apply_setting("reporting on"));
+        assert!(cfg.reporting_enabled);
+        assert!(!cfg.apply_setting("reporting invalid"));
+
+        assert!(cfg.apply_setting("auto_report_on_edit on"));
+        assert!(cfg.auto_report_on_edit);
+        assert!(cfg.apply_setting("auto_report_on_edit off"));
+        assert!(!cfg.auto_report_on_edit);
+        assert!(!cfg.apply_setting("auto_report_on_edit nope"));
+
+        assert!(cfg.apply_setting("hotkey double_lshift"));
+        assert_eq!(cfg.toggle_hotkey, "double_lshift");
+        assert!(cfg.apply_setting("report_hotkey pause"));
+        assert_eq!(cfg.report_hotkey, "pause");
+        assert!(!cfg.apply_setting("hotkey bogus_key"));
+        assert!(!cfg.apply_setting("report_hotkey bogus_key"));
+    }
+
+    #[test]
+    fn resolve_models_dir_finds_app_bundle_and_fhs_layouts() {
+        let root = env::temp_dir().join(format!("retype_models_dir_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&root);
+
+        // macOS Retype.app/Contents/MacOS/Retype -> ../Resources/models
+        let mac_bin = root.join("Retype.app/Contents/MacOS/Retype");
+        let mac_models = root.join("Retype.app/Contents/Resources/models");
+        fs::create_dir_all(mac_bin.parent().unwrap()).unwrap();
+        fs::create_dir_all(&mac_models).unwrap();
+        fs::write(&mac_bin, b"").unwrap();
+        fs::write(mac_models.join("char_lm_en.npz"), b"x").unwrap();
+        assert_eq!(resolve_models_dir(None, Some(&mac_bin)), mac_models);
+
+        // Linux FHS: <prefix>/bin/retype -> <prefix>/share/retype/models
+        let fhs_bin = root.join("prefix/bin/retype");
+        let fhs_models = root.join("prefix/share/retype/models");
+        fs::create_dir_all(fhs_bin.parent().unwrap()).unwrap();
+        fs::create_dir_all(&fhs_models).unwrap();
+        fs::write(&fhs_bin, b"").unwrap();
+        fs::write(fhs_models.join("char_lm_en.npz"), b"x").unwrap();
+        assert_eq!(resolve_models_dir(None, Some(&fhs_bin)), fhs_models);
+
+        // Env override wins when directory exists
+        let custom = root.join("custom_models");
+        fs::create_dir_all(&custom).unwrap();
+        assert_eq!(resolve_models_dir(Some(&custom), Some(&mac_bin)), custom);
+
+        let _ = fs::remove_dir_all(&root);
     }
 }

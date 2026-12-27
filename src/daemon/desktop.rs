@@ -1,5 +1,16 @@
 use super::*;
-use std::sync::mpsc::{self, Receiver};
+use std::sync::mpsc::{self, Receiver, Sender};
+
+#[cfg(target_os = "macos")]
+fn open_macos_accessibility_settings() {
+    use std::process::{Command, Stdio};
+    let _ = Command::new("open")
+        .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn();
+}
 
 pub(super) struct Desktop {
     tray: TrayHandle,
@@ -15,6 +26,10 @@ impl RetypeDaemon {
     fn tray_state(&self, layout: Layout) -> TrayState {
         let usage = self.usage_state.lock().unwrap();
         let latest = &usage.latest_known_version;
+        #[cfg(target_os = "macos")]
+        let needs_accessibility = !crate::platform_mac::is_accessibility_trusted(false);
+        #[cfg(not(target_os = "macos"))]
+        let needs_accessibility = false;
         TrayState {
             enabled: self.enabled,
             layout_switching: self.config.layout_switching,
@@ -22,6 +37,9 @@ impl RetypeDaemon {
             toggle_hotkey: self.config.toggle_hotkey.clone(),
             layout: layout.as_str().to_uppercase(),
             correction_count: usage.correction_count,
+            needs_accessibility,
+            report_hotkey: self.config.report_hotkey.clone(),
+            auto_report_on_edit: self.config.auto_report_on_edit,
             update_available: !latest.is_empty() && is_newer_version(latest, Some(VERSION)),
             latest_version: latest.clone(),
             ..Default::default()
@@ -30,26 +48,33 @@ impl RetypeDaemon {
 }
 
 impl Desktop {
-    pub(super) fn new(daemon: &RetypeDaemon, layout: Layout) -> Self {
-        let autostart_supported = crate::autostart::is_autostart_supported();
-        let autostart_enabled = Arc::new(AtomicBool::new(
-            autostart_supported && crate::autostart::is_autostart_enabled(),
-        ));
-        let mut initial = daemon.tray_state(layout);
-        initial.autostart_supported = autostart_supported;
-        initial.autostart_enabled = autostart_enabled.load(Ordering::SeqCst);
-        let state = Arc::new(Mutex::new(initial));
-        let autostart = autostart_enabled.clone();
-        let snapshot = state.clone();
-        let (toggle, actions) = mpsc::channel();
-        let switching = toggle.clone();
-        let typos = toggle.clone();
-        let hotkey = toggle.clone();
-        let quit = toggle.clone();
-        let usage = daemon.usage_state.clone();
+    fn build_controller(
+        state: Arc<Mutex<TrayState>>,
+        usage: Arc<Mutex<UsageState>>,
+        autostart_supported: bool,
+        autostart_enabled: Arc<AtomicBool>,
+        actions_tx: Sender<String>,
+        notify_tx: Sender<String>,
+    ) -> TrayController {
+        let toggle = actions_tx.clone();
+        let switching = actions_tx.clone();
+        let typos = actions_tx.clone();
+        let hotkey = actions_tx.clone();
+        let report_hotkey = actions_tx.clone();
+        let auto_report = actions_tx.clone();
+        let quit = actions_tx;
+        let auto_report_notify = notify_tx.clone();
         let updates = usage.clone();
-        let (notify, messages) = mpsc::channel();
-        let ctrl = TrayController {
+        let snapshot = state;
+        let autostart = autostart_enabled;
+
+        #[cfg(target_os = "macos")]
+        let open_accessibility_settings: Option<Arc<dyn Fn() + Send + Sync>> =
+            Some(Arc::new(open_macos_accessibility_settings));
+        #[cfg(not(target_os = "macos"))]
+        let open_accessibility_settings: Option<Arc<dyn Fn() + Send + Sync>> = None;
+
+        TrayController {
             get_state: Arc::new(move || snapshot.lock().unwrap().clone()),
             set_enabled: Arc::new(move |v| {
                 let _ = toggle.send(if v { "resume" } else { "pause" }.into());
@@ -77,16 +102,31 @@ impl Desktop {
                     autostart.store(crate::autostart::is_autostart_enabled(), Ordering::SeqCst);
                 })
             }),
-            open_accessibility_settings: None,
-            set_report_hotkey: None,
-            set_auto_report_on_edit: None,
+            open_accessibility_settings,
+            set_report_hotkey: Some(Arc::new(move |hk| {
+                let _ = report_hotkey.send(format!("report_hotkey {hk}"));
+            })),
+            set_auto_report_on_edit: Some(Arc::new(move |v| {
+                let _ = auto_report.send(
+                    if v {
+                        "auto_report_on_edit on"
+                    } else {
+                        "auto_report_on_edit off"
+                    }
+                    .into(),
+                );
+                let _ = auto_report_notify.send(format!(
+                    "Auto-report on edit: {}",
+                    if v { "ON" } else { "OFF" }
+                ));
+            })),
             open_update_url: Some(Arc::new(move || {
                 let url = usage.lock().unwrap().latest_download_url.clone();
                 open_download_url((!url.is_empty()).then_some(url.as_str()));
             })),
             check_for_updates: Some(Arc::new(move || {
                 let state = updates.clone();
-                let notify = notify.clone();
+                let notify = notify_tx.clone();
                 thread::spawn(move || {
                     let res = fetch_latest_version(None, 5.0, None);
                     let msg = if res.ok {
@@ -105,7 +145,28 @@ impl Desktop {
                     let _ = notify.send(msg);
                 });
             })),
-        };
+        }
+    }
+
+    pub(super) fn new(daemon: &RetypeDaemon, layout: Layout) -> Self {
+        let autostart_supported = crate::autostart::is_autostart_supported();
+        let autostart_enabled = Arc::new(AtomicBool::new(
+            autostart_supported && crate::autostart::is_autostart_enabled(),
+        ));
+        let mut initial = daemon.tray_state(layout);
+        initial.autostart_supported = autostart_supported;
+        initial.autostart_enabled = autostart_enabled.load(Ordering::SeqCst);
+        let state = Arc::new(Mutex::new(initial));
+        let (actions_tx, actions) = mpsc::channel();
+        let (notify_tx, messages) = mpsc::channel();
+        let ctrl = Self::build_controller(
+            state.clone(),
+            daemon.usage_state.clone(),
+            autostart_supported,
+            autostart_enabled.clone(),
+            actions_tx,
+            notify_tx,
+        );
         let mut tray = TrayHandle::disabled();
         if daemon.config.tray_enabled {
             let mut handle = TrayHandle::new(Arc::new(ctrl));
@@ -144,5 +205,46 @@ impl Desktop {
             drop(state);
             self.tray.refresh();
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn desktop_controller_wires_report_hotkey_and_auto_report() {
+        let mut daemon = RetypeDaemon::new(Config::default()).unwrap();
+        let state = Arc::new(Mutex::new(daemon.tray_state(Layout::Us)));
+        let (actions_tx, actions_rx) = mpsc::channel();
+        let (notify_tx, notify_rx) = mpsc::channel();
+        let ctrl = Desktop::build_controller(
+            state.clone(),
+            daemon.usage_state.clone(),
+            false,
+            Arc::new(AtomicBool::new(false)),
+            actions_tx,
+            notify_tx,
+        );
+
+        assert!(ctrl.has_report_settings());
+        assert_eq!(
+            ctrl.open_accessibility_settings.is_some(),
+            cfg!(target_os = "macos")
+        );
+
+        (ctrl.set_report_hotkey.as_ref().unwrap())("pause");
+        (ctrl.set_auto_report_on_edit.as_ref().unwrap())(true);
+
+        for action in actions_rx.try_iter() {
+            daemon.apply_command(&action);
+        }
+        assert_eq!(daemon.config.report_hotkey, "pause");
+        assert!(daemon.config.auto_report_on_edit);
+
+        let refreshed = daemon.tray_state(Layout::Us);
+        assert_eq!(refreshed.report_hotkey, "pause");
+        assert!(refreshed.auto_report_on_edit);
+        assert_eq!(notify_rx.try_recv().unwrap(), "Auto-report on edit: ON");
     }
 }

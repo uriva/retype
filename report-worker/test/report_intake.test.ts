@@ -635,7 +635,7 @@ test("structural privacy guard: worker never posts user reports to GitHub and wr
   assert.equal(wranglerConfig.includes("GITHUB_TOKEN"), false);
 });
 
-test("accepts exact retype/report_client.py wire payload including empty recent_decisions_summary and charset header", async () => {
+test("accepts exact src/reports.rs wire payload including empty recent_decisions_summary and charset header", async () => {
   const store = new MemoryReportStore();
 
   await injectDecisionModel(async () => safeAnswers("missed_typo"))(async () => {

@@ -1896,18 +1896,13 @@ pub fn format_update_notification(
     } else {
         format!("v{latest}")
     };
-    if is_pkg {
+    if is_pkg || plat != "linux" {
         format!(
-            "Retype {ver_label} is available (you have {cur}). Download the latest installer at {url} and report again if this still happens."
+            "Retype {ver_label} is available (you have {cur}). Download the latest release at {url} and report again if this still happens."
         )
     } else {
-        let cmd = if plat == "win32" {
-            "python -m retype update"
-        } else {
-            "retype update"
-        };
         format!(
-            "Retype {ver_label} is available (you have {cur}). Run '{cmd}' (or download at {url}) and report again if this still happens."
+            "Retype {ver_label} is available (you have {cur}). Run 'retype update' (or download at {url}) and report again if this still happens."
         )
     }
 }
@@ -2177,5 +2172,21 @@ mod tests {
         assert_eq!(t["mash_pairs"], json!([[1, 2]]));
         // Ensure KEY_I is used cleanly
         assert_eq!(keycode_name(KEY_I), "KEY_I");
+    }
+
+    #[test]
+    fn test_format_update_notification_has_no_python_command() {
+        let mut res = ReportUploadResult::new(false, "outdated_version");
+        res.latest_version = "0.4.0".into();
+        for plat in ["linux", "darwin", "win32"] {
+            for frozen in [false, true] {
+                let msg = format_update_notification(&res, Some("0.3.0"), Some(frozen), Some(plat));
+                assert!(!msg.contains("python"), "unexpected python ref: {msg}");
+                assert!(msg.contains("v0.4.0"));
+            }
+        }
+        let linux_msg =
+            format_update_notification(&res, Some("0.3.0"), Some(false), Some("linux"));
+        assert!(linux_msg.contains("retype update"));
     }
 }

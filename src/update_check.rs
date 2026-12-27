@@ -307,18 +307,15 @@ pub fn format_update_toast(
         &cur_norm
     };
     let is_pkg = frozen.unwrap_or(false);
-    let plat = platform_str.unwrap_or_else(|| current_platform_str());
+    let plat = platform_str.unwrap_or(current_platform_str());
     if is_pkg {
-        format!(
-            "Retype v{latest} is available (you have v{cur}). Click the tray icon to download."
-        )
+        format!("Retype v{latest} is available (you have v{cur}). Click the tray icon to download.")
+    } else if plat == "linux" {
+        format!("Retype v{latest} is available (you have v{cur}). Run 'retype update' to upgrade.")
     } else {
-        let cmd = if plat == "win32" {
-            "python -m retype update"
-        } else {
-            "retype update"
-        };
-        format!("Retype v{latest} is available (you have v{cur}). Run '{cmd}' to upgrade.")
+        format!(
+            "Retype v{latest} is available (you have v{cur}). Click the tray icon to download the latest release."
+        )
     }
 }
 
@@ -344,17 +341,12 @@ pub fn format_update_cli_hint(
         &cur_norm
     };
     let is_pkg = frozen.unwrap_or(false);
-    let plat = platform_str.unwrap_or_else(|| current_platform_str());
+    let plat = platform_str.unwrap_or(current_platform_str());
     let url = download_url.unwrap_or(DEFAULT_DOWNLOAD_URL);
-    if is_pkg {
+    if is_pkg || plat != "linux" {
         format!("v{cur} -> v{latest} (download: {url})")
     } else {
-        let cmd = if plat == "win32" {
-            "python -m retype update"
-        } else {
-            "retype update"
-        };
-        format!("v{cur} -> v{latest} (run '{cmd}')")
+        format!("v{cur} -> v{latest} (run 'retype update')")
     }
 }
 
@@ -447,7 +439,7 @@ mod tests {
         );
         assert_eq!(
             format_update_toast("0.3.0", Some("0.2.5"), Some(false), Some("win32")),
-            "Retype v0.3.0 is available (you have v0.2.5). Run 'python -m retype update' to upgrade."
+            "Retype v0.3.0 is available (you have v0.2.5). Click the tray icon to download the latest release."
         );
         assert_eq!(
             format_update_toast("0.3.0", Some("0.2.5"), Some(true), Some("darwin")),
@@ -456,6 +448,10 @@ mod tests {
         assert_eq!(
             format_update_cli_hint("0.3.0", Some("0.2.5"), Some(false), Some("linux"), None),
             "v0.2.5 -> v0.3.0 (run 'retype update')"
+        );
+        assert_eq!(
+            format_update_cli_hint("0.3.0", Some("0.2.5"), Some(false), Some("win32"), None),
+            format!("v0.2.5 -> v0.3.0 (download: {DEFAULT_DOWNLOAD_URL})")
         );
         assert_eq!(
             format_update_cli_hint(
@@ -479,7 +475,8 @@ mod tests {
             let mut req_buf = [0u8; 1024];
             let n = stream.read(&mut req_buf).unwrap_or(0);
             let req_text = String::from_utf8_lossy(&req_buf[..n]).to_string();
-            let body = r#"{"version":"0.9.0","url":"https://retype.uriv.me/dl","notes":"Bug fixes"}"#;
+            let body =
+                r#"{"version":"0.9.0","url":"https://retype.uriv.me/dl","notes":"Bug fixes"}"#;
             let resp = format!(
                 "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
                 body.len(),

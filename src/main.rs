@@ -1,23 +1,26 @@
 //! CLI entrypoint for the Rust `retype` binary.
 
+use std::collections::VecDeque;
 use std::env;
 use std::process::{Command, ExitCode};
 use std::time::Instant;
 
 use retype::config::{add_ignore_word, load_ignore_words, models_dir, Config, VERSION};
 use retype::daemon::RetypeDaemon;
-use retype::detector::LanguageDetector;
+use retype::detector::{LanguageDetector, TypoDecision};
+use retype::detector_switch::strip_outer_punct;
 use retype::ipc::send_ipc;
-use retype::keycodes::{string_to_keystrokes, Layout};
+use retype::keycodes::{render_keystrokes, string_to_keystrokes, KeyStroke, Layout};
 use retype::reports::{format_report_summary_line, load_reports, reports_path};
-use retype::update_check::{format_update_cli_hint, DEFAULT_DOWNLOAD_URL};
+use retype::tray::{toggle_hotkey_label, TOGGLE_HOTKEY_OPTIONS};
+use retype::update_check::{fetch_latest_version, format_update_cli_hint, DEFAULT_DOWNLOAD_URL};
 
 fn print_help() {
     println!(
         "retype {VERSION}\n\
          \n\
          Usage:\n\
-         \x20 retype run                 Run the background daemon in the foreground\n\
+         \x20 retype [run]               Run the background daemon (default with no args)\n\
          \x20 retype test <text>         Dry-run test layout detection and typo fixes offline\n\
          \x20 retype bench               Benchmark startup, detection, and typo latency\n\
          \x20 retype status              Show running daemon status\n\
@@ -25,13 +28,366 @@ fn print_help() {
          \x20 retype switching on|off    Enable or disable Hebrew/English layout switching\n\
          \x20 retype typos on|off        Enable or disable minor typo fixes\n\
          \x20 retype updates on|off      Enable or disable periodic update checks\n\
+         \x20 retype reporting on|off    Enable or disable uploading PII-verified issue reports\n\
+         \x20 retype hotkey [list|<id>]  Show, list, or set the pause/resume toggle hotkey\n\
          \x20 retype reports             List saved local issue reports\n\
-         \x20 retype update              Update retype to the latest version and restart\n\
+         \x20 retype update [--check]    Update retype (or check for updates without installing)\n\
          \x20 retype ignore <words...>   Never auto-switch or typo-fix given word(s)\n\
          \x20 retype start|stop|restart  Control systemd user service (Linux)\n\
          \x20 retype logs                Follow systemd user service logs (Linux)\n\
+         \x20 retype --help              Print this help message\n\
          \x20 retype --version           Print version"
     );
+}
+
+/// Returns `true` when the process should launch the background daemon:
+/// explicit `run`, empty argv (GUI app-bundle / desktop-entry / Windows Start Menu launch),
+/// or macOS LaunchServices `-psn_*` process serial number argument.
+fn should_run_daemon(args: &[String]) -> bool {
+    args.is_empty() || (args.len() == 1 && args[0].starts_with("-psn_")) || args[0] == "run"
+}
+
+/// On Windows, keep the console subsystem so CLI commands (`--version`, `test`, `status`)
+/// preserve synchronous stdout/stderr in `cmd.exe`, PowerShell, and CI. When the daemon is
+/// launched directly from Explorer, Start Menu, or Login autostart, Windows allocates a
+/// fresh console owned solely by this process (`GetConsoleProcessList == 1`); hide that
+/// window so Retype runs cleanly in the system tray while keeping stderr handles valid.
+#[cfg(target_os = "windows")]
+fn hide_sole_owner_windows_console() {
+    use std::ffi::c_void;
+
+    const SW_HIDE: i32 = 0;
+
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn GetConsoleProcessList(lpdw_process_list: *mut u32, dw_process_count: u32) -> u32;
+        fn GetConsoleWindow() -> *mut c_void;
+    }
+
+    #[link(name = "user32")]
+    extern "system" {
+        fn ShowWindow(h_wnd: *mut c_void, n_cmd_show: i32) -> i32;
+    }
+
+    unsafe {
+        let mut pids = [0u32; 2];
+        if GetConsoleProcessList(pids.as_mut_ptr(), pids.len() as u32) == 1 {
+            let hwnd = GetConsoleWindow();
+            if !hwnd.is_null() {
+                ShowWindow(hwnd, SW_HIDE);
+            }
+        }
+    }
+}
+
+#[cfg(not(target_os = "windows"))]
+fn hide_sole_owner_windows_console() {}
+
+fn cmd_run() -> ExitCode {
+    hide_sole_owner_windows_console();
+    let cfg = Config::load();
+    match RetypeDaemon::new(cfg).and_then(|mut d| d.run()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Error: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn parse_on_off(arg: &str) -> Option<bool> {
+    match arg {
+        "on" => Some(true),
+        "off" => Some(false),
+        _ => None,
+    }
+}
+
+fn cmd_bool_setting(cmd: &str, args: &[String], label: &str) -> ExitCode {
+    let Some(arg) = (args.len() == 1).then(|| args[0].as_str()) else {
+        eprintln!("Usage: retype {cmd} on|off");
+        return ExitCode::FAILURE;
+    };
+    let Some(enabled) = parse_on_off(arg) else {
+        eprintln!("Invalid value {arg:?}. Usage: retype {cmd} on|off");
+        return ExitCode::FAILURE;
+    };
+    let command = format!("{cmd} {arg}");
+    let mut cfg = Config::load();
+    if !cfg.apply_setting(&command) {
+        eprintln!("Usage: retype {cmd} on|off");
+        return ExitCode::FAILURE;
+    }
+    let _ = cfg.save();
+    let _ = send_ipc(&command);
+    println!("{label}: {}", if enabled { "ON" } else { "OFF" });
+    ExitCode::SUCCESS
+}
+
+fn cmd_hotkey(args: &[String]) -> ExitCode {
+    let mut cfg = Config::load();
+    match args {
+        [] => {
+            println!(
+                "Toggle hotkey: {} ({})",
+                cfg.toggle_hotkey,
+                toggle_hotkey_label(&cfg.toggle_hotkey)
+            );
+            println!("Run 'retype hotkey list' to see all available hotkeys.");
+            ExitCode::SUCCESS
+        }
+        [arg] if arg == "list" => {
+            println!("Available toggle hotkeys:");
+            for &(id, label) in TOGGLE_HOTKEY_OPTIONS {
+                let marker = if id == cfg.toggle_hotkey { "*" } else { " " };
+                println!(" {marker} {id:<15} {label}");
+            }
+            ExitCode::SUCCESS
+        }
+        [id] => {
+            let command = format!("hotkey {id}");
+            if !cfg.apply_setting(&command) {
+                let valid: Vec<&str> = TOGGLE_HOTKEY_OPTIONS.iter().map(|&(k, _)| k).collect();
+                eprintln!("Unknown hotkey {id:?}. Valid options: {}", valid.join(", "));
+                return ExitCode::FAILURE;
+            }
+            let _ = cfg.save();
+            let _ = send_ipc(&command);
+            println!(
+                "Toggle hotkey: {} ({})",
+                cfg.toggle_hotkey,
+                toggle_hotkey_label(&cfg.toggle_hotkey)
+            );
+            ExitCode::SUCCESS
+        }
+        _ => {
+            eprintln!("Usage: retype hotkey [list|<id>]");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn context_word_count(prev_words: &[String], layout: Layout) -> usize {
+    prev_words
+        .iter()
+        .rev()
+        .take_while(|w| {
+            let core = strip_outer_punct(w, layout);
+            !core.is_empty()
+                && match layout {
+                    Layout::Us => core.chars().all(|c| c.is_ascii_alphabetic() || c == '\''),
+                    Layout::Il => core
+                        .chars()
+                        .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
+                }
+        })
+        .count()
+}
+
+fn update_prev_word_entry(text: &str, layout: Layout) -> Option<(Vec<KeyStroke>, Layout)> {
+    let last_tok = text.split_whitespace().last().unwrap_or(text);
+    string_to_keystrokes(last_tok, layout).map(|k| (k, layout))
+}
+
+fn run_test_pipeline(
+    det: &LanguageDetector,
+    text: &str,
+    layout_override: Option<Layout>,
+    layouts: &[Layout],
+    minor_typo_correction: bool,
+) -> Vec<String> {
+    let mut lines = Vec::new();
+    let mut prev_words: Vec<String> = Vec::new();
+    let mut prev_word_entry: Option<(Vec<KeyStroke>, Layout)> = None;
+    let mut prev_ambig_words: VecDeque<(Vec<KeyStroke>, Layout)> = VecDeque::with_capacity(3);
+
+    for word in text.split_whitespace() {
+        let layout = layout_override.unwrap_or_else(|| {
+            if word.chars().any(|c| ('\u{05d0}'..='\u{05ea}').contains(&c)) {
+                Layout::Il
+            } else {
+                Layout::Us
+            }
+        });
+        let Some(keys) = string_to_keystrokes(word, layout) else {
+            lines.push(format!(
+                "  {word:?} [{}] -> (unmappable chars)",
+                layout.as_str()
+            ));
+            prev_word_entry = None;
+            prev_ambig_words.clear();
+            continue;
+        };
+        let ctx_words = context_word_count(&prev_words, layout);
+
+        // 1. Layout switch (+ retroactive prefix back-correction for up to 2 preceding words)
+        if let Some(dec) = det.detect_switch(&keys, layout, layouts, ctx_words) {
+            let mut back_fixed: Vec<(String, String)> = Vec::new();
+            let mut following = dec.to_text.clone();
+            for (idx_from_end, (pkeys, play)) in prev_ambig_words.iter().rev().enumerate() {
+                if *play != dec.from_layout {
+                    break;
+                }
+                let ctx_before = ctx_words.saturating_sub(idx_from_end + 1);
+                let allow_typo = idx_from_end == 0;
+                if let Some(fixed_keys) = det.back_correct_keys(
+                    pkeys,
+                    dec.from_layout,
+                    dec.to_layout,
+                    allow_typo,
+                    ctx_before,
+                    Some(&following),
+                ) {
+                    let orig = render_keystrokes(pkeys, dec.from_layout);
+                    let fixed = render_keystrokes(&fixed_keys, dec.to_layout);
+                    following = fixed.clone();
+                    back_fixed.push((orig, fixed));
+                } else {
+                    break;
+                }
+            }
+            back_fixed.reverse();
+
+            if back_fixed.is_empty() {
+                lines.push(format!(
+                    "  {word:?} [{} -> {}] -> {:?} ({})",
+                    dec.from_layout.as_str(),
+                    dec.to_layout.as_str(),
+                    dec.to_text,
+                    dec.reason
+                ));
+            } else {
+                for _ in 0..back_fixed.len() {
+                    let _ = prev_words.pop();
+                }
+                let orig_prefix = back_fixed
+                    .iter()
+                    .map(|(o, _)| o.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                let fixed_prefix = back_fixed
+                    .iter()
+                    .map(|(_, f)| f.as_str())
+                    .collect::<Vec<_>>()
+                    .join(" ");
+                for (_, f) in &back_fixed {
+                    prev_words.push(f.clone());
+                }
+                lines.push(format!(
+                    "  {word:?} [{} -> {}] -> {:?} ({}; back-corrected: {:?} -> {:?})",
+                    dec.from_layout.as_str(),
+                    dec.to_layout.as_str(),
+                    dec.to_text,
+                    dec.reason,
+                    orig_prefix,
+                    fixed_prefix
+                ));
+            }
+            prev_ambig_words.clear();
+            prev_word_entry = update_prev_word_entry(&dec.to_text, dec.to_layout);
+            prev_words.push(dec.to_text);
+            continue;
+        }
+
+        if minor_typo_correction {
+            // 2. Space-shift, space-merge, and contextual real-word / lookahead typos
+            if let Some((ref prev_keys, prev_lay)) = prev_word_entry {
+                if prev_lay == layout {
+                    let prev_ctx = &prev_words[..prev_words.len().saturating_sub(1)];
+                    let space_pair = det
+                        .suggest_space_shift_typo(prev_keys, &keys, layout, prev_ctx)
+                        .or_else(|| {
+                            let prev_txt = render_keystrokes(prev_keys, layout);
+                            let cur_txt = render_keystrokes(&keys, layout);
+                            det.suggest_space_merge(&prev_txt, &cur_txt, layout)
+                                .map(|m| TypoDecision {
+                                    layout,
+                                    from_text: format!("{prev_txt} {cur_txt}"),
+                                    to_text: m,
+                                    kind: "space".to_string(),
+                                    reason: "typo:space(merge)".to_string(),
+                                })
+                        });
+                    if let Some(td) = space_pair {
+                        lines.push(format!(
+                            "  {:?} [{} typo:{}] -> {:?} ({})",
+                            td.from_text,
+                            layout.as_str(),
+                            td.kind,
+                            td.to_text,
+                            td.reason
+                        ));
+                        let _ = prev_words.pop();
+                        for tok in td.to_text.split_whitespace() {
+                            prev_words.push(tok.to_string());
+                        }
+                        prev_word_entry = None;
+                        prev_ambig_words.clear();
+                        continue;
+                    }
+
+                    if let Some((td, replaces_prev)) =
+                        det.suggest_context_typo(prev_keys, &keys, layout, prev_ctx)
+                    {
+                        lines.push(format!(
+                            "  {:?} [{} typo:{}] -> {:?} ({})",
+                            td.from_text,
+                            layout.as_str(),
+                            td.kind,
+                            td.to_text,
+                            td.reason
+                        ));
+                        prev_ambig_words.clear();
+                        prev_word_entry = update_prev_word_entry(&td.to_text, layout);
+                        if replaces_prev {
+                            let _ = prev_words.pop();
+                            for tok in td.to_text.split_whitespace() {
+                                prev_words.push(tok.to_string());
+                            }
+                        } else {
+                            prev_words.push(td.to_text);
+                        }
+                        continue;
+                    }
+                }
+            }
+
+            // 3. Standalone minor typo and missing-space split
+            if let Some(td) = det
+                .suggest_minor_typo(&keys, layout, &prev_words)
+                .or_else(|| det.suggest_missing_space_typo(&keys, layout))
+            {
+                lines.push(format!(
+                    "  {word:?} [{} typo:{}] -> {:?} ({})",
+                    layout.as_str(),
+                    td.kind,
+                    td.to_text,
+                    td.reason
+                ));
+                prev_ambig_words.clear();
+                prev_word_entry = update_prev_word_entry(&td.to_text, layout);
+                for tok in td.to_text.split_whitespace() {
+                    prev_words.push(tok.to_string());
+                }
+                continue;
+            }
+        }
+
+        // 4. Keep word and update recent history
+        lines.push(format!("  {word:?} [{}] -> KEEP", layout.as_str()));
+        prev_word_entry = Some((keys.clone(), layout));
+        if keys.len() <= 20 {
+            if prev_ambig_words.len() >= 2 {
+                prev_ambig_words.pop_front();
+            }
+            prev_ambig_words.push_back((keys, layout));
+        } else {
+            prev_ambig_words.clear();
+        }
+        prev_words.push(word.to_string());
+    }
+
+    lines
 }
 
 fn cmd_test(args: &[String]) -> ExitCode {
@@ -49,73 +405,27 @@ fn cmd_test(args: &[String]) -> ExitCode {
     }
     let text = text_parts.join(" ");
     let cfg = Config::load();
-    let det = match LanguageDetector::load(&models_dir(), cfg.min_word_length, load_ignore_words()) {
+    let det = match LanguageDetector::load(&models_dir(), cfg.min_word_length, load_ignore_words())
+    {
         Ok(d) => d,
         Err(e) => {
             eprintln!("Error loading models: {e}");
             return ExitCode::FAILURE;
         }
     };
-    let layouts: Vec<Layout> = cfg.layouts.iter().filter_map(|s| Layout::from_code(s)).collect();
-    let mut prev_words: Vec<String> = Vec::new();
-
-    for word in text.split_whitespace() {
-        let layout = layout_override.unwrap_or_else(|| {
-            if word.chars().any(|c| ('\u{05d0}'..='\u{05ea}').contains(&c)) {
-                Layout::Il
-            } else {
-                Layout::Us
-            }
-        });
-        let Some(keys) = string_to_keystrokes(word, layout) else {
-            println!("  {word:?} [{}] -> (unmappable chars)", layout.as_str());
-            continue;
-        };
-        let ctx_words = prev_words
-            .iter()
-            .rev()
-            .take_while(|w| {
-                let core = retype::detector_switch::strip_outer_punct(w, layout);
-                !core.is_empty()
-                    && match layout {
-                        Layout::Us => core
-                            .chars()
-                            .all(|c| c.is_ascii_alphabetic() || c == '\''),
-                        Layout::Il => core
-                            .chars()
-                            .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
-                    }
-            })
-            .count();
-        if let Some(dec) = det.detect_switch(&keys, layout, &layouts, ctx_words) {
-            println!(
-                "  {word:?} [{} -> {}] -> {:?} ({})",
-                dec.from_layout.as_str(),
-                dec.to_layout.as_str(),
-                dec.to_text,
-                dec.reason
-            );
-            prev_words.push(dec.to_text);
-            continue;
-        }
-        if cfg.minor_typo_correction {
-            if let Some(td) = det
-                .suggest_minor_typo(&keys, layout, &prev_words)
-                .or_else(|| det.suggest_missing_space_typo(&keys, layout))
-            {
-                println!(
-                    "  {word:?} [{} typo:{}] -> {:?} ({})",
-                    layout.as_str(),
-                    td.kind,
-                    td.to_text,
-                    td.reason
-                );
-                prev_words.push(td.to_text);
-                continue;
-            }
-        }
-        println!("  {word:?} [{}] -> KEEP", layout.as_str());
-        prev_words.push(word.to_string());
+    let layouts: Vec<Layout> = cfg
+        .layouts
+        .iter()
+        .filter_map(|s| Layout::from_code(s))
+        .collect();
+    for line in run_test_pipeline(
+        &det,
+        &text,
+        layout_override,
+        &layouts,
+        cfg.minor_typo_correction,
+    ) {
+        println!("{line}");
     }
     ExitCode::SUCCESS
 }
@@ -185,7 +495,10 @@ fn cmd_status() -> ExitCode {
         resp["pid"],
         resp["uptime_s"]
     );
-    println!("Layout:       {}", resp["current_layout"].as_str().unwrap_or("?"));
+    println!(
+        "Layout:       {}",
+        resp["current_layout"].as_str().unwrap_or("?")
+    );
     println!("Update check: {}", if check_updates { "ON" } else { "OFF" });
     if resp["update_available"].as_bool().unwrap_or(false) {
         if let Some(latest) = resp["latest_version"].as_str() {
@@ -194,7 +507,11 @@ fn cmd_status() -> ExitCode {
                 resp["version"].as_str(),
                 None,
                 None,
-                Some(resp["latest_download_url"].as_str().unwrap_or(DEFAULT_DOWNLOAD_URL)),
+                Some(
+                    resp["latest_download_url"]
+                        .as_str()
+                        .unwrap_or(DEFAULT_DOWNLOAD_URL),
+                ),
             );
             println!("Update:       AVAILABLE — {hint}");
         }
@@ -212,7 +529,6 @@ fn cmd_status() -> ExitCode {
 fn cmd_update_linux_release() -> ExitCode {
     use std::io::Write;
     use std::process::Stdio;
-    use retype::update_check::fetch_latest_version;
 
     const INSTALLER_URL: &str = "https://retype.uriv.me/install.sh";
 
@@ -229,7 +545,10 @@ fn cmd_update_linux_release() -> ExitCode {
         Ok(out) if out.status.success() && !out.stdout.is_empty() => out.stdout,
         Ok(out) => {
             let err = String::from_utf8_lossy(&out.stderr);
-            eprintln!("Failed to download installer from {INSTALLER_URL}: {}", err.trim());
+            eprintln!(
+                "Failed to download installer from {INSTALLER_URL}: {}",
+                err.trim()
+            );
             eprintln!("Download manually from {DEFAULT_DOWNLOAD_URL}");
             return ExitCode::FAILURE;
         }
@@ -258,7 +577,9 @@ fn cmd_update_linux_release() -> ExitCode {
     let mut child = match sh.spawn() {
         Ok(c) => c,
         Err(err) => {
-            eprintln!("Could not start installer ({err}). Download manually from {DEFAULT_DOWNLOAD_URL}");
+            eprintln!(
+                "Could not start installer ({err}). Download manually from {DEFAULT_DOWNLOAD_URL}"
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -277,11 +598,50 @@ fn cmd_update_linux_release() -> ExitCode {
     }
 }
 
-fn cmd_update() -> ExitCode {
+fn cmd_update_check() -> ExitCode {
+    let res = fetch_latest_version(None, 5.0, Some(VERSION));
+    if !res.ok {
+        eprintln!("Update check failed: {}", res.error);
+        return ExitCode::FAILURE;
+    }
+    if res.update_available {
+        let hint = format_update_cli_hint(
+            &res.latest_version,
+            Some(&res.current_version),
+            None,
+            None,
+            Some(&res.download_url),
+        );
+        println!("Update available: {hint}");
+        if !res.notes.is_empty() {
+            println!("Notes: {}", res.notes);
+        }
+    } else {
+        println!(
+            "retype v{} is up to date (latest: v{}).",
+            res.current_version, res.latest_version
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_update(args: &[String]) -> ExitCode {
+    match args {
+        [flag] if flag == "--check" => return cmd_update_check(),
+        [] => {}
+        _ => {
+            eprintln!("Usage: retype update [--check]");
+            return ExitCode::FAILURE;
+        }
+    }
     let repo = env::current_exe()
         .ok()
         .and_then(|p| std::fs::canonicalize(p).ok())
-        .and_then(|p| p.ancestors().find(|a| a.join(".git").exists()).map(|a| a.to_path_buf()));
+        .and_then(|p| {
+            p.ancestors()
+                .find(|a| a.join(".git").exists())
+                .map(|a| a.to_path_buf())
+        });
     let Some(repo_dir) = repo else {
         #[cfg(target_os = "linux")]
         {
@@ -301,7 +661,12 @@ fn cmd_update() -> ExitCode {
         return ExitCode::FAILURE;
     }
     let build = Command::new("cargo")
-        .args(["build", "--release", "--manifest-path", &repo_dir.join("Cargo.toml").to_string_lossy()])
+        .args([
+            "build",
+            "--release",
+            "--manifest-path",
+            &repo_dir.join("Cargo.toml").to_string_lossy(),
+        ])
         .status();
     if !matches!(build, Ok(s) if s.success()) {
         eprintln!("cargo build --release failed.");
@@ -335,7 +700,10 @@ fn cmd_systemd(action: &str) -> ExitCode {
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
-    if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
+    if should_run_daemon(&args) {
+        return cmd_run();
+    }
+    if matches!(args[0].as_str(), "-h" | "--help" | "help") {
         print_help();
         return ExitCode::SUCCESS;
     }
@@ -344,16 +712,6 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     match args[0].as_str() {
-        "run" => {
-            let cfg = Config::load();
-            match RetypeDaemon::new(cfg).and_then(|mut d| d.run()) {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(e) => {
-                    eprintln!("Error: {e}");
-                    ExitCode::FAILURE
-                }
-            }
-        }
         "test" => cmd_test(&args[1..]),
         "bench" => cmd_bench(),
         "status" => cmd_status(),
@@ -367,43 +725,21 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
-        "switching" if args.len() >= 2 => {
-            let command = format!("switching {}", args[1]);
-            let mut cfg = Config::load();
-            if !cfg.apply_setting(&command) {
-                eprintln!("Usage: retype switching on|off");
-                return ExitCode::FAILURE;
-            }
-            let _ = cfg.save();
-            let _ = send_ipc(&command);
-            println!(
-                "Hebrew/English switching: {}",
-                if cfg.layout_switching { "ON" } else { "OFF" }
-            );
-            ExitCode::SUCCESS
-        }
-        "typos" if args.len() >= 2 => {
-            let mut cfg = Config::load();
-            cfg.minor_typo_correction = args[1] == "on";
-            let _ = cfg.save();
-            let _ = send_ipc(&format!("typos {}", args[1]));
-            println!("Minor typo fixes: {}", if cfg.minor_typo_correction { "ON" } else { "OFF" });
-            ExitCode::SUCCESS
-        }
-        "updates" if args.len() >= 2 => {
-            let mut cfg = Config::load();
-            cfg.check_updates = args[1] == "on";
-            let _ = cfg.save();
-            let _ = send_ipc(&format!("updates {}", args[1]));
-            println!("Periodic update check: {}", if cfg.check_updates { "ON" } else { "OFF" });
-            ExitCode::SUCCESS
-        }
+        "switching" => cmd_bool_setting("switching", &args[1..], "Hebrew/English switching"),
+        "typos" => cmd_bool_setting("typos", &args[1..], "Minor typo fixes"),
+        "updates" => cmd_bool_setting("updates", &args[1..], "Periodic update check"),
+        "reporting" => cmd_bool_setting("reporting", &args[1..], "Issue reporting upload"),
+        "hotkey" => cmd_hotkey(&args[1..]),
         "reports" => {
             let items = load_reports(None);
             if items.is_empty() {
                 println!("No saved reports in {}", reports_path().display());
             } else {
-                println!("Saved reports ({}) in {}:", items.len(), reports_path().display());
+                println!(
+                    "Saved reports ({}) in {}:",
+                    items.len(),
+                    reports_path().display()
+                );
                 for r in &items {
                     println!("{}", format_report_summary_line(r));
                 }
@@ -417,12 +753,83 @@ fn main() -> ExitCode {
             println!("Added to ignore list.");
             ExitCode::SUCCESS
         }
-        "update" => cmd_update(),
+        "update" => cmd_update(&args[1..]),
         "start" | "stop" | "restart" | "logs" => cmd_systemd(&args[0]),
         other => {
             eprintln!("Unknown command: {other}");
             print_help();
             ExitCode::from(2)
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use rustc_hash::FxHashSet;
+
+    #[test]
+    fn should_run_daemon_handles_empty_and_macos_psn_args() {
+        assert!(should_run_daemon(&[]));
+        assert!(should_run_daemon(&["run".into()]));
+        assert!(should_run_daemon(&["-psn_0_123456".into()]));
+        assert!(!should_run_daemon(&["--help".into()]));
+        assert!(!should_run_daemon(&["-h".into()]));
+        assert!(!should_run_daemon(&["test".into(), "akuo".into()]));
+    }
+
+    #[test]
+    fn parse_on_off_is_strict() {
+        assert_eq!(parse_on_off("on"), Some(true));
+        assert_eq!(parse_on_off("off"), Some(false));
+        assert_eq!(parse_on_off("1"), None);
+        assert_eq!(parse_on_off("true"), None);
+        assert_eq!(parse_on_off("maybe"), None);
+        assert_eq!(parse_on_off(""), None);
+    }
+
+    #[test]
+    fn run_test_pipeline_covers_full_detection_stages() {
+        let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+        let layouts = [Layout::Us, Layout::Il];
+
+        // Layout switch
+        let sw = run_test_pipeline(&det, "akuo", None, &layouts, true);
+        assert!(sw.iter().any(|l| l.contains("שלום")), "got {sw:?}");
+
+        // Standalone typo
+        let tp = run_test_pipeline(&det, "definately", None, &layouts, true);
+        assert!(tp.iter().any(|l| l.contains("definitely")), "got {tp:?}");
+
+        // Context typo (`where ware you` -> `are`)
+        let ctx = run_test_pipeline(&det, "where ware you", None, &layouts, true);
+        assert!(
+            ctx.iter().any(|l| l.contains("where ware")
+                || l.contains("\"are\"")
+                || l.contains("are you")),
+            "expected context typo fix, got {ctx:?}"
+        );
+
+        // Space-shift (`also ptal o nthe` -> `on the`)
+        let ss = run_test_pipeline(&det, "also ptal o nthe", None, &layouts, true);
+        assert!(
+            ss.iter().any(|l| l.contains("on the")),
+            "expected space-shift fix, got {ss:?}"
+        );
+
+        // Space-merge (`i f` -> `if`)
+        let sm = run_test_pipeline(&det, "i f", None, &layouts, true);
+        assert!(
+            sm.iter().any(|l| l.contains("\"if\"")),
+            "expected space-merge fix, got {sm:?}"
+        );
+
+        // Back-correction (`to t,v` -> `אתה` with back-corrected `to` -> `אם`)
+        let bc = run_test_pipeline(&det, "to t,v", Some(Layout::Us), &layouts, true);
+        assert!(
+            bc.iter()
+                .any(|l| l.contains("back-corrected") && l.contains("אם") && l.contains("אתה")),
+            "expected back-correction, got {bc:?}"
+        );
     }
 }
