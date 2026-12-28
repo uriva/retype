@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" />
-    <script src="/demo-engine.js"></script>
     <script>
       (function () {
         try {
@@ -137,7 +136,7 @@
             "name": "Why does macOS or Windows show a security warning on first open?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Early prebuilt releases are not yet signed with paid Apple or Microsoft developer certificates. On Windows, click More info and then Run anyway. On macOS, allow it in System Settings > Privacy & Security (or run xattr -cr ./retype) and grant Accessibility permission. Because Retype is open-source, you can also build it directly from source on GitHub."
+              "text": "Early prebuilt releases are not yet signed with paid Apple or Microsoft developer certificates. On Windows, click More info and then Run anyway. On macOS, allow it in System Settings > Privacy & Security (or run xattr -cr /Applications/Retype.app) and grant Accessibility permission. Because Retype is open-source, you can also build it directly from source on GitHub."
             }
           }
         ]
@@ -1628,11 +1627,10 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <span>View on GitHub</span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M7 17 17 7" />
-                  <path d="M7 7h10v10" />
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                 </svg>
+                <span>Star on GitHub</span>
               </a>
             </div>
           </section>
@@ -1730,7 +1728,7 @@
                   autocomplete="off"
                   autocorrect="off"
                   autocapitalize="off"
-                  placeholder='Type "akuo ", "יקךךם ", or "becuase " and press Space…'
+                  placeholder='Type "akuo", "יקךךם", or "becuase." (switches mid-word or on Space/punctuation)…'
                 ></textarea>
 
                 <div class="try-chips-row" aria-label="One-click examples">
@@ -1938,7 +1936,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Early prebuilt releases are not yet signed with paid Apple or Microsoft developer certificates. On Windows, click <strong>More info &rarr; Run anyway</strong>. On macOS, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>) and grant Accessibility permission. Because Retype is open-source, you can also build it directly from source on GitHub.
+              Early prebuilt releases are not yet signed with paid Apple or Microsoft developer certificates. On Windows, click <strong>More info &rarr; Run anyway</strong>. On macOS, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>) and grant Accessibility permission. Because Retype is open-source, you can also build it directly from source on GitHub.
             </p>
           </details>
         </div>
@@ -2149,10 +2147,26 @@
         linux: {
           heroLabel: "Install for Linux",
           sourceLabel: "Linux (build from source)",
+          buttons: [
+            {
+              key: "linuxDeb",
+              id: "linux-deb-btn",
+              title: "Ubuntu / Debian (.deb)",
+              sub: "Linux .deb · 64-bit · no terminal",
+              variant: "primary",
+              candidates: [
+                {
+                  assetKey: "linuxDeb",
+                  pattern: LINUX_DEB_PATTERN,
+                  sub: "Linux .deb · 64-bit · no terminal",
+                  kind: "native",
+                },
+              ],
+            },
+          ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
-          buttons: [],
           firstOpenHtml:
-            'Installs the prebuilt binary and models to <code>~/.local/share/retype</code>, sets up the udev rule and systemd user service, and starts <code>retype</code> immediately. Works on Ubuntu and GNOME Wayland with English alone or English + Hebrew. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a><span id="linux-deb-wrap" hidden> &middot; <a id="linux-deb-link" href="https://github.com/uriva/retype/releases/latest" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Ubuntu / Debian .deb</a></span> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.',
+            'Double-click the <code>.deb</code> on Ubuntu / Debian, or run the one-line command on any Linux distro. Installs the native binary, udev rule, and systemd user service and starts <code>retype</code> immediately (GNOME Wayland &amp; X11). <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
           note: "Builds from source (requires Rust / Cargo). Native Rust binary (evdev + uinput + IBus). Installs systemd user service and udev rule, no logout needed.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
@@ -2197,15 +2211,19 @@
         return null;
       }
 
-      function findReleaseAsset(pattern) {
+      function findReleaseAsset(pattern, assetKey) {
         if (!latestRelease || !Array.isArray(latestRelease.assets)) return null;
-        return latestRelease.assets.find((a) => pattern.test(a.name)) || null;
+        if (assetKey) {
+          const byKey = latestRelease.assets.find((a) => a.key === assetKey);
+          if (byKey) return byKey;
+        }
+        return latestRelease.assets.find((a) => pattern && pattern.test(a.name)) || null;
       }
 
       function resolveButtonAsset(btn) {
         if (Array.isArray(btn.candidates)) {
           for (const candidate of btn.candidates) {
-            const asset = findReleaseAsset(candidate.pattern);
+            const asset = findReleaseAsset(candidate.pattern, candidate.assetKey);
             if (asset) {
               return { asset, sub: candidate.sub, kind: candidate.kind };
             }
@@ -2220,22 +2238,9 @@
       }
 
       function updateLinuxExtraLinks() {
-        const debWrap = document.getElementById("linux-deb-wrap");
-        const debLink = document.getElementById("linux-deb-link");
         const tarLink = document.getElementById("linux-tar-link");
-        const debAsset = findReleaseAsset(LINUX_DEB_PATTERN);
-        if (debWrap && debLink) {
-          if (debAsset && debAsset.url) {
-            debWrap.hidden = false;
-            debLink.href = debAsset.url;
-            debLink.setAttribute("download", debAsset.name);
-            debLink.title = "Download " + debAsset.name;
-          } else {
-            debWrap.hidden = true;
-          }
-        }
         if (tarLink) {
-          const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN);
+          const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN, "linuxTar");
           if (tarAsset && tarAsset.url) {
             tarLink.href = tarAsset.url;
             tarLink.setAttribute("download", tarAsset.name);
@@ -2255,38 +2260,17 @@
       function renderDownloadButtons(os) {
         const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
         downloadButtonsEl.innerHTML = "";
-        if (cfg.quickCmd) {
-          downloadButtonsEl.className = "dl-grid single";
-          const box = document.createElement("div");
-          box.className = "quick-cmd-box";
-          const prompt = document.createElement("span");
-          prompt.className = "quick-cmd-prompt mono";
-          prompt.setAttribute("aria-hidden", "true");
-          prompt.textContent = "$";
-          const code = document.createElement("code");
-          code.className = "quick-cmd-code mono";
-          code.textContent = cfg.quickCmd;
-          const btn = document.createElement("button");
-          btn.className = "quick-copy-btn";
-          btn.type = "button";
-          btn.textContent = "Copy";
-          btn.addEventListener("click", () => copyText(cfg.quickCmd, btn));
-          box.appendChild(prompt);
-          box.appendChild(code);
-          box.appendChild(btn);
-          downloadButtonsEl.appendChild(box);
-          firstOpenNoteEl.innerHTML = cfg.firstOpenHtml;
-          updateLinuxExtraLinks();
-          return;
-        }
-        downloadButtonsEl.className = "dl-grid" + (cfg.buttons.length === 1 ? " single" : "");
-        const resolved = cfg.buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
+        const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
+        downloadButtonsEl.className =
+          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+        const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
         resolved.forEach(({ btn, match }) => {
           const asset = match.asset;
           const a = document.createElement("a");
           a.className = "dl-btn " + (btn.variant === "primary" ? "dl-btn-primary" : "dl-btn-secondary");
+          if (btn.id) a.id = btn.id;
           a.dataset.assetKey = btn.key;
           if (asset && asset.url) {
             a.href = asset.url;
@@ -2308,10 +2292,33 @@
           a.querySelector(".dl-btn-sub").textContent = match.sub;
           downloadButtonsEl.appendChild(a);
         });
+        if (cfg.quickCmd) {
+          const box = document.createElement("div");
+          box.className = "quick-cmd-box";
+          const prompt = document.createElement("span");
+          prompt.className = "quick-cmd-prompt mono";
+          prompt.setAttribute("aria-hidden", "true");
+          prompt.textContent = "$";
+          const code = document.createElement("code");
+          code.className = "quick-cmd-code mono";
+          code.textContent = cfg.quickCmd;
+          const btn = document.createElement("button");
+          btn.className = "quick-copy-btn";
+          btn.type = "button";
+          btn.textContent = "Copy";
+          btn.addEventListener("click", () => copyText(cfg.quickCmd, btn));
+          box.appendChild(prompt);
+          box.appendChild(code);
+          box.appendChild(btn);
+          downloadButtonsEl.appendChild(box);
+        }
         firstOpenNoteEl.innerHTML =
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml
             : cfg.firstOpenHtml;
+        if (os === "linux") {
+          updateLinuxExtraLinks();
+        }
       }
 
       function updateReleaseBadge() {
@@ -2359,9 +2366,9 @@
         const rawAssets = json.assets;
         let assets = [];
         if (rawAssets && typeof rawAssets === "object" && !Array.isArray(rawAssets)) {
-          assets = Object.values(rawAssets)
-            .filter((u) => typeof u === "string" && /^https:\/\//.test(u))
-            .map((u) => ({ name: assetNameFromUrl(u), url: u }))
+          assets = Object.entries(rawAssets)
+            .filter(([, u]) => typeof u === "string" && /^https:\/\//.test(u))
+            .map(([key, u]) => ({ key, name: assetNameFromUrl(u), url: u }))
             .filter((a) => a.name);
         } else if (Array.isArray(rawAssets)) {
           assets = rawAssets
@@ -2648,6 +2655,8 @@
           copy: {
             idleTrace: "Runs locally in your browser · zero network calls",
             idleStatus: "local sandbox",
+            midWordHe: "mid-word → HE",
+            midWordEn: "mid-word → EN",
             switchedHe: "switched → HE",
             switchedEn: "switched → EN",
             fixedTypo: "fixed typo",
