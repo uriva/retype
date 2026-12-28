@@ -5,7 +5,6 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#ffffff" />
-    <script src="/demo-engine.js"></script>
     <script>
       (function () {
         try {
@@ -30,7 +29,7 @@
     <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
     <meta
       name="description"
-      content="החלפת שפה אוטומטית בין עברית לאנגלית בלי Alt+Shift, תיקון טקסט שהוקלד בשפה הלא נכונה ותיקון שגיאות הקלדה מקומי. 100% מקומי ופרטי בקוד פתוח (MIT) ל-Windows, macOS ו-Linux."
+      content="החלפת שפה אוטומטית בין עברית לאנגלית תוך כדי הקלדה ותיקון שגיאות. חלופה חינמית, אופליין ובקוד פתוח ל-הפוך על הפוך (LangOver), Kavanati (כוונתי), Punto Switcher ו-Unfumble ב-Linux, macOS ו-Windows."
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="he_IL" />
@@ -106,7 +105,7 @@
             "name": "באילו מערכות הפעלה זה עובד?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "ב-Windows (64-bit, נייד, בלי הרשאות מנהל), ב-macOS (גם Apple Silicon וגם Intel) וב-Linux כולל Ubuntu ו-GNOME Wayland דרך evdev ו-uinput."
+              "text": "ב-Windows (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל, או גרסת zip ניידת), ב-macOS (קובץ .dmg ל-Apple Silicon ול-Intel) וב-Linux עם חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland דרך evdev ו-uinput."
             }
           },
           {
@@ -119,10 +118,10 @@
           },
           {
             "@type": "Question",
-            "name": "מה ההבדל לעומת כלים סגורים להחלפת שפה?",
+            "name": "מה ההבדל לעומת הפוך על הפוך (LangOver), Kavanati (כוונתי), Punto Switcher או Unfumble?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "retype הוא קוד פתוח ברישיון MIT, כך שאפשר לקרוא ולבדוק כל שורה בקוד. הוא רץ אופליין לגמרי על המחשב, כולל תיקון שגיאות הקלדה באנגלית מעבר להחלפת הפריסה, ועובד גם ב-Linux ולא רק ב-Windows או macOS."
+              "text": "retype מתקן ומחליף שפה אוטומטית תוך כדי הקלדה בלי ללחוץ על קיצור מקלדת אחרי שטעיתם. הוא חינמי, בקוד פתוח ברישיון MIT כך שאפשר לבדוק כל שורה בקוד, ורץ 100% אופליין על המחשב. בנוסף להחלפת עברית ואנגלית הוא כולל גם תיקון שגיאות הקלדה באנגלית, ועובד ב-Linux, macOS ו-Windows."
             }
           },
           {
@@ -138,7 +137,7 @@
             "name": "למה מופיעה אזהרת אבטחה בפתיחה הראשונה?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "הגרסאות המוקדמות עדיין לא חתומות בתעודות מפתח בתשלום של Apple או Microsoft. ב-Windows לוחצים על More info ואז Run anyway. ב-macOS מאשרים ב-System Settings > Privacy & Security (או מריצים xattr -cr ./retype) ואז מעניקים הרשאת Accessibility. אפשר גם לבנות הכל ישירות מקוד המקור ב-GitHub."
+              "text": "הגרסאות המוקדמות עדיין לא חתומות בתעודות מפתח בתשלום של Apple או Microsoft. ב-Windows לוחצים על More info ואז Run anyway. ב-macOS מאשרים ב-System Settings > Privacy & Security (או מריצים xattr -cr /Applications/Retype.app) ואז מעניקים הרשאת Accessibility. אפשר גם לבנות הכל ישירות מקוד המקור ב-GitHub."
             }
           }
         ]
@@ -1636,11 +1635,10 @@
                 target="_blank"
                 rel="noopener noreferrer"
               >
-                <span>קוד מקור ב-GitHub</span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                  <path d="M7 17 17 7" />
-                  <path d="M7 7h10v10" />
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
                 </svg>
+                <span>כוכב ב-GitHub</span>
               </a>
             </div>
           </section>
@@ -1738,7 +1736,7 @@
                   autocomplete="off"
                   autocorrect="off"
                   autocapitalize="off"
-                  placeholder='הקלידו "akuo ", "יקךךם " או "becuase " ולחצו רווח…'
+                  placeholder='הקלידו "akuo", "יקךךם" או "becuase." (מחליף באמצע המילה או ברווח ופיסוק)…'
                 ></textarea>
 
                 <div class="try-chips-row" aria-label="דוגמאות בלחיצה אחת">
@@ -1898,7 +1896,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              ב-Windows (64-bit, נייד, בלי הרשאות מנהל), ב-macOS (גם Apple Silicon וגם Intel) וב-Linux כולל Ubuntu ו-GNOME Wayland דרך <code>evdev</code> ו-<code>uinput</code>.
+              ב-Windows (קובץ התקנה <code>Setup.exe</code> ל-64-bit בלי הרשאות מנהל, או גרסת zip ניידת), ב-macOS (קובץ <code>.dmg</code> ל-Apple Silicon ול-Intel) וב-Linux עם חבילת <code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland דרך <code>evdev</code> ו-<code>uinput</code>.
             </p>
           </details>
 
@@ -1916,13 +1914,13 @@
 
           <details class="faq-item">
             <summary>
-              <span>מה ההבדל לעומת כלים סגורים להחלפת שפה?</span>
+              <span>מה ההבדל לעומת הפוך על הפוך (LangOver), Kavanati (כוונתי), Punto Switcher או Unfumble?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              retype הוא קוד פתוח ברישיון MIT, כך שאפשר לקרוא ולבדוק כל שורה בקוד. הוא רץ אופליין לגמרי על המחשב, כולל תיקון שגיאות הקלדה באנגלית מעבר להחלפת הפריסה, ועובד גם ב-Linux ולא רק ב-Windows או macOS.
+              retype מתקן ומחליף שפה אוטומטית תוך כדי הקלדה בלי ללחוץ על קיצור מקלדת אחרי שטעיתם. הוא חינמי, בקוד פתוח ברישיון MIT כך שאפשר לבדוק כל שורה בקוד, ורץ 100% אופליין על המחשב. בנוסף להחלפת עברית ואנגלית הוא כולל גם תיקון שגיאות הקלדה באנגלית, ועובד ב-Linux, macOS ו-Windows.
             </p>
           </details>
 
@@ -1946,7 +1944,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              הגרסאות המוקדמות עדיין לא חתומות בתעודות מפתח בתשלום של Apple או Microsoft. ב-Windows לוחצים על <strong>More info &rarr; Run anyway</strong>. ב-macOS מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr ./retype</code>) ואז מעניקים הרשאת Accessibility. אפשר גם לבנות הכל ישירות מקוד המקור ב-GitHub.
+              הגרסאות המוקדמות עדיין לא חתומות בתעודות מפתח בתשלום של Apple או Microsoft. ב-Windows לוחצים על <strong>More info &rarr; Run anyway</strong>. ב-macOS מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr /Applications/Retype.app</code>) ואז מעניקים הרשאת Accessibility. אפשר גם לבנות הכל ישירות מקוד המקור ב-GitHub.
             </p>
           </details>
         </div>
@@ -2157,10 +2155,26 @@
         linux: {
           heroLabel: "התקנה ל-Linux",
           sourceLabel: "Linux (בנייה מקוד המקור)",
+          buttons: [
+            {
+              key: "linuxDeb",
+              id: "linux-deb-btn",
+              title: "הורדה ל-Ubuntu / Debian",
+              sub: "Ubuntu / Debian .deb · 64-bit",
+              variant: "primary",
+              candidates: [
+                {
+                  assetKey: "linuxDeb",
+                  pattern: LINUX_DEB_PATTERN,
+                  sub: "Ubuntu / Debian .deb · 64-bit",
+                  kind: "native",
+                },
+              ],
+            },
+          ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
-          buttons: [],
           firstOpenHtml:
-            'מתקין את הקובץ המוכן ואת המודלים אל <code>~/.local/share/retype</code>, מגדיר כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד. עובד ב-Ubuntu ו-GNOME Wayland עם אנגלית בלבד או עברית + אנגלית. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">צפייה בסקריפט</a><span id="linux-deb-wrap" hidden> &middot; <a id="linux-deb-link" href="https://github.com/uriva/retype/releases/latest" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">חבילת .deb ל-Ubuntu / Debian</a></span> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
+            'לוחצים פעמיים על קובץ ה-<code>.deb</code> ב-Ubuntu / Debian, או מריצים את פקודת השורה האחת בכל הפצת Linux. מתקין את הקובץ המוכן, כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד (GNOME Wayland ו-X11). <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">צפייה בסקריפט</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
           note: "בונה מקוד המקור (דורש Rust / Cargo). קובץ Rust מקומי (evdev + uinput + IBus). מתקין שירות systemd וכלל udev בלי צורך בהתנתקות.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
@@ -2205,15 +2219,19 @@
         return null;
       }
 
-      function findReleaseAsset(pattern) {
+      function findReleaseAsset(pattern, assetKey) {
         if (!latestRelease || !Array.isArray(latestRelease.assets)) return null;
-        return latestRelease.assets.find((a) => pattern.test(a.name)) || null;
+        if (assetKey) {
+          const byKey = latestRelease.assets.find((a) => a.key === assetKey);
+          if (byKey) return byKey;
+        }
+        return latestRelease.assets.find((a) => pattern && pattern.test(a.name)) || null;
       }
 
       function resolveButtonAsset(btn) {
         if (Array.isArray(btn.candidates)) {
           for (const candidate of btn.candidates) {
-            const asset = findReleaseAsset(candidate.pattern);
+            const asset = findReleaseAsset(candidate.pattern, candidate.assetKey);
             if (asset) {
               return { asset, sub: candidate.sub, kind: candidate.kind };
             }
@@ -2228,22 +2246,9 @@
       }
 
       function updateLinuxExtraLinks() {
-        const debWrap = document.getElementById("linux-deb-wrap");
-        const debLink = document.getElementById("linux-deb-link");
         const tarLink = document.getElementById("linux-tar-link");
-        const debAsset = findReleaseAsset(LINUX_DEB_PATTERN);
-        if (debWrap && debLink) {
-          if (debAsset && debAsset.url) {
-            debWrap.hidden = false;
-            debLink.href = debAsset.url;
-            debLink.setAttribute("download", debAsset.name);
-            debLink.title = "הורדה: " + debAsset.name;
-          } else {
-            debWrap.hidden = true;
-          }
-        }
         if (tarLink) {
-          const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN);
+          const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN, "linuxTar");
           if (tarAsset && tarAsset.url) {
             tarLink.href = tarAsset.url;
             tarLink.setAttribute("download", tarAsset.name);
@@ -2263,38 +2268,17 @@
       function renderDownloadButtons(os) {
         const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
         downloadButtonsEl.innerHTML = "";
-        if (cfg.quickCmd) {
-          downloadButtonsEl.className = "dl-grid single";
-          const box = document.createElement("div");
-          box.className = "quick-cmd-box";
-          const prompt = document.createElement("span");
-          prompt.className = "quick-cmd-prompt mono";
-          prompt.setAttribute("aria-hidden", "true");
-          prompt.textContent = "$";
-          const code = document.createElement("code");
-          code.className = "quick-cmd-code mono";
-          code.textContent = cfg.quickCmd;
-          const btn = document.createElement("button");
-          btn.className = "quick-copy-btn";
-          btn.type = "button";
-          btn.textContent = "העתקה";
-          btn.addEventListener("click", () => copyText(cfg.quickCmd, btn));
-          box.appendChild(prompt);
-          box.appendChild(code);
-          box.appendChild(btn);
-          downloadButtonsEl.appendChild(box);
-          firstOpenNoteEl.innerHTML = cfg.firstOpenHtml;
-          updateLinuxExtraLinks();
-          return;
-        }
-        downloadButtonsEl.className = "dl-grid" + (cfg.buttons.length === 1 ? " single" : "");
-        const resolved = cfg.buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
+        const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
+        downloadButtonsEl.className =
+          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+        const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
         resolved.forEach(({ btn, match }) => {
           const asset = match.asset;
           const a = document.createElement("a");
           a.className = "dl-btn " + (btn.variant === "primary" ? "dl-btn-primary" : "dl-btn-secondary");
+          if (btn.id) a.id = btn.id;
           a.dataset.assetKey = btn.key;
           if (asset && asset.url) {
             a.href = asset.url;
@@ -2316,10 +2300,33 @@
           a.querySelector(".dl-btn-sub").textContent = match.sub;
           downloadButtonsEl.appendChild(a);
         });
+        if (cfg.quickCmd) {
+          const box = document.createElement("div");
+          box.className = "quick-cmd-box";
+          const prompt = document.createElement("span");
+          prompt.className = "quick-cmd-prompt mono";
+          prompt.setAttribute("aria-hidden", "true");
+          prompt.textContent = "$";
+          const code = document.createElement("code");
+          code.className = "quick-cmd-code mono";
+          code.textContent = cfg.quickCmd;
+          const btn = document.createElement("button");
+          btn.className = "quick-copy-btn";
+          btn.type = "button";
+          btn.textContent = "העתקה";
+          btn.addEventListener("click", () => copyText(cfg.quickCmd, btn));
+          box.appendChild(prompt);
+          box.appendChild(code);
+          box.appendChild(btn);
+          downloadButtonsEl.appendChild(box);
+        }
         firstOpenNoteEl.innerHTML =
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml
             : cfg.firstOpenHtml;
+        if (os === "linux") {
+          updateLinuxExtraLinks();
+        }
       }
 
       function updateReleaseBadge() {
@@ -2367,9 +2374,9 @@
         const rawAssets = json.assets;
         let assets = [];
         if (rawAssets && typeof rawAssets === "object" && !Array.isArray(rawAssets)) {
-          assets = Object.values(rawAssets)
-            .filter((u) => typeof u === "string" && /^https:\/\//.test(u))
-            .map((u) => ({ name: assetNameFromUrl(u), url: u }))
+          assets = Object.entries(rawAssets)
+            .filter(([, u]) => typeof u === "string" && /^https:\/\//.test(u))
+            .map(([key, u]) => ({ key, name: assetNameFromUrl(u), url: u }))
             .filter((a) => a.name);
         } else if (Array.isArray(rawAssets)) {
           assets = rawAssets
@@ -2649,6 +2656,8 @@
           copy: {
             idleTrace: "רץ מקומית בדפדפן · ללא שליחה לרשת",
             idleStatus: "הדגמה מקומית",
+            midWordHe: "אמצע מילה → עברית",
+            midWordEn: "אמצע מילה → אנגלית",
             switchedHe: "הוחלף לעברית",
             switchedEn: "הוחלף לאנגלית",
             fixedTypo: "תוקנה שגיאה",
