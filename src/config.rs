@@ -153,7 +153,7 @@ impl Default for Config {
             report_toast: true,
             reporting_enabled: true,
             report_endpoint: String::new(),
-            check_updates: true,
+            check_updates: false,
             tray_enabled: true,
             key_delay_ms: 3.5,
             pre_delete_settle_ms: 12.0,
@@ -306,6 +306,28 @@ mod tests {
         assert!(cfg.apply_setting("switching on"));
         assert!(cfg.layout_switching);
         assert!(!cfg.apply_setting("switching maybe"));
+    }
+
+    #[test]
+    fn check_updates_defaults_to_false_and_respects_explicit_opt_in() {
+        assert!(!Config::default().check_updates);
+
+        let missing: Config = serde_json::from_str("{}").unwrap();
+        assert!(!missing.check_updates);
+
+        let explicit_true: Config = serde_json::from_str(r#"{"check_updates": true}"#).unwrap();
+        assert!(explicit_true.check_updates);
+
+        let explicit_false: Config = serde_json::from_str(r#"{"check_updates": false}"#).unwrap();
+        assert!(!explicit_false.check_updates);
+
+        let mut cfg = Config::default();
+        assert!(cfg.apply_setting("updates on"));
+        assert!(cfg.check_updates);
+        assert!(cfg.apply_setting("updates off"));
+        assert!(!cfg.check_updates);
+        assert!(!cfg.apply_setting("updates maybe"));
+        assert!(!cfg.check_updates);
     }
 
     #[test]

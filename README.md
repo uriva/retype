@@ -28,7 +28,7 @@ Open-source, cross-platform alternative to Punto Switcher, Kavanati, Unfumble, B
 
 ## Security & Privacy
 
-`retype` is MIT open-source and **runs 100% offline during normal typing** (the only network actions are an anonymous once-per-24h read-only version check to `retype.uriv.me/version.json`, which you can disable anytime with `retype updates off`, an explicit `retype update`, or an explicit issue report when you press the report hotkey or run `retype report`). Recent keystrokes stay strictly in a short in-memory ring buffer and are never written to disk unless you press the report hotkey. Any explicit report snippet is checked offline for personal info before upload, stored **strictly privately in Cloudflare D1** for maintainer triage, and is **never posted to public GitHub issues** (run `retype reporting off` anytime to keep reports 100% local-only). You can test the models completely offline before granting any OS permissions with `retype test "definately wroks teh akuo"`.
+`retype` is MIT open-source and **runs 100% offline with zero background network calls by default** (network access happens only when you explicitly check or install updates via the tray or `retype update --check` / `retype update`, opt in to periodic anonymous update checks with `retype updates on`, or press the report hotkey to submit an issue report). Recent keystrokes stay strictly in a short in-memory ring buffer and are never written to disk unless you press the report hotkey. Any explicit report snippet is checked offline for personal info before upload, stored **strictly privately in Cloudflare D1** for maintainer triage, and is **never posted to public GitHub issues** (run `retype reporting off` anytime to keep reports 100% local-only). You can test the models completely offline before granting any OS permissions with `retype test "definately wroks teh akuo"`.
 
 See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-field behavior.
 
@@ -148,7 +148,7 @@ retype bench              # Benchmark startup, detection, and typo latency
 retype reports            # List saved local issue reports
 retype reporting off|on   # Keep issue reports 100% local-only (or re-enable private upload)
 retype update --check     # Check for updates (`retype update` upgrades source builds and Linux curl installs)
-retype updates off|on     # Disable or re-enable periodic anonymous update notifications
+retype updates on|off     # Opt in to (or disable) periodic anonymous update checks (off by default)
 retype logs               # Follow systemd user service logs (Linux)
 retype restart            # Restart systemd user service (Linux)
 ```
