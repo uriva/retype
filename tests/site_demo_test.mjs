@@ -739,13 +739,13 @@ test("Linux .deb download button wires directly to version.json assets.linuxDeb 
 });
 
 test("post-download GitHub Star CTA banner stays hidden initially and reveals on download/copy clicks", async () => {
-  for (const [relPath, osUa, expectBrewVisible] of [
-    ["site/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true],
-    ["site/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
-    ["site/he/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true],
-    ["site/he/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
-    ["site/ru/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true],
-    ["site/ru/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
+  for (const [relPath, osUa, expectBrewVisibleOnDownload, expectInlineCopyBtn] of [
+    ["site/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
+    ["site/he/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true, false],
+    ["site/he/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
+    ["site/ru/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/ru/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
   ]) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     assert.ok(
@@ -863,6 +863,17 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     // Initially hidden (zero layout shift)
     assert.equal(banner.hidden, true, `${relPath}: banner should remain hidden before download click`);
 
+    // Trigger inline copy button click first when present: must reveal banner with NO duplicate Homebrew box
+    const quickBox = dlContainer.children.find((c) => c.className === "quick-cmd-box");
+    const quickCopyBtn = quickBox?.children.find((c) => c.className === "quick-copy-btn");
+    assert.equal(Boolean(quickCopyBtn), expectInlineCopyBtn, `${relPath} (${osUa}): unexpected quick-copy-btn presence`);
+    if (quickCopyBtn) {
+      quickCopyBtn.click();
+      assert.equal(banner.hidden, false, `${relPath} (${osUa}): banner should reveal after quick-copy-btn click`);
+      assert.equal(brewEl.hidden, true, `${relPath} (${osUa}): #post-dl-brew must stay hidden after copy click to avoid duplicate Homebrew box`);
+      banner.hidden = true;
+    }
+
     // Trigger first download button click
     const firstBtn = dlContainer.children.find((c) => c.className.includes("dl-btn"));
     assert.ok(firstBtn, `${relPath}: expected rendered .dl-btn`);
@@ -870,8 +881,8 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     assert.equal(banner.hidden, false, `${relPath}: banner should reveal after .dl-btn click`);
     assert.equal(
       brewEl.hidden,
-      !expectBrewVisible,
-      `${relPath} (${osUa}): unexpected Homebrew snippet visibility`
+      !expectBrewVisibleOnDownload,
+      `${relPath} (${osUa}): unexpected Homebrew snippet visibility on download click`
     );
 
     // Dismiss hides banner and keeps it dismissed
@@ -884,11 +895,12 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
 
 test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on macOS tab", async () => {
   const macPages = [
-    "site/index.html",
-    "site/alternatives/index.html",
-    "site/he/alternatives/index.html",
+    { relPath: "site/index.html", allowPhrase: "Allow Anyway" },
+    { relPath: "site/ru/index.html", allowPhrase: "Всё равно открыть", expectedAriaLabel: "Установка через Homebrew" },
+    { relPath: "site/alternatives/index.html", allowPhrase: "Allow Anyway" },
+    { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway" },
   ];
-  for (const relPath of macPages) {
+  for (const { relPath, allowPhrase, expectedAriaLabel } of macPages) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     const mainScript = scripts[scripts.length - 1][1];
@@ -991,10 +1003,171 @@ test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on 
       "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
       `${relPath}: unexpected Homebrew Cask command`
     );
+    if (expectedAriaLabel) {
+      assert.equal(
+        brewBox.attrs["aria-label"],
+        expectedAriaLabel,
+        `${relPath}: expected localized aria-label on Homebrew quick-cmd-box`
+      );
+    }
     assert.ok(
       firstOpenNote.innerHTML.includes("xattr -cr /Applications/Retype.app") &&
-        firstOpenNote.innerHTML.includes("Allow Anyway"),
-      `${relPath}: macOS firstOpenHtml must surface xattr -cr /Applications/Retype.app alongside Allow Anyway`
+        firstOpenNote.innerHTML.includes(allowPhrase),
+      `${relPath}: macOS firstOpenHtml must surface xattr -cr /Applications/Retype.app alongside ${allowPhrase}`
+    );
+  }
+});
+
+test("OS-aware #verify-note and Windows update command stay accurate across macOS, Windows, and Linux tabs", () => {
+  const pages = [
+    {
+      relPath: "site/index.html",
+      macCmd: 'retype test "definately wroks teh akuo"',
+      macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"',
+      winCmd: 'retype.exe test "definately wroks teh akuo"',
+      linuxCmd: 'retype test "definately wroks teh akuo"',
+    },
+    {
+      relPath: "site/ru/index.html",
+      macCmd: 'retype test --layouts us,ru "ghbdtn [jhjij"',
+      macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"',
+      winCmd: 'retype.exe test --layouts us,ru "ghbdtn [jhjij"',
+      linuxCmd: 'retype test --layouts us,ru "ghbdtn [jhjij"',
+    },
+  ];
+
+  for (const spec of pages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, spec.relPath), "utf8");
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts[scripts.length - 1][1];
+    const byId = new Map();
+    function makeEl(tag = "div") {
+      const listeners = {};
+      return {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        href: "",
+        title: "",
+        value: "",
+        textContent: "",
+        _innerHTML: "",
+        get innerHTML() {
+          return this._innerHTML;
+        },
+        set innerHTML(v) {
+          this._innerHTML = String(v);
+          if (v === "") this.children = [];
+        },
+        hidden: false,
+        dataset: {},
+        style: {},
+        children: [],
+        attrs: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        removeAttribute(k) {
+          delete this.attrs[k];
+        },
+        addEventListener(ev, fn) {
+          (listeners[ev] ||= []).push(fn);
+        },
+        click() {
+          (listeners.click || []).forEach((fn) => fn({ target: this }));
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+          if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+          return null;
+        },
+        getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+      };
+    }
+    const osTabs = ["mac", "windows", "linux"].map((os) => {
+      const tab = makeEl("button");
+      tab.dataset.os = os;
+      return tab;
+    });
+    const getEl = (id) => {
+      if (!byId.has(id)) {
+        const el = makeEl("div");
+        el.id = id;
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    };
+    const sandbox = {
+      console,
+      URL,
+      URLSearchParams,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      Promise,
+      Date,
+      Math,
+      JSON,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+      navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+      window: {
+        location: { search: "" },
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl("meta"),
+        querySelectorAll: (sel) => (sel === ".os-tab" ? osTabs : []),
+        addEventListener() {},
+        createElement: (tag) => makeEl(tag),
+      },
+      fetch: async () => ({ ok: false }),
+    };
+
+    vm.runInNewContext(mainScript, sandbox);
+    const verifyNote = byId.get("verify-note");
+    const updateEl = byId.get("install-update");
+
+    // macOS tab (initial)
+    assert.equal(verifyNote.hidden, false, `${spec.relPath}: macOS #verify-note should be visible`);
+    assert.ok(verifyNote.innerHTML.includes("Accessibility"), `${spec.relPath}: macOS #verify-note should mention Accessibility`);
+    assert.ok(verifyNote.innerHTML.includes(spec.macCmd), `${spec.relPath}: macOS #verify-note missing Homebrew command`);
+    assert.ok(verifyNote.innerHTML.includes(spec.macDmgCmd), `${spec.relPath}: macOS #verify-note missing .dmg CLI path`);
+
+    // Windows tab
+    osTabs[1].click();
+    assert.equal(verifyNote.hidden, false, `${spec.relPath}: Windows #verify-note should be visible`);
+    assert.ok(!verifyNote.innerHTML.includes("Accessibility"), `${spec.relPath}: Windows #verify-note must not mention macOS Accessibility`);
+    assert.ok(verifyNote.innerHTML.includes(spec.winCmd), `${spec.relPath}: Windows #verify-note missing Windows test command`);
+    assert.equal(
+      updateEl.textContent,
+      "cd retype && .\\target\\release\\retype.exe update",
+      `${spec.relPath}: Windows update command must use .\\target\\release\\retype.exe update`
+    );
+
+    // Linux tab
+    osTabs[2].click();
+    assert.equal(verifyNote.hidden, false, `${spec.relPath}: Linux #verify-note should be visible`);
+    assert.ok(!verifyNote.innerHTML.includes("Accessibility"), `${spec.relPath}: Linux #verify-note must not mention macOS Accessibility`);
+    assert.ok(verifyNote.innerHTML.includes(spec.linuxCmd), `${spec.relPath}: Linux #verify-note missing Linux test command`);
+  }
+});
+
+test("README.md, README.ru.md, and SECURITY.md clarify macOS Homebrew vs .dmg CLI paths for retype test", () => {
+  for (const relPath of ["README.md", "README.ru.md", "SECURITY.md"]) {
+    const text = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      text.includes("/Applications/Retype.app/Contents/MacOS/Retype test"),
+      `${relPath}: missing .dmg CLI path clarification for retype test`
     );
   }
 });

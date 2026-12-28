@@ -1060,6 +1060,7 @@
       }
 
       .quick-cmd-box {
+        grid-column: 1 / -1;
         display: flex;
         align-items: center;
         gap: 0.55rem;
@@ -1244,13 +1245,25 @@
         color: var(--text);
       }
 
-      .first-open-note code {
+      .first-open-note code,
+      .verify-note code {
         color: var(--text-code);
         font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
         font-size: 0.69rem;
         background: var(--pill-subtle-bg);
         padding: 0.05rem 0.24rem;
         border-radius: 4px;
+      }
+
+      .verify-note {
+        margin: 0;
+        font-size: 0.72rem;
+        line-height: 1.48;
+        color: var(--text-muted);
+      }
+
+      .verify-note[hidden] {
+        display: none;
       }
 
       .trust-line {
@@ -1992,6 +2005,11 @@
                     <span class="dl-btn-sub mono">macOS .dmg · x64</span>
                   </span>
                 </a>
+                <div class="quick-cmd-box" aria-label="Установка через Homebrew">
+                  <span class="quick-cmd-prompt mono" aria-hidden="true">$</span>
+                  <code class="quick-cmd-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+                  <button class="quick-copy-btn" type="button">Копировать</button>
+                </div>
               </div>
 
               <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
@@ -2026,7 +2044,10 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Откройте <code>.dmg</code>, перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> и выдайте разрешение Accessibility.
+                  Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr /Applications/Retype.app</code>) и выдайте разрешение Accessibility.
+                </p>
+                <p id="verify-note" class="verify-note">
+                  Хотите проверить офлайн до выдачи Accessibility? Выполните <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (при установке через Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (из <code>.dmg</code>).
                 </p>
                 <div class="trust-line">
                   <span>Открытый код MIT</span>
@@ -2385,10 +2406,14 @@
               ],
             },
           ],
+          quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
+          quickCmdLabel: "Установка через Homebrew",
           firstOpenHtml:
-            "Откройте <code>.dmg</code>, перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> и выдайте разрешение Accessibility.",
+            "Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr /Applications/Retype.app</code>) и выдайте разрешение Accessibility.",
           firstOpenFallbackHtml:
             "Распакуйте архив и запустите <code>./retype run</code>. Если macOS заблокирует первый запуск, разрешите его в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr ./retype</code>) и выдайте разрешение Accessibility.",
+          verifyHtml:
+            'Хотите проверить офлайн до выдачи Accessibility? Выполните <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (при установке через Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (из <code>.dmg</code>).',
           cmd: "brew tap uriva/retype https://github.com/uriva/retype\nbrew install --cask retype",
           note: "Нативный бинарник Rust (CoreGraphics + Carbon TIS). Используйте стандартную русскую раскладку (Russian или Russian - PC, не фонетическую). Выдайте разрешение Универсальный доступ (Accessibility).",
           update: "brew upgrade --cask retype",
@@ -2413,9 +2438,11 @@
             'Запустите установщик двойным кликом — права администратора и терминал не нужны (есть автозапуск с Windows). Если SmartScreen покажет предупреждение для неподписанного релиза, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
           firstOpenFallbackHtml:
             'Распакуйте архив и запустите <code>retype.exe run</code> (права администратора не нужны). Если SmartScreen покажет предупреждение, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
+          verifyHtml:
+            'Хотите проверить офлайн? Выполните <code>retype.exe test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
           note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора.",
-          update: "retype update",
+          update: "cd retype && .\\target\\release\\retype.exe update",
           uninstall: "rmdir /s /q retype",
         },
         linux: {
@@ -2441,6 +2468,8 @@
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
             'Установите пакет <code>.deb</code> в Ubuntu / Debian или выполните команду в одну строку на любом дистрибутиве Linux. Автоматически настроит бинарник, правило udev и пользовательский сервис systemd для GNOME Wayland и X11 без перезагрузки. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Смотреть скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Ручной .tar.gz</a>.',
+          verifyHtml:
+            'Хотите проверить офлайн? Выполните <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
           note: "Сборка из исходников (требуется Rust / Cargo). Нативный бинарник (evdev + uinput + GNOME/IBus/XKB), работает на Wayland и X11 без перезагрузки.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
@@ -2450,6 +2479,7 @@
 
       const downloadButtonsEl = document.getElementById("download-buttons");
       const firstOpenNoteEl = document.getElementById("first-open-note");
+      const verifyNoteEl = document.getElementById("verify-note");
       const releaseVersionLink = document.getElementById("release-version-link");
       const sourceDetailsEl = document.getElementById("source-details");
       const sourceOsLabelEl = document.getElementById("source-os-label");
@@ -2473,18 +2503,22 @@
       let activeOs = "mac";
       let latestRelease = null;
       let postDlDismissed = false;
+      let lastPostDlTrigger = "download";
 
       function syncPostDownloadBrew() {
         if (postDlBrewEl) {
-          postDlBrewEl.hidden = activeOs !== "mac";
+          const cfg = OS_CONFIG[activeOs];
+          const hasInlineQuickCmd = Boolean(cfg && cfg.quickCmd);
+          postDlBrewEl.hidden = activeOs !== "mac" || lastPostDlTrigger === "copy" || hasInlineQuickCmd;
         }
       }
 
       function showPostDownloadBanner(triggerKind) {
         if (!postDlBannerEl || postDlDismissed) return;
+        lastPostDlTrigger = triggerKind === "copy" ? "copy" : "download";
         if (postDlMsgEl) {
           postDlMsgEl.textContent =
-            triggerKind === "copy"
+            lastPostDlTrigger === "copy"
               ? "Команда установки скопирована. Если Retype экономит вам время, звезда на GitHub поможет другим пользователям найти проект."
               : "Загрузка началась. Если Retype экономит вам время, звезда на GitHub поможет другим пользователям найти проект.";
         }
@@ -2590,7 +2624,7 @@
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+          "dl-grid" + (buttons.length <= 1 ? " single" : "");
         const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
@@ -2624,6 +2658,9 @@
         if (cfg.quickCmd) {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
+          if (cfg.quickCmdLabel) {
+            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
           prompt.setAttribute("aria-hidden", "true");
@@ -2648,6 +2685,15 @@
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml
             : cfg.firstOpenHtml;
+        if (verifyNoteEl) {
+          if (cfg.verifyHtml) {
+            verifyNoteEl.innerHTML = cfg.verifyHtml;
+            verifyNoteEl.hidden = false;
+          } else {
+            verifyNoteEl.innerHTML = "";
+            verifyNoteEl.hidden = true;
+          }
+        }
         if (os === "linux") {
           updateLinuxExtraLinks();
         }

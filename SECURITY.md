@@ -39,7 +39,7 @@ Because `retype` operates at the OS keyboard layer, password-field visibility de
 
 ## 4. Test Completely Offline Before Granting Permissions
 
-You can test the local models before starting the daemon or granting any OS keyboard permissions:
+You can test the local models before starting the daemon or granting any OS keyboard permissions (on macOS, `retype` is on `PATH` with Homebrew; if installed from the `.dmg`, run `/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo ,usv/"`):
 
 ```bash
 retype test "definately wroks teh akuo ,usv/"
