@@ -188,12 +188,13 @@ jobs:
             cat > release-notes-header.md <<EOF
           ## Download
 
+          - **macOS (Homebrew):** \`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype\`
           - **macOS (Apple Silicon M1–M4):** [Retype-v${VERSION}-macos-arm64.dmg](${DL_BASE}/Retype-v${VERSION}-macos-arm64.dmg)
           - **macOS (Intel):** [Retype-v${VERSION}-macos-x64.dmg](${DL_BASE}/Retype-v${VERSION}-macos-x64.dmg)
           - **Windows (64-bit, no admin required):** [Retype-Setup-v${VERSION}-windows-x64.exe](${DL_BASE}/Retype-Setup-v${VERSION}-windows-x64.exe)
           - **Linux (Ubuntu / Debian):** [retype_${VERSION}_amd64.deb](${DL_BASE}/retype_${VERSION}_amd64.deb) or one-line install: \`curl -fsSL https://retype.uriv.me/install.sh | sh\`
 
-          > **First-time opening (unsigned early release):** On **macOS**, open **System Settings → Privacy & Security → Allow Anyway**, then grant Accessibility. On **Windows**, click **More info → Run anyway** if SmartScreen prompts.
+          > **First-time opening (unsigned early release):** On **macOS**, open **System Settings → Privacy & Security → Allow Anyway** (or run \`xattr -cr /Applications/Retype.app\`), then grant Accessibility. On **Windows**, click **More info → Run anyway** if SmartScreen prompts.
           EOF
             gh release create "$TAG" -R "${GITHUB_REPOSITORY}" release-artifacts/* \
               --title "Retype v${VERSION}" \

@@ -192,7 +192,11 @@ sudo apt remove retype
 If you installed from a cloned repo, you can also run `./uninstall.sh` (or `./uninstall.sh --purge`) inside the repo and delete the cloned folder.
 
 ### macOS
-Quit **Retype** from the menu bar and drag **Retype.app** from **Applications** to Trash. If you installed from source:
+If installed via Homebrew:
+```bash
+brew uninstall --cask retype          # add --zap to also remove ~/.config/retype and the LaunchAgent
+```
+If installed from the `.dmg`, quit **Retype** from the menu bar and drag **Retype.app** from **Applications** to Trash. If you installed from source:
 ```bash
 cd retype
 ./uninstall.sh --purge

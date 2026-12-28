@@ -92,14 +92,14 @@ impl Default for TrayState {
     }
 }
 
-/// Format the macOS menu bar status item title using Retype's neutral swap-arrows glyph.
+/// Format the macOS menu bar status item title using monochrome non-emoji text glyphs.
 pub fn mac_status_bar_title(st: &TrayState) -> &'static str {
     if st.needs_accessibility {
         "⇄ !"
     } else if st.enabled {
         "⇄"
     } else {
-        "⏸ ⇄"
+        "‖ ⇄"
     }
 }
 
@@ -2101,7 +2101,9 @@ mod tests {
         let mut st = TrayState::default();
         assert_eq!(mac_status_bar_title(&st), "⇄");
         st.enabled = false;
-        assert_eq!(mac_status_bar_title(&st), "⏸ ⇄");
+        let paused = mac_status_bar_title(&st);
+        assert_eq!(paused, "‖ ⇄");
+        assert!(!paused.contains('\u{23F8}'));
         st.needs_accessibility = true;
         assert_eq!(mac_status_bar_title(&st), "⇄ !");
         st.enabled = true;
