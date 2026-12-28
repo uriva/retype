@@ -20,6 +20,8 @@ pub(super) struct Desktop {
     /// Start-at-Login as last read from the system (read at startup and after each toggle).
     autostart_supported: bool,
     autostart_enabled: Arc<AtomicBool>,
+    last_switch_count: u64,
+    last_report_hint_shown: bool,
 }
 
 impl RetypeDaemon {
@@ -145,6 +147,9 @@ impl Desktop {
                     let _ = notify.send(msg);
                 });
             })),
+            open_github_url: Some(Arc::new(|| {
+                open_download_url(Some(GITHUB_REPO_URL));
+            })),
         }
     }
 
@@ -175,6 +180,7 @@ impl Desktop {
                 tray = handle;
             }
         }
+        let last_report_hint_shown = daemon.usage_state.lock().unwrap().report_hint_shown;
         Self {
             tray,
             state,
@@ -182,6 +188,8 @@ impl Desktop {
             messages,
             autostart_supported,
             autostart_enabled,
+            last_switch_count: daemon.switch_count,
+            last_report_hint_shown,
         }
     }
 
@@ -190,7 +198,19 @@ impl Desktop {
         for action in self.actions.try_iter() {
             daemon.apply_command(&action);
         }
+        let mut showed_toast = false;
         for msg in self.messages.try_iter() {
+            self.tray.show_notification("Retype", &msg);
+            showed_toast = true;
+        }
+        let cur_report_hint_shown = daemon.usage_state.lock().unwrap().report_hint_shown;
+        let report_hint_fired = !self.last_report_hint_shown && cur_report_hint_shown;
+        self.last_report_hint_shown = cur_report_hint_shown;
+        if daemon.switch_count != self.last_switch_count {
+            self.last_switch_count = daemon.switch_count;
+            daemon.maybe_trigger_star_hint(report_hint_fired || showed_toast);
+        }
+        while let Some(msg) = daemon.pending_notifications.pop_front() {
             self.tray.show_notification("Retype", &msg);
         }
         if std::mem::take(&mut daemon.pending_tray_shake) {
@@ -246,5 +266,48 @@ mod tests {
         assert_eq!(refreshed.report_hotkey, "pause");
         assert!(refreshed.auto_report_on_edit);
         assert_eq!(notify_rx.try_recv().unwrap(), "Auto-report on edit: ON");
+        assert!(ctrl.open_github_url.is_some());
+    }
+
+    #[test]
+    fn star_hint_fires_once_at_25_and_skips_same_tick_as_report_hint() {
+        let cfg = Config {
+            tray_enabled: false,
+            ..Config::default()
+        };
+        let mut daemon = RetypeDaemon::new(cfg).unwrap();
+        {
+            let mut st = daemon.usage_state.lock().unwrap();
+            st.correction_count = 24;
+            st.report_hint_shown = false;
+            st.star_hint_shown = false;
+        }
+        let mut desktop = Desktop::new(&daemon, Layout::Us);
+
+        // Correction #25 happens on the same tick as report_hint_shown -> defer star hint.
+        daemon.switch_count += 1;
+        {
+            let mut st = daemon.usage_state.lock().unwrap();
+            st.correction_count = 25;
+            st.report_hint_shown = true;
+        }
+        desktop.tick(&mut daemon, Layout::Us);
+        assert!(!daemon.usage_state.lock().unwrap().star_hint_shown);
+
+        // Idle tick without a new correction does not fire it immediately.
+        desktop.tick(&mut daemon, Layout::Us);
+        assert!(!daemon.usage_state.lock().unwrap().star_hint_shown);
+
+        // Next correction triggers the one-time star milestone hint.
+        daemon.switch_count += 1;
+        daemon.usage_state.lock().unwrap().correction_count = 26;
+        desktop.tick(&mut daemon, Layout::Us);
+        assert!(daemon.usage_state.lock().unwrap().star_hint_shown);
+
+        // Further corrections never re-queue the notification.
+        daemon.switch_count += 1;
+        daemon.usage_state.lock().unwrap().correction_count = 27;
+        assert!(!daemon.maybe_trigger_star_hint(false));
+        assert!(daemon.pending_notifications.is_empty());
     }
 }

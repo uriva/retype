@@ -224,6 +224,9 @@ impl Config {
     }
 }
 
+pub const STAR_HINT_THRESHOLD: u64 = 25;
+pub const STAR_HINT_MESSAGE: &str = "Retype has fixed 25 typos & wrong layouts for you! Enjoying it? You can Star Retype on GitHub from the tray menu.";
+
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct UsageState {
@@ -231,6 +234,8 @@ pub struct UsageState {
     pub typo_count: u64,
     pub layout_count: u64,
     pub report_hint_shown: bool,
+    #[serde(default)]
+    pub star_hint_shown: bool,
     pub last_update_check_ts: f64,
     pub latest_known_version: String,
     pub latest_download_url: String,
@@ -238,6 +243,19 @@ pub struct UsageState {
 }
 
 impl UsageState {
+    /// Return `true` and mark `star_hint_shown` once `correction_count` reaches the
+    /// 25-fix milestone, skipping if another hint toast fired on the same step.
+    pub fn take_star_hint(&mut self, report_hint_fired_now: bool) -> bool {
+        if report_hint_fired_now
+            || self.star_hint_shown
+            || self.correction_count < STAR_HINT_THRESHOLD
+        {
+            return false;
+        }
+        self.star_hint_shown = true;
+        true
+    }
+
     pub fn load(path: Option<&Path>) -> Self {
         let p = path.map(PathBuf::from).unwrap_or_else(usage_state_path);
         fs::read_to_string(p)
@@ -406,5 +424,35 @@ mod tests {
         );
 
         let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn usage_state_star_hint_defaults_and_triggers_once_at_threshold() {
+        let legacy: UsageState =
+            serde_json::from_str(r#"{"correction_count": 24, "report_hint_shown": true}"#).unwrap();
+        assert!(!legacy.star_hint_shown);
+        assert_eq!(legacy.correction_count, 24);
+        assert!(legacy.report_hint_shown);
+
+        let explicit: UsageState =
+            serde_json::from_str(r#"{"correction_count": 40, "star_hint_shown": true}"#).unwrap();
+        assert!(explicit.star_hint_shown);
+
+        let mut st = legacy;
+        assert!(!st.take_star_hint(false));
+        assert!(!st.star_hint_shown);
+
+        st.correction_count = STAR_HINT_THRESHOLD;
+        // Skip without consuming if report_hint fired on the same correction/tick.
+        assert!(!st.take_star_hint(true));
+        assert!(!st.star_hint_shown);
+
+        // Triggers once when no other hint fired.
+        assert!(st.take_star_hint(false));
+        assert!(st.star_hint_shown);
+
+        // Never fires a second time.
+        st.correction_count = 50;
+        assert!(!st.take_star_hint(false));
     }
 }

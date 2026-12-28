@@ -200,5 +200,37 @@ jobs:
               --notes-file release-notes-header.md \
               --generate-notes
           fi
+      - name: Update Homebrew Cask on main
+        continue-on-error: true
+        run: |
+          ARM_SHA=$(awk -v f="Retype-v${VERSION}-macos-arm64.dmg" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
+          X64_SHA=$(awk -v f="Retype-v${VERSION}-macos-x64.dmg" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
+          if [ -z "$ARM_SHA" ] || [ -z "$X64_SHA" ]; then
+            echo "Skipping Cask update: missing macOS DMG checksums for v${VERSION}" >&2
+            exit 1
+          fi
+          git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" cask-repo
+          cd cask-repo
+          git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          python3 - "$VERSION" "$ARM_SHA" "$X64_SHA" <<'PY'
+          import pathlib, re, sys
+          ver, arm_sha, x64_sha = sys.argv[1:4]
+          p = pathlib.Path("Casks/retype.rb")
+          text = p.read_text(encoding="utf-8")
+          text, n_ver = re.subn(r'version\s+"[^"]+"', f'version "{ver}"', text, count=1)
+          text, n_arm = re.subn(r'arm:\s+"[0-9a-fA-F]{64}"', f'arm:   "{arm_sha}"', text, count=1)
+          text, n_x64 = re.subn(r'intel:\s+"[0-9a-fA-F]{64}"', f'intel: "{x64_sha}"', text, count=1)
+          assert n_ver == 1 and n_arm == 1 and n_x64 == 1, f"unexpected match counts: {n_ver}, {n_arm}, {n_x64}"
+          p.write_text(text, encoding="utf-8")
+          PY
+          if git diff --quiet Casks/retype.rb; then
+            echo "Casks/retype.rb is already up to date for v${VERSION}"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/retype.rb
+          git commit -m "chore: update Homebrew Cask to v${VERSION} [skip ci]"
+          git push origin HEAD:main
       - name: Trigger site deploy to sync version.json
         run: gh workflow run deploy.yml -R "${GITHUB_REPOSITORY}" --ref main

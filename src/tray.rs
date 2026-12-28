@@ -47,10 +47,12 @@ pub const ID_OPEN_ACCESSIBILITY: i32 = 9;
 pub const ID_REPORT_SETTINGS: i32 = 10;
 pub const ID_UPDATE_AVAILABLE: i32 = 11;
 pub const ID_CHECK_UPDATES: i32 = 12;
+pub const ID_STAR_GITHUB: i32 = 13;
 pub const ID_LAYOUT_SWITCHING: i32 = 14;
 pub const ID_HOTKEY_BASE: i32 = 100; // 100 + index in TOGGLE_HOTKEY_OPTIONS
 
 const LAYOUT_SWITCHING_LABEL: &str = "Switch Hebrew / English Automatically";
+const STAR_GITHUB_LABEL: &str = "Star on GitHub";
 
 /// Snapshot of daemon state rendered by the native tray menu and status indicator.
 #[derive(Debug, Clone, PartialEq)]
@@ -114,6 +116,7 @@ pub struct TrayController {
     pub set_auto_report_on_edit: Option<Arc<dyn Fn(bool) + Send + Sync>>,
     pub open_update_url: Option<Arc<dyn Fn() + Send + Sync>>,
     pub check_for_updates: Option<Arc<dyn Fn() + Send + Sync>>,
+    pub open_github_url: Option<Arc<dyn Fn() + Send + Sync>>,
 }
 
 impl TrayController {
@@ -165,6 +168,12 @@ impl TrayController {
             }
             ID_CHECK_UPDATES => {
                 if let Some(ref f) = self.check_for_updates {
+                    f();
+                }
+                false
+            }
+            ID_STAR_GITHUB => {
+                if let Some(ref f) = self.open_github_url {
                     f();
                 }
                 false
@@ -495,6 +504,16 @@ pub fn build_menu_entries(ctrl: &TrayController, st: &TrayState) -> Vec<TrayMenu
         entries.push(TrayMenuEntry {
             id: ID_CHECK_UPDATES,
             label: "Check for Updates…".to_string(),
+            enabled: true,
+            checked: None,
+            is_separator: false,
+            children: Vec::new(),
+        });
+    }
+    if ctrl.open_github_url.is_some() {
+        entries.push(TrayMenuEntry {
+            id: ID_STAR_GITHUB,
+            label: STAR_GITHUB_LABEL.to_string(),
             enabled: true,
             checked: None,
             is_separator: false,
@@ -1157,6 +1176,9 @@ mod mac_tray {
                 if self.ctrl.check_for_updates.is_some() {
                     self.add_item(ID_CHECK_UPDATES, "Check for Updates…", menu, true);
                 }
+                if self.ctrl.open_github_url.is_some() {
+                    self.add_item(ID_STAR_GITHUB, STAR_GITHUB_LABEL, menu, true);
+                }
                 Self::add_sep(menu);
                 self.add_item(ID_QUIT, "Quit retype", menu, true);
             }
@@ -1728,6 +1750,10 @@ mod win_tray {
             let chk_w = to_wide("Check for Updates…");
             AppendMenuW(hmenu, MF_STRING, ID_CHECK_UPDATES as usize, chk_w.as_ptr());
         }
+        if shared.ctrl.open_github_url.is_some() {
+            let star_w = to_wide(STAR_GITHUB_LABEL);
+            AppendMenuW(hmenu, MF_STRING, ID_STAR_GITHUB as usize, star_w.as_ptr());
+        }
 
         AppendMenuW(hmenu, MF_SEPARATOR, 0, ptr::null());
         let quit_w = to_wide("Quit retype");
@@ -2085,10 +2111,12 @@ mod tests {
     fn menu_includes_update_items() {
         let clicked_update = Arc::new(AtomicBool::new(false));
         let clicked_check = Arc::new(AtomicBool::new(false));
+        let clicked_github = Arc::new(AtomicBool::new(false));
         let switching = Arc::new(AtomicBool::new(true));
         let sw = Arc::clone(&switching);
         let cu = Arc::clone(&clicked_update);
         let cc = Arc::clone(&clicked_check);
+        let cg = Arc::clone(&clicked_github);
 
         let ctrl = TrayController {
             get_state: Arc::new(|| TrayState {
@@ -2107,6 +2135,7 @@ mod tests {
             set_auto_report_on_edit: None,
             open_update_url: Some(Arc::new(move || cu.store(true, Ordering::SeqCst))),
             check_for_updates: Some(Arc::new(move || cc.store(true, Ordering::SeqCst))),
+            open_github_url: Some(Arc::new(move || cg.store(true, Ordering::SeqCst))),
         };
 
         let st = (ctrl.get_state)();
@@ -2117,6 +2146,9 @@ mod tests {
         assert!(entries
             .iter()
             .any(|e| e.id == ID_CHECK_UPDATES && e.label == "Check for Updates…"));
+        assert!(entries
+            .iter()
+            .any(|e| e.id == ID_STAR_GITHUB && e.label == "Star on GitHub"));
 
         assert!(entries
             .iter()
@@ -2126,7 +2158,9 @@ mod tests {
 
         ctrl.handle_menu_action(ID_UPDATE_AVAILABLE);
         ctrl.handle_menu_action(ID_CHECK_UPDATES);
+        ctrl.handle_menu_action(ID_STAR_GITHUB);
         assert!(clicked_update.load(Ordering::SeqCst));
         assert!(clicked_check.load(Ordering::SeqCst));
+        assert!(clicked_github.load(Ordering::SeqCst));
     }
 }

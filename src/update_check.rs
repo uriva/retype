@@ -14,6 +14,7 @@ use crate::config::VERSION;
 
 pub const DEFAULT_VERSION_URL: &str = "https://retype.uriv.me/version.json";
 pub const DEFAULT_DOWNLOAD_URL: &str = "https://github.com/uriva/retype/releases/latest";
+pub const GITHUB_REPO_URL: &str = "https://github.com/uriva/retype";
 pub const VERSION_URL_ENV_VAR: &str = "RETYPE_VERSION_URL";
 pub const NO_UPDATE_CHECK_ENV_VAR: &str = "RETYPE_NO_UPDATE_CHECK";
 
