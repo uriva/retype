@@ -1455,6 +1455,22 @@ impl LanguageDetector {
         }
 
         let target = best_target?;
+        let effective_ctx = if peeled_prefix && best_cur.zipf == 0.0 {
+            0
+        } else {
+            context_words
+        };
+        if !slash_prefix
+            && self.should_defer_to_minor_typo(
+                eval_keys,
+                current_layout,
+                target.zipf,
+                effective_ctx,
+                false,
+            )
+        {
+            return None;
+        }
         let prefix_out = if peeled_prefix {
             render_keystrokes(&keys[..1], target.layout)
         } else {
@@ -1470,6 +1486,61 @@ impl LanguageDetector {
                 best_cur.lm_score, target.lm_score, best_cur.zipf, target.zipf
             ),
         })
+    }
+
+    /// True when `eval_keys` is already an unambiguous high-confidence minor typo in
+    /// `current_layout` whose target word is strong enough relative to the cross-layout
+    /// candidate (`tgt_z`) that we should defer layout switching and let typo correction run.
+    fn should_defer_to_minor_typo(
+        &self,
+        eval_keys: &[KeyStroke],
+        current_layout: Layout,
+        tgt_z: f32,
+        effective_ctx: usize,
+        is_prefix: bool,
+    ) -> bool {
+        let Some(cur_typo) = self.suggest_minor_typo(eval_keys, current_layout, &[]) else {
+            return false;
+        };
+        let typo_core = strip_outer_punct(&cur_typo.to_text, current_layout);
+        let typo_z = self.wf(current_layout).zipf(typo_core);
+        if typo_z < 3.5 {
+            return false;
+        }
+        if is_prefix && tgt_z == 0.0 {
+            return true;
+        }
+        if effective_ctx >= 1 && typo_z >= tgt_z + 1.5 {
+            return true;
+        }
+        // High-confidence 1-edit/swap same-layout typo (e.g. `caht` -> `chat` z=4.57 vs `בשיא` z=4.34):
+        // require a close single-edit alignment so genuine cross-layout words still switch cleanly.
+        if typo_z >= 4.0 && eval_keys.len() >= 4 {
+            let cur_text = render_keystrokes(eval_keys, current_layout);
+            let cur_core = strip_outer_punct(&cur_text, current_layout);
+            let cur_low = if current_layout == Layout::Us {
+                cur_core.to_lowercase()
+            } else {
+                cur_core.to_string()
+            };
+            let tgt_low = if current_layout == Layout::Us {
+                typo_core.to_lowercase()
+            } else {
+                typo_core.to_string()
+            };
+            let al = crate::keyboard_align::keyboard_align(&cur_low, &tgt_low, current_layout);
+            if al.dl_ops == 1 && al.cost <= 0.60 {
+                let min_typo_z = if effective_ctx >= 1 {
+                    tgt_z - 0.35
+                } else {
+                    tgt_z
+                };
+                if typo_z >= min_typo_z {
+                    return true;
+                }
+            }
+        }
+        false
     }
 
     /// Detect a domain name typed while stuck in Hebrew layout (e.g. `דופקרערקקמץבב` -> `supergreen.cc`,
@@ -2043,20 +2114,11 @@ impl LanguageDetector {
         let lp_cur_val = lp_cur?;
 
         // Defer mid-word switch if current-layout keystrokes are already a strong same-layout minor typo
-        if !slash_prefix {
-            if let Some(cur_typo) = self.suggest_minor_typo(eval_keys, current_layout, &[]) {
-                let typo_core = strip_outer_punct(&cur_typo.to_text, current_layout);
-                let typo_z = self.wf(current_layout).zipf(typo_core);
-                if typo_z >= 3.5 {
-                    let effective_ctx = if peeled_prefix { 0 } else { context_words };
-                    if tgt_z == 0.0 {
-                        return None;
-                    }
-                    if effective_ctx >= 1 && typo_z >= tgt_z + 1.5 {
-                        return None;
-                    }
-                }
-            }
+        let effective_ctx = if peeled_prefix { 0 } else { context_words };
+        if !slash_prefix
+            && self.should_defer_to_minor_typo(eval_keys, current_layout, tgt_z, effective_ctx, true)
+        {
+            return None;
         }
 
         let prefix_out = if peeled_prefix {
@@ -2249,5 +2311,57 @@ impl LanguageDetector {
     ) -> bool {
         self.back_correct_keys(keys, from_layout, to_layout, true, 0, None)
             .is_some()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::path::PathBuf;
+
+    use rustc_hash::FxHashSet;
+
+    use super::*;
+
+    fn test_detector() -> LanguageDetector {
+        let mdir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models");
+        LanguageDetector::load(&mdir, 2, FxHashSet::default()).expect("load detector models")
+    }
+
+    #[test]
+    fn defers_us_to_il_switch_for_strong_same_layout_minor_typo() {
+        let det = test_detector();
+        let layouts = [Layout::Us, Layout::Il];
+        let ks = string_to_keystrokes("caht", Layout::Us).unwrap();
+
+        for ctx in [0, 1, 3] {
+            assert!(
+                det.detect_switch(&ks, Layout::Us, &layouts, ctx).is_none(),
+                "detect_switch must defer `caht` to same-layout typo `chat` (ctx={ctx})"
+            );
+            assert!(
+                det.detect_prefix(&ks, Layout::Us, &layouts, ctx).is_none(),
+                "detect_prefix must defer `caht` to same-layout typo `chat` (ctx={ctx})"
+            );
+        }
+
+        let td = det
+            .suggest_minor_typo(&ks, Layout::Us, &[])
+            .expect("`caht` should fix to `chat`");
+        assert_eq!(td.to_text, "chat");
+
+        // Genuine Hebrew words typed in US layout still switch cleanly at ctx=0.
+        for (us_keys, expected_he) in [
+            ("akuo", "שלום"),
+            ("euk", "קול"),
+            ("vrn,", "הרמת"),
+            ("knru,", "למרות"),
+        ] {
+            let k = string_to_keystrokes(us_keys, Layout::Us).unwrap();
+            let sw = det
+                .detect_switch(&k, Layout::Us, &layouts, 0)
+                .unwrap_or_else(|| panic!("expected US->IL switch for {us_keys:?}"));
+            assert_eq!(sw.to_layout, Layout::Il);
+            assert_eq!(sw.to_text, expected_he);
+        }
     }
 }

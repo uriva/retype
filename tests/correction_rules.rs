@@ -526,3 +526,192 @@ fn phase1_long_multiedit_cross_space_split_edit_and_punct_rollover() {
         assert_ne!(td.to_text, "during", "currinyg must never be hijacked to during in ctx");
     }
 }
+
+#[test]
+fn timed_oov_contractions_hyphens_split_swap_echo_and_trigram_guards() {
+    use retype::detector_space_ctx::suggest_trigram_context_typo;
+    use retype::timing::{TimedKey, WordTiming};
+
+    let det = detector();
+
+    let make_word_timing = |word: &str, ikis: &[u64], holds: &[Option<u64>]| -> WordTiming {
+        let ks = string_to_keystrokes(word, Layout::Us).unwrap();
+        let mut keys = Vec::new();
+        let mut t_us = 1_000_000u64;
+        for (i, k) in ks.iter().enumerate() {
+            if i > 0 {
+                t_us += ikis[i - 1] * 1000;
+            }
+            let mut tk = TimedKey::new(k.code, k.shift, t_us);
+            if let Some(Some(h)) = holds.get(i) {
+                tk.up_us = Some(t_us + h * 1000);
+            }
+            keys.push(tk);
+        }
+        WordTiming::new(keys, Some(t_us + 80_000), 100.0, Some(100.0), None)
+    };
+
+    // 1. Timed edit-site rollover in `resolve_oov` disambiguates 4-char low-Zipf web-noise
+    //    (`what to saty` -> `say` with 6ms `t-y` rollover, while clean steady timing stays safe).
+    {
+        let prev: Vec<String> = ["she", "forgot", "what"]
+            .iter()
+            .map(|s| (*s).to_string())
+            .collect();
+        let pk = string_to_keystrokes("to", Layout::Us).unwrap();
+        let ck = string_to_keystrokes("saty", Layout::Us).unwrap();
+        let t_mash = make_word_timing("saty", &[260, 185, 6], &[Some(200), Some(180), None, Some(95)]);
+        let t_clean = make_word_timing("saty", &[110, 105, 115], &[Some(90), Some(90), Some(90), Some(90)]);
+        let fixed = det.suggest_context_typo_timed(&pk, &ck, Layout::Us, &prev, None, Some(&t_mash));
+        assert_eq!(fixed.map(|(d, p)| (d.to_text, p)), Some(("say".to_string(), false)));
+        assert!(
+            det.suggest_context_typo_timed(&pk, &ck, Layout::Us, &prev, None, Some(&t_clean))
+                .is_none(),
+            "clean steady timing must not over-correct 4-char low-Zipf token"
+        );
+    }
+
+    // 2. Contextual contraction internal echo (`ist's` -> `it's`, `thast's` -> `that's`)
+    //    while strictly preserving real English possessives (including `hue's`).
+    for (prev, last, typed, expected) in [
+        (&["i", "think"][..], "that", "ist's", "it's"),
+        (&["we"][..], "think", "thast's", "that's"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(last, Layout::Us).unwrap();
+        let ck = string_to_keystrokes(typed, Layout::Us).unwrap();
+        let fix = det.suggest_context_typo_timed(&pk, &ck, Layout::Us, &pv, None, None);
+        assert_eq!(
+            fix.map(|(d, p)| (d.to_text, p)),
+            Some((expected.to_string(), false)),
+            "{last} {typed}"
+        );
+    }
+    for (prev, last, poss) in [
+        (&["check", "the"][..], "where", "list's"),
+        (&["check", "the"][..], "where", "artist's"),
+        (&["check", "the"][..], "where", "fist's"),
+        (&["check", "the"][..], "where", "guest's"),
+        (&["check", "the"][..], "where", "host's"),
+        (&["check", "the"][..], "where", "post's"),
+        (&["check", "the"][..], "where", "cost's"),
+        (&["check", "the"][..], "where", "left's"),
+        (&["check", "the"][..], "where", "belt's"),
+        (&["check", "the"][..], "where", "MIT's"),
+        (&["check", "the"][..], "where", "IST's"),
+        (&["i"][..], "think", "hue's"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(last, Layout::Us).unwrap();
+        let ck = string_to_keystrokes(poss, Layout::Us).unwrap();
+        assert!(
+            det.suggest_context_typo_timed(&pk, &ck, Layout::Us, &pv, None, None)
+                .is_none(),
+            "possessive must stay untouched in context: {last} {poss}"
+        );
+    }
+
+    // 3. `resolve_oov` cliff smoothings: 6-char 2-edit (`bttere` -> `better`),
+    //    7->6 low-cost 3-op (`misewsd` -> `missed`), long prefix truncation (`understan` -> `understand`).
+    for (prev, last, typed, expected) in [
+        (&["tell", "us", "if"][..], "it's", "bttere", "better"),
+        (&["perhaps"][..], "i", "misewsd", "missed"),
+        (&["they", "never"][..], "really", "understan", "understand"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(last, Layout::Us).unwrap();
+        let ck = string_to_keystrokes(typed, Layout::Us).unwrap();
+        let fix = det.suggest_context_typo_timed(&pk, &ck, Layout::Us, &pv, None, None);
+        assert_eq!(
+            fix.map(|(d, p)| (d.to_text, p)),
+            Some((expected.to_string(), false)),
+            "{last} {typed}"
+        );
+    }
+
+    // 4. 4-char low-Zipf cross-space trailing-letter echo (`app pand` -> `app and`),
+    //    while preserving real 4-char words.
+    {
+        let prev: Vec<String> = ["install", "the", "new"].iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes("app", Layout::Us).unwrap();
+        let ck = string_to_keystrokes("pand", Layout::Us).unwrap();
+        let fix = det.suggest_space_shift_typo_timed(&pk, &ck, Layout::Us, &prev, None, None);
+        assert_eq!(fix.map(|d| d.to_text).as_deref(), Some("app and"));
+
+        let ck_safe = string_to_keystrokes("plan", Layout::Us).unwrap();
+        assert!(
+            det.suggest_space_shift_typo_timed(&pk, &ck_safe, Layout::Us, &prev, None, None)
+                .is_none()
+        );
+    }
+
+    // 5. Hyphenated prose compound 1-edit fix (`eruslt-based` -> `result-based`, `well-knwon` -> `well-known`)
+    //    while excluding CLI flags, code tokens, and valid compounds.
+    for (bad, good) in [
+        ("eruslt-based", "result-based"),
+        ("well-knwon", "well-known"),
+        ("proejct-wide", "project-wide"),
+    ] {
+        let ks = string_to_keystrokes(bad, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(good),
+            "{bad}"
+        );
+    }
+    for safe_hyph in [
+        "--dry-run", "--no-verify", "utf-8", "well-known", "x-ray", "foo-bar", "pre-commit",
+        "anti-virus", "kebab-case", "role-play", "self-hosted", "open-source",
+    ] {
+        let ks = string_to_keystrokes(safe_hyph, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "hyphenated token must stay untouched: {safe_hyph}"
+        );
+    }
+
+    // 6. Bounded missing-space + 1-swap (`i'm notusre` -> `not sure`, `i want tohlep` -> `to help`).
+    for (prev, merged, expected) in [
+        (&["i'm"][..], "notusre", "not sure"),
+        (&["i", "want"][..], "tohlep", "to help"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let ks = string_to_keystrokes(merged, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_missing_space_typo_timed(&ks, Layout::Us, &pv, None)
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(expected),
+            "{merged}"
+        );
+    }
+
+    // 7. Trigram leading-slip 3->2 into top function words (`sure sif it's` -> `if`, `for you wto look` -> `to`)
+    //    while protecting real 3-char words and tech acronyms.
+    for (prev, typed, next, expected) in [
+        (&["we", "are", "not", "sure"][..], "sif", "it's", "if it's"),
+        (&["here", "is", "a", "link", "for", "you"][..], "wto", "look", "to look"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(typed, Layout::Us).unwrap();
+        let nk = string_to_keystrokes(next, Layout::Us).unwrap();
+        assert_eq!(
+            suggest_trigram_context_typo(&det, &pk, &nk, Layout::Us, &pv)
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(expected),
+            "{typed}"
+        );
+    }
+    for safe3 in ["git", "cli", "sdk", "api", "sql", "cpu", "gif", "bin", "kit", "wit", "tin", "cat"] {
+        let pv: Vec<String> = ["i'm", "not", "sure"].iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(safe3, Layout::Us).unwrap();
+        let nk = string_to_keystrokes("it's", Layout::Us).unwrap();
+        assert!(
+            suggest_trigram_context_typo(&det, &pk, &nk, Layout::Us, &pv).is_none(),
+            "3-char word/acronym must stay untouched in trigram: {safe3}"
+        );
+    }
+}

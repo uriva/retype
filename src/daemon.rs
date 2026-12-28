@@ -293,6 +293,12 @@ pub struct RetypeDaemon {
     /// Remaining backspaces needed to finish erasing `prev_word_entry` after backspacing across its
     /// trailing space, so deleting a just-typed word+space returns cleanly to an unpoisoned boundary.
     poison_undo_rem: Option<usize>,
+    /// Words completed on the current line since a known clean boundary (`Some(0)` at init, after
+    /// Enter, or after Ctrl+A+Backspace; `None` once cursor position is unknown after navigation).
+    line_words_from_start: Option<usize>,
+    /// Extra empty-buffer Backspaces tolerated at a known empty line/field boundary without
+    /// re-poisoning `buf_poisoned` (e.g. mashing 1 extra Backspace at line start).
+    clean_bs_grace: u8,
     just_selected_all: bool,
     ctrl_had_partial_word: bool,
     mid_switched: bool,
@@ -367,6 +373,8 @@ impl RetypeDaemon {
             last_trigger_down_us: None,
             buf_poisoned: false,
             poison_undo_rem: None,
+            line_words_from_start: Some(0),
+            clean_bs_grace: 0,
             just_selected_all: false,
             ctrl_had_partial_word: false,
             mid_switched: false,
@@ -815,9 +823,11 @@ impl RetypeDaemon {
                 let core = strip_outer_punct(w, cur_layout);
                 !core.is_empty()
                     && match cur_layout {
-                        Layout::Us => core
-                            .chars()
-                            .all(|c| c.is_ascii_alphabetic() || c == '\''),
+                        Layout::Us => {
+                            core.chars()
+                                .all(|c| c.is_ascii_alphabetic() || c == '\'' || c == '-')
+                                && core.chars().any(|c| c.is_ascii_alphabetic())
+                        }
                         Layout::Il => core
                             .chars()
                             .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
@@ -1248,6 +1258,7 @@ impl RetypeDaemon {
                 backend.invalidate_layout_cache();
             }
             self.clear_word();
+            self.clean_bs_grace = 0;
             self.prev_word_entry = None;
             self.prev_word_timing = None;
             self.last_trigger_down_us = None;
@@ -1257,10 +1268,13 @@ impl RetypeDaemon {
                     self.ctrl_had_partial_word = false;
                 } else {
                     let _ = self.prev_words.pop_back();
+                    self.line_words_from_start =
+                        self.line_words_from_start.map(|n| n.saturating_sub(1));
                 }
             } else {
                 self.ctrl_had_partial_word = false;
                 self.prev_words.clear();
+                self.line_words_from_start = None;
             }
         }
 
@@ -1343,6 +1357,8 @@ impl RetypeDaemon {
                     self.just_selected_all = false;
                     self.buf_poisoned = false;
                     self.poison_undo_rem = None;
+                    self.line_words_from_start = Some(0);
+                    self.clean_bs_grace = u8::MAX;
                     self.prev_words.clear();
                     self.prev_word_entry = None;
                     self.prev_word_timing = None;
@@ -1356,10 +1372,19 @@ impl RetypeDaemon {
                         self.prev_word_timing = None;
                         self.prev_ambig_words.clear();
                         let _ = self.prev_words.pop_back();
+                        self.line_words_from_start =
+                            self.line_words_from_start.map(|n| n.saturating_sub(1));
+                        if self.line_words_from_start == Some(0) {
+                            self.clean_bs_grace = 2;
+                        }
                     } else {
                         self.poison_undo_rem = Some(rem - 1);
                         self.buf_poisoned = true;
                     }
+                } else if !self.buf_poisoned && self.clean_bs_grace > 0 {
+                    // Absorb extra Backspaces right after erasing back to an empty line/field start
+                    // without re-poisoning the next word.
+                    self.clean_bs_grace = self.clean_bs_grace.saturating_sub(1);
                 } else {
                     if !self.buf_poisoned {
                         if let (Some((ref pk, ptrig, _)), Some(sp_t)) =
@@ -1392,11 +1417,24 @@ impl RetypeDaemon {
         }
 
         if is_universal_trigger(code, self.held_shift) || is_enter_key(code) {
+            self.clean_bs_grace = 0;
+            let is_enter = is_enter_key(code);
+            if is_enter {
+                self.line_words_from_start = Some(0);
+                if self.word_buf.is_empty() {
+                    self.prev_word_entry = None;
+                    self.prev_word_timing = None;
+                    self.prev_ambig_words.clear();
+                }
+            } else if !self.word_buf.is_empty() {
+                self.line_words_from_start =
+                    self.line_words_from_start.map(|n| n.saturating_add(1));
+            }
             let trigger_ks = KeyStroke::new(code, self.held_shift);
             // A withheld Enter follows the fix by itself. One the app already has may have sent
             // the text, so the word is left alone.
-            let withheld = is_enter_key(code) && backend.trigger_withheld();
-            let fixable = withheld || !(is_enter_key(code) && backend.supports_batch_replace());
+            let withheld = is_enter && backend.trigger_withheld();
+            let fixable = withheld || !(is_enter && backend.supports_batch_replace());
             let edit_trigger = (!withheld).then_some(trigger_ks);
             if code == KEY_SPACE && !self.held_shift {
                 self.last_space_at = Some(Instant::now());
@@ -1484,8 +1522,14 @@ impl RetypeDaemon {
                                         cur_timing_json.clone(),
                                     ) {
                                         let _ = self.prev_words.pop_back();
+                                        let replaced_count = td.to_text.split_whitespace().count();
                                         for tok in td.to_text.split_whitespace() {
                                             self.push_prev_word(tok.to_string());
+                                        }
+                                        if !is_enter && replaced_count == 1 {
+                                            self.line_words_from_start = self
+                                                .line_words_from_start
+                                                .map(|n| n.saturating_sub(1));
                                         }
                                     }
                                     self.forget_recent_words();
@@ -1523,8 +1567,14 @@ impl RetypeDaemon {
                                     self.prev_word_timing = None;
                                     if replaces_prev {
                                         let _ = self.prev_words.pop_back();
+                                        let replaced_count = td.to_text.split_whitespace().count();
                                         for tok in td.to_text.split_whitespace() {
                                             self.push_prev_word(tok.to_string());
+                                        }
+                                        if !is_enter && replaced_count == 1 {
+                                            self.line_words_from_start = self
+                                                .line_words_from_start
+                                                .map(|n| n.saturating_sub(1));
                                         }
                                     } else {
                                         self.push_prev_word(td.to_text);
@@ -1567,8 +1617,14 @@ impl RetypeDaemon {
                                 self.prev_ambig_words.clear();
                                 self.update_prev_word_entry(&td.to_text, trigger_ks, cur_layout);
                                 self.prev_word_timing = None;
+                                let split_count = td.to_text.split_whitespace().count();
                                 for tok in td.to_text.split_whitespace() {
                                     self.push_prev_word(tok.to_string());
+                                }
+                                if !is_enter && split_count > 1 {
+                                    self.line_words_from_start = self
+                                        .line_words_from_start
+                                        .map(|n| n.saturating_add(split_count - 1));
                                 }
                                 self.clear_word();
                             } else {
@@ -1649,6 +1705,8 @@ impl RetypeDaemon {
                 }
             }
             self.clear_word();
+            self.line_words_from_start = None;
+            self.clean_bs_grace = 0;
             self.prev_words.clear();
             self.prev_word_entry = None;
             self.prev_word_timing = None;
@@ -1664,9 +1722,11 @@ impl RetypeDaemon {
                 && self.last_key_at.is_some_and(|t| t.elapsed() >= STALE_WORD_GAP)
             {
                 self.forget_recent_words();
+                self.line_words_from_start = None;
             }
             self.just_selected_all = false;
             self.poison_undo_rem = None;
+            self.clean_bs_grace = 0;
             self.last_space_at = None;
             if !self.held_shift {
                 self.last_unshifted_sym = Some((code, Instant::now()));
@@ -1784,6 +1844,8 @@ impl RetypeDaemon {
                     self.enabled_layouts = layouts;
                     self.enabled = self.config.enabled;
                     self.clear_word();
+                    self.line_words_from_start = None;
+                    self.clean_bs_grace = 0;
                     self.prev_ambig_words.clear();
                     self.prev_word_entry = None;
                     self.prev_word_timing = None;
@@ -3696,5 +3758,85 @@ mod tests {
 
         assert_eq!(backend.layout, Layout::Ru);
         assert_eq!(backend.screen, "привет как дела привте хорошо ");
+    }
+
+    #[test]
+    fn extra_backspace_at_line_start_preserves_back_correction_while_midline_stays_poisoned() {
+        // After Enter + single word + space + 1 extra Backspace at line start, the next
+        // ambiguous Hebrew word (`בשן` for `can`) must stay eligible for back-correction
+        // when the following word (`'ק` for `we`) triggers an IL->US switch.
+        let mut daemon = make_test_daemon();
+        let mut backend = MockBackend::new(Layout::Il);
+        type_text(&mut daemon, &mut backend, "akuo");
+        daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 0), &mut backend);
+        backend.screen.clear();
+        type_text(&mut daemon, &mut backend, "i ");
+        for _ in 0..3 {
+            daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend);
+        }
+        assert!(!daemon.buf_poisoned, "1 extra BS at line start must not re-poison");
+        type_text(&mut daemon, &mut backend, "can we ");
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "can we ");
+
+        // Negative safety: mid-line extra Backspace into an earlier word MUST still poison
+        // so suffix edits like `helloteh ` are never false-corrected.
+        let mut daemon2 = make_test_daemon();
+        let mut backend2 = MockBackend::new(Layout::Us);
+        type_text(&mut daemon2, &mut backend2, "hello i ");
+        for _ in 0..3 {
+            daemon2.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend2);
+            daemon2.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend2);
+        }
+        assert!(daemon2.buf_poisoned, "mid-line extra BS must re-poison");
+        type_text(&mut daemon2, &mut backend2, "teh ");
+        assert_eq!(backend2.screen, "helloteh ");
+
+        // Negative safety: after arrow navigation (unknown cursor position), extra Backspace
+        // after erasing a word MUST still poison.
+        let mut daemon3 = make_test_daemon();
+        let mut backend3 = MockBackend::new(Layout::Us);
+        type_text(&mut daemon3, &mut backend3, "hello ");
+        daemon3.handle_event(KeyEvent::untimed(crate::keycodes::KEY_LEFT, 1), &mut backend3);
+        daemon3.handle_event(KeyEvent::untimed(crate::keycodes::KEY_LEFT, 0), &mut backend3);
+        type_text(&mut daemon3, &mut backend3, "i ");
+        for _ in 0..3 {
+            daemon3.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend3);
+            daemon3.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend3);
+        }
+        assert!(daemon3.buf_poisoned, "extra BS after arrow reset must re-poison");
+
+        // Ctrl+A followed by repeated Backspaces on the now-empty field stays unpoisoned.
+        let mut daemon4 = make_test_daemon();
+        let mut backend4 = MockBackend::new(Layout::Il);
+        daemon4.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend4);
+        daemon4.handle_event(KeyEvent::untimed(crate::keycodes::KEY_A, 1), &mut backend4);
+        daemon4.handle_event(KeyEvent::untimed(crate::keycodes::KEY_A, 0), &mut backend4);
+        daemon4.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend4);
+        for _ in 0..3 {
+            daemon4.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend4);
+            daemon4.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend4);
+        }
+        assert!(!daemon4.buf_poisoned, "repeated BS after Ctrl+A must stay unpoisoned");
+    }
+
+    #[test]
+    fn hyphenated_word_preserves_us_context_and_caht_never_switches_to_hebrew() {
+        let mut daemon = make_test_daemon();
+        let mut backend = MockBackend::new(Layout::Us);
+        type_text(&mut daemon, &mut backend, "open the real-time ");
+        assert_eq!(daemon.context_word_count(Layout::Us), 3);
+        type_text(&mut daemon, &mut backend, "caht ");
+        assert_eq!(backend.layout, Layout::Us);
+        assert!(!backend.screen.contains("בשיא"), "got {:?}", backend.screen);
+
+        // Standalone `caht` defers layout switch and fixes cleanly to `chat`.
+        let mut daemon2 = make_test_daemon();
+        let mut backend2 = MockBackend::new(Layout::Us);
+        type_text(&mut daemon2, &mut backend2, "caht ");
+        assert_eq!(backend2.layout, Layout::Us);
+        assert_eq!(backend2.screen, "chat ");
     }
 }

@@ -548,6 +548,24 @@ fn zero_fp_phase1_compounds_and_punct_guards() {
         "in,to",
         "with,out",
         "v0.3.20",
+        // Real possessives & hyphenated prose/CLI/code compounds
+        "list's",
+        "artist's",
+        "fist's",
+        "guest's",
+        "host's",
+        "post's",
+        "cost's",
+        "--dry-run",
+        "utf-8",
+        "well-known",
+        "x-ray",
+        "foo-bar",
+        "pre-commit",
+        "anti-virus",
+        "self-hosted",
+        "open-source",
+        "read-only",
     ];
     assert_zero_fp_tokens(&det, "phase1-guards", &tokens);
 }

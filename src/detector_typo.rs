@@ -677,6 +677,124 @@ fn fix_en_contraction(lower: &str, is_title: bool, wf: &WordFreqTable) -> Option
     None
 }
 
+/// Candidate contractions in `EN_CONTRACTIONS` reachable by deleting a single internal
+/// non-apostrophe character that is either physically adjacent to a neighbor or echoes a
+/// character already present in the contraction (e.g. `ist's` -> `it's`, `thast's` -> `that's`).
+/// Returns `(contraction, is_echo)` pairs so callers can require an internal echo when the
+/// `'s` stem is an attested English word (protecting possessives like `hue's`).
+pub(crate) fn en_contraction_echo_candidates(lower: &str) -> Vec<(&'static str, bool)> {
+    if EN_CONTRACTIONS.contains(&lower) || lower.matches('\'').count() != 1 {
+        return Vec::new();
+    }
+    let chars: Vec<char> = lower.chars().collect();
+    let n = chars.len();
+    if !(4..=12).contains(&n) {
+        return Vec::new();
+    }
+    let mut out: Vec<(&'static str, bool)> = Vec::new();
+    for i in 1..n - 1 {
+        if chars[i] == '\'' {
+            continue;
+        }
+        let cand = splice_delete(&chars, i);
+        let Some(&matched) = EN_CONTRACTIONS.iter().find(|&&c| c == cand.as_str()) else {
+            continue;
+        };
+        let adj_left = chars[i - 1] != '\'' && keys_adjacent(chars[i], chars[i - 1], Layout::Us);
+        let adj_right = chars[i + 1] != '\'' && keys_adjacent(chars[i], chars[i + 1], Layout::Us);
+        let is_echo = matched.contains(chars[i]);
+        if adj_left || adj_right || is_echo {
+            if let Some(existing) = out.iter_mut().find(|(c, _)| *c == matched) {
+                existing.1 |= is_echo;
+            } else {
+                out.push((matched, is_echo));
+            }
+        }
+    }
+    out
+}
+
+/// Fix a high-confidence 1-edit typo on one half of a lowercase 2-part hyphenated prose compound
+/// where the other half is an attested English word (e.g. `eruslt-based` -> `result-based`),
+/// while strictly excluding CLI flags (`--no-verify`), code/digits, and valid compounds.
+#[allow(clippy::too_many_arguments)]
+fn try_hyphenated_compound_typo(
+    det: &LanguageDetector,
+    raw: &str,
+    lead: &str,
+    core: &str,
+    trail: &str,
+    lower: &str,
+    layout: Layout,
+) -> Option<TypoDecision> {
+    if layout != Layout::Us
+        || raw.starts_with('-')
+        || raw.ends_with('-')
+        || lower.matches('-').count() != 1
+        || !core.chars().all(|c| c.is_ascii_lowercase() || c == '-')
+        || det.ignore_words.contains(lower)
+        || det.ignore_words.contains(&raw.to_lowercase())
+    {
+        return None;
+    }
+    let wf = det.wf(Layout::Us);
+    if wf.zipf(lower) > 0.0 {
+        return None;
+    }
+    let (left, right) = lower.split_once('-')?;
+    if left.len() < 4 || right.len() < 3 {
+        return None;
+    }
+    let zl = wf.zipf(left);
+    let zr = wf.zipf(right);
+    let (fix_left, oov_part, valid_z) = if zl == 0.0 && zr >= 4.2 {
+        (true, left, zr)
+    } else if zr == 0.0 && zl >= 4.2 {
+        (false, right, zl)
+    } else {
+        return None;
+    };
+    if valid_z < 4.2
+        || oov_part.len() < 5
+        || det.ignore_words.contains(oov_part)
+        || compound_zipf(oov_part, Layout::Us, wf) >= 3.5
+        || is_valid_morph_form(
+            oov_part,
+            Layout::Us,
+            &det.typo_engine(Layout::Us).index.word_to_zipf,
+            false,
+        )
+    {
+        return None;
+    }
+    let oov_ks = crate::keycodes::string_to_keystrokes(oov_part, Layout::Us)?;
+    let fix = det.suggest_minor_typo(&oov_ks, Layout::Us, &[])?;
+    if !matches!(fix.kind.as_str(), "swap" | "insert" | "omit" | "repeat") {
+        return None;
+    }
+    let fz = wf.zipf(&fix.to_text);
+    let lm = det.lm(Layout::Us);
+    let dlm = lm.mean_log_prob(&fix.to_text) - lm.mean_log_prob(oov_part);
+    if fz < 4.5 || dlm < 0.70 {
+        return None;
+    }
+    let combined = if fix_left {
+        format!("{}-{right}", fix.to_text)
+    } else {
+        format!("{left}-{}", fix.to_text)
+    };
+    make_decision(
+        layout,
+        raw,
+        lead,
+        core,
+        trail,
+        &combined,
+        &fix.kind,
+        format!("typo:hyphen({}, z:0.0->{fz:.1}, Δlm:{dlm:+.2})", fix.kind),
+    )
+}
+
 #[allow(clippy::too_many_arguments)]
 fn try_context_real_word_fix(
     det: &LanguageDetector,
@@ -1059,6 +1177,15 @@ fn suggest_minor_typo_inner(
                 "contraction",
                 format!("typo:contraction({lower}->{cleaned})"),
             );
+        }
+    }
+
+    // 2-part lowercase hyphenated prose compound with a clean 1-edit typo on one OOV half
+    if layout == Layout::Us && !is_title && lower.contains('-') {
+        if let Some(hyph_dec) =
+            try_hyphenated_compound_typo(det, &raw, lead, core, trail, &lower, layout)
+        {
+            return Some(hyph_dec);
         }
     }
     if det.ignore_words.contains(&lower)
