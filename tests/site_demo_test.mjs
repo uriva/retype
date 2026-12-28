@@ -415,6 +415,25 @@ test("site/index.html structure, scripts, metadata, FAQs, CTA, and footer links"
     requireMacGatekeeperFaq: true,
   });
   assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/index.html: missing Russian language switcher link");
+  const dlSectionMatch = html.match(/<section id="download"[\s\S]*?<\/section>/);
+  assert.ok(dlSectionMatch, "site/index.html: missing download section");
+  const dlHtml = dlSectionMatch[0];
+  const dlButtonsMatch = dlHtml.match(/<div id="download-buttons"[\s\S]*?<\/div>\s*<\/div>/);
+  assert.ok(dlButtonsMatch, "site/index.html: missing #download-buttons");
+  assert.ok(
+    dlButtonsMatch[0].includes("brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype"),
+    "site/index.html: Homebrew Cask one-liner must be directly visible in #download-buttons"
+  );
+  const firstOpenMatch = dlHtml.match(/<p id="first-open-note"[\s\S]*?<\/p>/);
+  assert.ok(firstOpenMatch, "site/index.html: missing #first-open-note");
+  assert.ok(
+    firstOpenMatch[0].includes("xattr -cr /Applications/Retype.app") && firstOpenMatch[0].includes("Allow Anyway"),
+    "site/index.html: #first-open-note must surface xattr -cr /Applications/Retype.app alongside Allow Anyway"
+  );
+  assert.ok(
+    dlHtml.includes("retype test"),
+    "site/index.html: install area must mention offline retype test before granting Accessibility permission"
+  );
   const footerMatch = html.match(/<footer[\s\S]*?<\/footer>/);
   assert.ok(footerMatch, "site/index.html: missing footer");
   assert.ok(footerMatch[0].includes('href="/alternatives/"'), "site/index.html: footer missing /alternatives/ link");
@@ -471,7 +490,7 @@ test("site/he/index.html structure, scripts, metadata, FAQs, Hebrew keywords, an
 });
 
 test("site/alternatives/index.html structure, comparison table, SEO metadata, and zero em dashes", () => {
-  const { html } = validateHtmlPage("site/alternatives/index.html", {
+  const { html, appSchema } = validateHtmlPage("site/alternatives/index.html", {
     canonical: "https://retype.uriv.me/alternatives/",
     hreflangs: {
       en: "https://retype.uriv.me/alternatives/",
@@ -483,15 +502,22 @@ test("site/alternatives/index.html structure, comparison table, SEO metadata, an
     forbidEmDash: true,
   });
 
+  assert.ok(Array.isArray(appSchema.inLanguage) && appSchema.inLanguage.includes("ru"), "site/alternatives/index.html: JSON-LD inLanguage must include ru");
+  assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/alternatives/index.html: missing Russian language switcher link");
+  assert.ok(html.includes("brew tap uriva/retype https://github.com/uriva/retype"), "site/alternatives/index.html: missing Homebrew Cask command");
+  for (const stale of ["focuses today on English/Hebrew", "focuses on English/Hebrew", "need built-in Russian", "like Cyrillic and Arabic"]) {
+    assert.ok(!html.includes(stale), `site/alternatives/index.html: stale no-Russian claim "${stale}"`);
+  }
+
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/alternatives/index.html: missing comparison table");
-  for (const tool of ["Punto Switcher", "Kavanati", "Boomkey", "Unfumble", "LangOver", "הפוך על הפוך"]) {
+  for (const tool of ["Punto Switcher", "Caramba Switcher", "Kavanati", "Boomkey", "Unfumble", "LangOver", "הפוך על הפוך"]) {
     assert.ok(tableMatch[0].includes(tool), `EN alternatives table missing ${tool}`);
   }
 });
 
 test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SEO metadata, and zero em dashes", () => {
-  const { html } = validateHtmlPage("site/he/alternatives/index.html", {
+  const { html, appSchema } = validateHtmlPage("site/he/alternatives/index.html", {
     canonical: "https://retype.uriv.me/he/alternatives/",
     hreflangs: {
       en: "https://retype.uriv.me/alternatives/",
@@ -504,21 +530,31 @@ test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SE
     forbidEmDash: true,
   });
 
+  assert.ok(Array.isArray(appSchema.inLanguage) && appSchema.inLanguage.includes("ru"), "site/he/alternatives/index.html: JSON-LD inLanguage must include ru");
+  assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/he/alternatives/index.html: missing Russian language switcher link");
+  assert.ok(html.includes("brew tap uriva/retype https://github.com/uriva/retype"), "site/he/alternatives/index.html: missing Homebrew Cask command");
+  for (const stale of ["מתמקד כיום בהחלפה אוטומטית בין עברית לאנגלית", "צריכים מהקופסה רוסית"]) {
+    assert.ok(!html.includes(stale), `site/he/alternatives/index.html: stale no-Russian claim "${stale}"`);
+  }
+
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/he/alternatives/index.html: missing comparison table");
-  for (const tool of ["הפוך על הפוך", "כוונתי (Kavanati)", "Punto Switcher", "Unfumble", "Boomkey"]) {
+  for (const tool of ["הפוך על הפוך", "כוונתי (Kavanati)", "Punto Switcher", "Caramba Switcher", "Unfumble", "Boomkey"]) {
     assert.ok(tableMatch[0].includes(tool), `HE alternatives table missing ${tool}`);
   }
 });
 
 test("site/linux/index.html structure, Wayland/evdev/uinput copy, SEO metadata, and zero em dashes", () => {
-  const { html } = validateHtmlPage("site/linux/index.html", {
+  const { html, appSchema } = validateHtmlPage("site/linux/index.html", {
     canonical: "https://retype.uriv.me/linux/",
     starCtaText: "<span>Star on GitHub</span>",
     forbidEmDash: true,
   });
 
-  for (const term of ["Wayland", "X11", "evdev", "uinput", "xdotool", "curl -fsSL https://retype.uriv.me/install.sh | sh"]) {
+  assert.ok(Array.isArray(appSchema.inLanguage) && appSchema.inLanguage.includes("ru"), "site/linux/index.html: JSON-LD inLanguage must include ru");
+  assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/linux/index.html: missing Russian language switcher link");
+  assert.ok(!html.includes("Use retype with English alone or English + Hebrew."), "site/linux/index.html: stale English/Hebrew-only copy");
+  for (const term of ["Wayland", "X11", "evdev", "uinput", "xdotool", "ЙЦУКЕН", "curl -fsSL https://retype.uriv.me/install.sh | sh"]) {
     assert.ok(html.includes(term), `site/linux/index.html missing "${term}"`);
   }
 });
@@ -844,4 +880,135 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     firstBtn.click();
     assert.equal(banner.hidden, true, `${relPath}: banner should stay hidden after dismiss`);
   }
+});
+
+test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on macOS tab", async () => {
+  const macPages = [
+    "site/index.html",
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+  ];
+  for (const relPath of macPages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts[scripts.length - 1][1];
+    const byId = new Map();
+    function makeEl(tag = "div") {
+      const listeners = {};
+      return {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        href: "",
+        title: "",
+        value: "",
+        textContent: "",
+        _innerHTML: "",
+        get innerHTML() {
+          return this._innerHTML;
+        },
+        set innerHTML(v) {
+          this._innerHTML = String(v);
+          if (v === "") this.children = [];
+        },
+        hidden: false,
+        dataset: {},
+        style: {},
+        children: [],
+        attrs: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        removeAttribute(k) {
+          delete this.attrs[k];
+        },
+        addEventListener(ev, fn) {
+          (listeners[ev] ||= []).push(fn);
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+          if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+          return null;
+        },
+        getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+      };
+    }
+    const getEl = (id) => {
+      if (!byId.has(id)) {
+        const el = makeEl("div");
+        el.id = id;
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    };
+    const sandbox = {
+      console,
+      URL,
+      URLSearchParams,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      Promise,
+      Date,
+      Math,
+      JSON,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+      navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+      window: {
+        location: { search: "" },
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl("meta"),
+        querySelectorAll: () => [],
+        addEventListener() {},
+        createElement: (tag) => makeEl(tag),
+      },
+      fetch: async () => ({ ok: false }),
+    };
+
+    vm.runInNewContext(mainScript, sandbox);
+    const dlContainer = byId.get("download-buttons");
+    const firstOpenNote = byId.get("first-open-note");
+    const dlBtns = dlContainer.children.filter((c) => c.className.includes("dl-btn"));
+    const brewBox = dlContainer.children.find((c) => c.className === "quick-cmd-box");
+    assert.equal(dlBtns.length, 2, `${relPath}: expected Apple Silicon + Intel .dmg buttons`);
+    assert.equal(dlContainer.className, "dl-grid", `${relPath}: 2 macOS .dmg buttons must stay side-by-side in dl-grid`);
+    assert.ok(brewBox, `${relPath}: expected visible Homebrew quick-cmd-box on macOS tab`);
+    const brewCode = brewBox.children.find((c) => c.className.includes("quick-cmd-code"));
+    assert.equal(
+      brewCode?.textContent,
+      "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
+      `${relPath}: unexpected Homebrew Cask command`
+    );
+    assert.ok(
+      firstOpenNote.innerHTML.includes("xattr -cr /Applications/Retype.app") &&
+        firstOpenNote.innerHTML.includes("Allow Anyway"),
+      `${relPath}: macOS firstOpenHtml must surface xattr -cr /Applications/Retype.app alongside Allow Anyway`
+    );
+  }
+});
+
+test("README.md Quick Install exposes Homebrew Cask inline and reflects EN/HE/RU pre-warming", () => {
+  const readme = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  const quickInstallMatch = readme.match(/## Quick Install[\s\S]*?## Security & Privacy/);
+  assert.ok(quickInstallMatch, "README.md: missing Quick Install section");
+  assert.ok(
+    quickInstallMatch[0].includes("`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype`"),
+    "README.md: Quick Install table must show inline Homebrew Cask command"
+  );
+  assert.ok(
+    readme.includes("English, Hebrew, and Russian prefix indexes"),
+    "README.md: startup pre-warming line must reflect English, Hebrew, and Russian"
+  );
 });
