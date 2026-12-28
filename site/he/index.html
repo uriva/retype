@@ -1104,6 +1104,121 @@
         border-color: var(--invert-bg-hover);
       }
 
+      .post-dl-banner[hidden],
+      .post-dl-brew[hidden] {
+        display: none;
+      }
+
+      .post-dl-banner {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        padding: 0.7rem 0.82rem;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+      }
+
+      .post-dl-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.6rem;
+      }
+
+      .post-dl-msg {
+        margin: 0;
+        font-size: 0.76rem;
+        line-height: 1.54;
+        color: var(--text-sub);
+      }
+
+      .post-dl-dismiss {
+        flex-shrink: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 1rem;
+        line-height: 1;
+        padding: 0.08rem 0.25rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .post-dl-dismiss:hover {
+        color: var(--heading);
+        background: var(--surface-hover);
+      }
+
+      .post-dl-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .post-dl-star-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        padding: 0.38rem 0.72rem;
+        border-radius: 8px;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-size: 0.76rem;
+        font-weight: 500;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .post-dl-star-btn:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .post-dl-brew {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        padding-top: 0.48rem;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .post-dl-brew-label {
+        font-size: 0.71rem;
+        color: var(--text-muted);
+      }
+
+      .post-dl-brew-box {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.34rem 0.42rem 0.34rem 0.65rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        min-width: 0;
+        direction: ltr;
+      }
+
+      .post-dl-brew-code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.7rem;
+        line-height: 1.4;
+        color: var(--text-code);
+        text-align: left;
+        scrollbar-width: none;
+      }
+
+      .post-dl-brew-code::-webkit-scrollbar {
+        display: none;
+      }
+
       .dl-disclosure {
         padding-top: 0.65rem;
         border-top: 1px solid var(--border-subtle);
@@ -1813,6 +1928,36 @@
                 </a>
               </div>
 
+              <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
+                <div class="post-dl-top">
+                  <p id="post-dl-msg" class="post-dl-msg">
+                    ההורדה התחילה. אם Retype חוסכת לכם הקלדות מחדש, כוכב ב-GitHub עוזר לעוד אנשים למצוא אותה.
+                  </p>
+                  <button id="post-dl-dismiss" class="post-dl-dismiss" type="button" aria-label="סגירה">&times;</button>
+                </div>
+                <div class="post-dl-actions">
+                  <a
+                    id="post-dl-star-link"
+                    class="post-dl-star-btn"
+                    href="https://github.com/uriva/retype"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    <span>כוכב ב-GitHub</span>
+                  </a>
+                </div>
+                <div id="post-dl-brew" class="post-dl-brew" hidden>
+                  <span class="post-dl-brew-label">מעדיפים Homebrew?</span>
+                  <div class="post-dl-brew-box">
+                    <code class="post-dl-brew-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+                    <button id="post-dl-brew-copy" class="mini-copy-btn" type="button">העתקה</button>
+                  </div>
+                </div>
+              </div>
+
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
                   פותחים את קובץ ה-<code>.dmg</code>, גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים &mdash; בלי טרמינל. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> ואז מאשרים Accessibility.
@@ -2199,9 +2344,54 @@
       const heroDownloadBtn = document.getElementById("hero-download-btn");
       const heroDownloadLabel = document.getElementById("hero-download-label");
       const installCard = document.getElementById("download");
+      const postDlBannerEl = document.getElementById("post-download-star");
+      const postDlMsgEl = document.getElementById("post-dl-msg");
+      const postDlDismissBtn = document.getElementById("post-dl-dismiss");
+      const postDlBrewEl = document.getElementById("post-dl-brew");
+      const postDlBrewCopyBtn = document.getElementById("post-dl-brew-copy");
+      const BREW_INSTALL_CMD = "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype";
       const tabs = document.querySelectorAll(".os-tab");
       let activeOs = "mac";
       let latestRelease = null;
+      let postDlDismissed = false;
+
+      function syncPostDownloadBrew() {
+        if (postDlBrewEl) {
+          postDlBrewEl.hidden = activeOs !== "mac";
+        }
+      }
+
+      function showPostDownloadBanner(triggerKind) {
+        if (!postDlBannerEl || postDlDismissed) return;
+        if (postDlMsgEl) {
+          postDlMsgEl.textContent =
+            triggerKind === "copy"
+              ? "פקודת ההתקנה הועתקה. אם Retype חוסכת לכם הקלדות מחדש, כוכב ב-GitHub עוזר לעוד אנשים למצוא אותה."
+              : "ההורדה התחילה. אם Retype חוסכת לכם הקלדות מחדש, כוכב ב-GitHub עוזר לעוד אנשים למצוא אותה.";
+        }
+        syncPostDownloadBrew();
+        postDlBannerEl.hidden = false;
+      }
+
+      if (postDlDismissBtn && postDlBannerEl) {
+        postDlDismissBtn.addEventListener("click", () => {
+          postDlDismissed = true;
+          postDlBannerEl.hidden = true;
+        });
+      }
+      if (postDlBrewCopyBtn) {
+        postDlBrewCopyBtn.addEventListener("click", () => copyText(BREW_INSTALL_CMD, postDlBrewCopyBtn));
+      }
+      if (installCard) {
+        installCard.addEventListener("click", (e) => {
+          const hit =
+            e && e.target && typeof e.target.closest === "function"
+              ? e.target.closest(".dl-btn, #linux-deb-link, #linux-tar-link, .quick-copy-btn")
+              : null;
+          if (!hit) return;
+          showPostDownloadBanner(hit.classList.contains("quick-copy-btn") ? "copy" : "download");
+        });
+      }
 
       document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
@@ -2248,8 +2438,17 @@
       }
 
       function updateLinuxExtraLinks() {
+        const debLink = document.getElementById("linux-deb-link");
+        if (debLink && !debLink.dataset.starBound) {
+          debLink.dataset.starBound = "1";
+          debLink.addEventListener("click", () => showPostDownloadBanner("download"));
+        }
         const tarLink = document.getElementById("linux-tar-link");
         if (tarLink) {
+          if (!tarLink.dataset.starBound) {
+            tarLink.dataset.starBound = "1";
+            tarLink.addEventListener("click", () => showPostDownloadBanner("download"));
+          }
           const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN, "linuxTar");
           if (tarAsset && tarAsset.url) {
             tarLink.href = tarAsset.url;
@@ -2300,6 +2499,7 @@
             "</span>";
           a.querySelector(".dl-btn-title").textContent = btn.title;
           a.querySelector(".dl-btn-sub").textContent = match.sub;
+          a.addEventListener("click", () => showPostDownloadBanner("download"));
           downloadButtonsEl.appendChild(a);
         });
         if (cfg.quickCmd) {
@@ -2316,7 +2516,10 @@
           btn.className = "quick-copy-btn";
           btn.type = "button";
           btn.textContent = "העתקה";
-          btn.addEventListener("click", () => copyText(cfg.quickCmd, btn));
+          btn.addEventListener("click", () => {
+            copyText(cfg.quickCmd, btn);
+            showPostDownloadBanner("copy");
+          });
           box.appendChild(prompt);
           box.appendChild(code);
           box.appendChild(btn);
@@ -2352,6 +2555,7 @@
           t.setAttribute("aria-selected", String(on));
         });
         renderDownloadButtons(activeOs);
+        syncPostDownloadBrew();
         sourceOsLabelEl.textContent = cfg.sourceLabel;
         cmdEl.textContent = cfg.cmd;
         noteEl.textContent = cfg.note;

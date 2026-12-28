@@ -10,7 +10,9 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use crate::config::{load_ignore_words, models_dir, Config, UsageState, VERSION};
+use crate::config::{
+    load_ignore_words, models_dir, Config, UsageState, STAR_HINT_MESSAGE, VERSION,
+};
 use crate::detector::{LanguageDetector, SwitchDecision, TypoDecision};
 use crate::detector_switch::strip_outer_punct;
 use crate::keycodes::{
@@ -26,7 +28,8 @@ use crate::timing::{TimedKey, UserSpeedEstimator, WordTiming};
 use crate::tray::{TrayController, TrayHandle, TrayState};
 use crate::update_check::{
     fetch_latest_version, format_update_toast, is_newer_version, is_update_check_disabled_by_env,
-    open_download_url, DEFAULT_DOWNLOAD_URL, UPDATE_CHECK_INTERVAL_S, UPDATE_CHECK_STARTUP_DELAY_S,
+    open_download_url, DEFAULT_DOWNLOAD_URL, GITHUB_REPO_URL, UPDATE_CHECK_INTERVAL_S,
+    UPDATE_CHECK_STARTUP_DELAY_S,
 };
 
 #[derive(serde::Serialize, Clone)]
@@ -268,6 +271,7 @@ pub struct RetypeDaemon {
     edit_report_armed_at: Option<Instant>,
     last_auto_report_at: Option<Instant>,
     pending_tray_shake: bool,
+    pending_notifications: VecDeque<String>,
     flight_recorder: FlightRecorder,
     switch_count: u64,
     recent_switches: VecDeque<RecentSwitch>,
@@ -336,6 +340,7 @@ impl RetypeDaemon {
             edit_report_armed_at: None,
             last_auto_report_at: None,
             pending_tray_shake: false,
+            pending_notifications: VecDeque::new(),
             flight_recorder: FlightRecorder::new(480, 80, 60.0),
             switch_count: 0,
             recent_switches: VecDeque::with_capacity(16),
@@ -437,6 +442,21 @@ impl RetypeDaemon {
             to_text: to_text.to_string(),
             reason: reason.to_string(),
         });
+    }
+
+    pub(crate) fn maybe_trigger_star_hint(&mut self, report_hint_fired_now: bool) -> bool {
+        let mut state = self.usage_state.lock().unwrap();
+        if !state.take_star_hint(report_hint_fired_now) {
+            return false;
+        }
+        #[cfg(not(test))]
+        if let Err(err) = state.save(None) {
+            eprintln!("[WARN] Could not save usage state: {err}");
+        }
+        drop(state);
+        self.pending_notifications
+            .push_back(STAR_HINT_MESSAGE.to_string());
+        true
     }
 
     fn push_prev_word(&mut self, w: String) {

@@ -15,7 +15,7 @@
 
 | Platform | Install |
 | --- | --- |
-| **macOS (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) |
+| **macOS (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)), or install via [Homebrew](#macos-apple-silicon--intel) |
 | **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) |
 | **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
@@ -61,7 +61,12 @@ Prebuilt installers for every OS are linked in [Quick Install](#quick-install) a
 
 ### macOS (Apple Silicon & Intel)
 
-- Open **`Retype-v<version>-macos-arm64.dmg`** (Apple Silicon M1–M4) or **`Retype-v<version>-macos-x64.dmg`** (Intel), drag **Retype** into **Applications**, and launch it in the menu bar.
+- **Homebrew Cask:**
+  ```bash
+  brew tap uriva/retype https://github.com/uriva/retype
+  brew install --cask retype
+  ```
+- **Direct `.dmg` installer:** Open **`Retype-v<version>-macos-arm64.dmg`** (Apple Silicon M1–M4) or **`Retype-v<version>-macos-x64.dmg`** (Intel), drag **Retype** into **Applications**, and launch it in the menu bar.
 - **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Allow Anyway**, then grant **Accessibility** permission when prompted. If you use Hebrew layout switching, make sure your Hebrew input source is standard **Hebrew** or **Hebrew - PC** (not Hebrew - QWERTY).
 - **Portable CLI archive:** `Retype-<version>-macos-{arm64,x64}.tar.gz` (`./retype run`).
 
@@ -111,7 +116,7 @@ No administrator privileges required.
 
 Click the menu bar / system tray icon → **Check for Updates…**, or download the latest installer directly from [retype.uriv.me](https://retype.uriv.me) or [GitHub Releases](https://github.com/uriva/retype/releases/latest):
 
-- **macOS (`.dmg`):** Quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy.
+- **macOS (`.dmg` / Homebrew):** If installed via Homebrew, run `brew upgrade --cask retype`. Otherwise quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy.
 - **Windows (`Setup.exe`):** Download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
 - **Linux (`.deb`):** Download the latest `retype_<version>_amd64.deb` and install it via Software Center or `sudo apt install ./retype_<version>_amd64.deb`.
 

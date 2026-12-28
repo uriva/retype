@@ -627,3 +627,145 @@ test("Linux .deb download button wires directly to version.json assets.linuxDeb 
     assert.ok(quickBox, `${relPath}: quick-cmd-box (curl | sh) not rendered alongside .deb button`);
   }
 });
+
+test("post-download GitHub Star CTA banner stays hidden initially and reveals on download/copy clicks", async () => {
+  for (const [relPath, osUa, expectBrewVisible] of [
+    ["site/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true],
+    ["site/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
+    ["site/he/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true],
+    ["site/he/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
+  ]) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      html.includes('id="post-download-star" class="post-dl-banner" hidden'),
+      `${relPath}: post-download banner must start hidden for zero layout shift`
+    );
+    assert.ok(
+      html.includes('id="post-dl-star-link"') && html.includes('href="https://github.com/uriva/retype"'),
+      `${relPath}: missing GitHub star CTA link inside post-download banner`
+    );
+    assert.ok(
+      html.includes("brew tap uriva/retype https://github.com/uriva/retype") &&
+        html.includes("brew install --cask retype"),
+      `${relPath}: missing Homebrew Cask snippet inside post-download banner`
+    );
+
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts[scripts.length - 1][1];
+    const byId = new Map();
+    function makeEl(tag = "div") {
+      const listeners = {};
+      const el = {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        href: "",
+        title: "",
+        value: "",
+        textContent: "",
+        _innerHTML: "",
+        get innerHTML() {
+          return this._innerHTML;
+        },
+        set innerHTML(v) {
+          this._innerHTML = String(v);
+          if (v === "") this.children = [];
+        },
+        hidden: false,
+        dataset: {},
+        style: {},
+        children: [],
+        attrs: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        removeAttribute(k) {
+          delete this.attrs[k];
+        },
+        addEventListener(ev, fn) {
+          (listeners[ev] ||= []).push(fn);
+        },
+        click() {
+          (listeners.click || []).forEach((fn) => fn({ target: this }));
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+          if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+          return null;
+        },
+        getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+      };
+      return el;
+    }
+    const getEl = (id) => {
+      if (!byId.has(id)) {
+        const el = makeEl("div");
+        el.id = id;
+        if (id === "post-download-star" || id === "post-dl-brew") el.hidden = true;
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    };
+    const sandbox = {
+      console,
+      URL,
+      URLSearchParams,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      Promise,
+      Date,
+      Math,
+      JSON,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+      navigator: { userAgent: osUa, languages: ["en-US"], clipboard: { writeText: async () => {} } },
+      window: {
+        location: { search: "" },
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl("meta"),
+        querySelectorAll: () => [],
+        addEventListener() {},
+        createElement: (tag) => makeEl(tag),
+      },
+      fetch: async () => ({ ok: false }),
+    };
+
+    vm.runInNewContext(mainScript, sandbox);
+    const banner = byId.get("post-download-star");
+    const brewEl = byId.get("post-dl-brew");
+    const dismissBtn = byId.get("post-dl-dismiss");
+    const dlContainer = byId.get("download-buttons");
+
+    // Initially hidden (zero layout shift)
+    assert.equal(banner.hidden, true, `${relPath}: banner should remain hidden before download click`);
+
+    // Trigger first download button click
+    const firstBtn = dlContainer.children.find((c) => c.className.includes("dl-btn"));
+    assert.ok(firstBtn, `${relPath}: expected rendered .dl-btn`);
+    firstBtn.click();
+    assert.equal(banner.hidden, false, `${relPath}: banner should reveal after .dl-btn click`);
+    assert.equal(
+      brewEl.hidden,
+      !expectBrewVisible,
+      `${relPath} (${osUa}): unexpected Homebrew snippet visibility`
+    );
+
+    // Dismiss hides banner and keeps it dismissed
+    dismissBtn.click();
+    assert.equal(banner.hidden, true, `${relPath}: banner should hide after dismiss click`);
+    firstBtn.click();
+    assert.equal(banner.hidden, true, `${relPath}: banner should stay hidden after dismiss`);
+  }
+});
