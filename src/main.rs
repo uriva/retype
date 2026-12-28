@@ -27,7 +27,7 @@ fn print_help() {
          \x20 retype toggle|pause|resume Control running daemon\n\
          \x20 retype switching on|off    Enable or disable Hebrew/English layout switching\n\
          \x20 retype typos on|off        Enable or disable minor typo fixes\n\
-         \x20 retype updates on|off      Enable or disable periodic update checks\n\
+         \x20 retype updates on|off      Enable or disable periodic update checks (off by default)\n\
          \x20 retype reporting on|off    Enable or disable uploading PII-verified issue reports\n\
          \x20 retype hotkey [list|<id>]  Show, list, or set the pause/resume toggle hotkey\n\
          \x20 retype reports             List saved local issue reports\n\
@@ -530,7 +530,7 @@ fn cmd_status() -> ExitCode {
         return ExitCode::FAILURE;
     };
     let enabled = resp["enabled"].as_bool().unwrap_or(false);
-    let check_updates = resp["check_updates"].as_bool().unwrap_or(true);
+    let check_updates = resp["check_updates"].as_bool().unwrap_or(false);
     println!(
         "Status:       {} (pid {}, uptime {}s)",
         if enabled { "ACTIVE" } else { "PAUSED" },

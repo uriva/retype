@@ -272,6 +272,8 @@ pub struct RetypeDaemon {
     switch_count: u64,
     recent_switches: VecDeque<RecentSwitch>,
     usage_state: Arc<Mutex<UsageState>>,
+    check_updates_enabled: Arc<AtomicBool>,
+    update_checker_started: bool,
 }
 
 impl Drop for RetypeDaemon {
@@ -297,6 +299,7 @@ impl RetypeDaemon {
         let detector = LanguageDetector::load(&mdir, config.min_word_length, ignore)?;
         let enabled_layouts = Self::switch_layouts(&config);
         let enabled = config.enabled;
+        let check_updates_enabled = Arc::new(AtomicBool::new(config.check_updates));
         let usage_state = Arc::new(Mutex::new(UsageState::load(None)));
         Ok(Self {
             config,
@@ -337,6 +340,8 @@ impl RetypeDaemon {
             switch_count: 0,
             recent_switches: VecDeque::with_capacity(16),
             usage_state,
+            check_updates_enabled,
+            update_checker_started: false,
         })
     }
 
@@ -454,11 +459,16 @@ impl RetypeDaemon {
         }
     }
 
-    fn start_update_checker(&self) {
-        if !self.config.check_updates || is_update_check_disabled_by_env() {
+    fn start_update_checker(&mut self) {
+        if self.update_checker_started
+            || !self.config.check_updates
+            || is_update_check_disabled_by_env()
+        {
             return;
         }
+        self.update_checker_started = true;
         let running = Arc::clone(&self.running);
+        let check_updates_enabled = Arc::clone(&self.check_updates_enabled);
         let state = Arc::clone(&self.usage_state);
         thread::spawn(move || {
             let mut waited = 0.0;
@@ -470,30 +480,39 @@ impl RetypeDaemon {
                 waited += 1.0;
             }
             while running.load(Ordering::SeqCst) {
-                let now = SystemTime::now()
-                    .duration_since(UNIX_EPOCH)
-                    .map(|d| d.as_secs_f64())
-                    .unwrap_or(0.0);
-                let should_check = {
-                    let st = state.lock().unwrap();
-                    now - st.last_update_check_ts >= UPDATE_CHECK_INTERVAL_S
-                };
-                if should_check {
-                    let res = fetch_latest_version(None, 5.0, None);
-                    let mut st = state.lock().unwrap();
-                    st.last_update_check_ts = now;
-                    if res.ok {
-                        st.latest_known_version = res.latest_version.clone();
-                        st.latest_download_url = res.download_url.clone();
-                        if res.update_available && st.last_notified_version != res.latest_version {
-                            st.last_notified_version = res.latest_version.clone();
-                            let msg = format_update_toast(&res.latest_version, Some(VERSION), None, None);
-                            eprintln!("[INFO] {msg}");
-                            #[cfg(target_os = "linux")]
-                            crate::linux_io::send_desktop_notification("retype", &msg);
+                if check_updates_enabled.load(Ordering::SeqCst) {
+                    let now = SystemTime::now()
+                        .duration_since(UNIX_EPOCH)
+                        .map(|d| d.as_secs_f64())
+                        .unwrap_or(0.0);
+                    let should_check = {
+                        let st = state.lock().unwrap();
+                        now - st.last_update_check_ts >= UPDATE_CHECK_INTERVAL_S
+                    };
+                    if should_check {
+                        let res = fetch_latest_version(None, 5.0, None);
+                        let mut st = state.lock().unwrap();
+                        st.last_update_check_ts = now;
+                        if res.ok {
+                            st.latest_known_version = res.latest_version.clone();
+                            st.latest_download_url = res.download_url.clone();
+                            if res.update_available
+                                && st.last_notified_version != res.latest_version
+                            {
+                                st.last_notified_version = res.latest_version.clone();
+                                let msg = format_update_toast(
+                                    &res.latest_version,
+                                    Some(VERSION),
+                                    None,
+                                    None,
+                                );
+                                eprintln!("[INFO] {msg}");
+                                #[cfg(target_os = "linux")]
+                                crate::linux_io::send_desktop_notification("retype", &msg);
+                            }
                         }
+                        let _ = st.save(None);
                     }
-                    let _ = st.save(None);
                 }
                 for _ in 0..3600 {
                     if !running.load(Ordering::SeqCst) {
@@ -1686,6 +1705,12 @@ impl RetypeDaemon {
                 }
                 self.toggle_hotkey.reset();
                 self.report_hotkey.reset();
+                self.check_updates_enabled
+                    .store(self.config.check_updates, Ordering::SeqCst);
+                #[cfg(not(test))]
+                if self.config.check_updates {
+                    self.start_update_checker();
+                }
                 #[cfg(not(test))]
                 if let Err(err) = self.config.save() {
                     eprintln!("[WARN] Could not save config: {err}");
@@ -3408,5 +3433,32 @@ mod tests {
         assert_eq!(backend.screen, "teh");
         type_text(&mut daemon, &mut backend, " ");
         assert_eq!(backend.screen, "the ");
+    }
+
+    #[test]
+    fn updates_command_toggles_opt_in_background_checker_state() {
+        let mut daemon = make_test_daemon();
+        assert!(!daemon.config.check_updates);
+        assert!(!daemon.check_updates_enabled.load(Ordering::SeqCst));
+        assert_eq!(
+            daemon.build_status_json(Layout::Us, &[])["check_updates"],
+            serde_json::json!(false)
+        );
+
+        daemon.apply_command("updates on");
+        assert!(daemon.config.check_updates);
+        assert!(daemon.check_updates_enabled.load(Ordering::SeqCst));
+        assert_eq!(
+            daemon.build_status_json(Layout::Us, &[])["check_updates"],
+            serde_json::json!(true)
+        );
+
+        daemon.apply_command("updates off");
+        assert!(!daemon.config.check_updates);
+        assert!(!daemon.check_updates_enabled.load(Ordering::SeqCst));
+        assert_eq!(
+            daemon.build_status_json(Layout::Us, &[])["check_updates"],
+            serde_json::json!(false)
+        );
     }
 }
