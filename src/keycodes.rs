@@ -1,4 +1,4 @@
-//! Linux evdev keycodes and XKB keyboard layout mappings (US QWERTY and Hebrew SI-1452).
+//! Linux evdev keycodes and XKB keyboard layout mappings (US QWERTY, Hebrew SI-1452, and Russian ЙЦУКЕН).
 
 use rustc_hash::FxHashMap;
 
@@ -93,6 +93,7 @@ pub const BTN_MIDDLE: u16 = 274;
 pub enum Layout {
     Us,
     Il,
+    Ru,
 }
 
 impl Layout {
@@ -100,6 +101,7 @@ impl Layout {
         match self {
             Layout::Us => "us",
             Layout::Il => "il",
+            Layout::Ru => "ru",
         }
     }
 
@@ -107,6 +109,7 @@ impl Layout {
         match self {
             Layout::Us => "en",
             Layout::Il => "he",
+            Layout::Ru => "ru",
         }
     }
 
@@ -114,6 +117,7 @@ impl Layout {
         match s {
             "us" | "en" => Some(Layout::Us),
             "il" | "he" => Some(Layout::Il),
+            "ru" => Some(Layout::Ru),
             _ => None,
         }
     }
@@ -121,7 +125,7 @@ impl Layout {
     pub fn other(self) -> Self {
         match self {
             Layout::Us => Layout::Il,
-            Layout::Il => Layout::Us,
+            Layout::Il | Layout::Ru => Layout::Us,
         }
     }
 }
@@ -300,10 +304,64 @@ pub fn map_key_il(code: u16) -> Option<(char, char)> {
     })
 }
 
+pub fn map_key_ru(code: u16) -> Option<(char, char)> {
+    Some(match code {
+        KEY_GRAVE => ('ё', 'Ё'),
+        KEY_1 => ('1', '!'),
+        KEY_2 => ('2', '"'),
+        KEY_3 => ('3', '№'),
+        KEY_4 => ('4', ';'),
+        KEY_5 => ('5', '%'),
+        KEY_6 => ('6', ':'),
+        KEY_7 => ('7', '?'),
+        KEY_8 => ('8', '*'),
+        KEY_9 => ('9', '('),
+        KEY_0 => ('0', ')'),
+        KEY_MINUS => ('-', '_'),
+        KEY_EQUAL => ('=', '+'),
+        KEY_Q => ('й', 'Й'),
+        KEY_W => ('ц', 'Ц'),
+        KEY_E => ('у', 'У'),
+        KEY_R => ('к', 'К'),
+        KEY_T => ('е', 'Е'),
+        KEY_Y => ('н', 'Н'),
+        KEY_U => ('г', 'Г'),
+        KEY_I => ('ш', 'Ш'),
+        KEY_O => ('щ', 'Щ'),
+        KEY_P => ('з', 'З'),
+        KEY_LEFTBRACE => ('х', 'Х'),
+        KEY_RIGHTBRACE => ('ъ', 'Ъ'),
+        KEY_A => ('ф', 'Ф'),
+        KEY_S => ('ы', 'Ы'),
+        KEY_D => ('в', 'В'),
+        KEY_F => ('а', 'А'),
+        KEY_G => ('п', 'П'),
+        KEY_H => ('р', 'Р'),
+        KEY_J => ('о', 'О'),
+        KEY_K => ('л', 'Л'),
+        KEY_L => ('д', 'Д'),
+        KEY_SEMICOLON => ('ж', 'Ж'),
+        KEY_APOSTROPHE => ('э', 'Э'),
+        KEY_BACKSLASH => ('\\', '/'),
+        KEY_Z => ('я', 'Я'),
+        KEY_X => ('ч', 'Ч'),
+        KEY_C => ('с', 'С'),
+        KEY_V => ('м', 'М'),
+        KEY_B => ('и', 'И'),
+        KEY_N => ('т', 'Т'),
+        KEY_M => ('ь', 'Ь'),
+        KEY_COMMA => ('б', 'Б'),
+        KEY_DOT => ('ю', 'Ю'),
+        KEY_SLASH => ('.', ','),
+        _ => return None,
+    })
+}
+
 pub fn map_key(code: u16, layout: Layout) -> Option<(char, char)> {
     match layout {
         Layout::Us => map_key_us(code),
         Layout::Il => map_key_il(code),
+        Layout::Ru => map_key_ru(code),
     }
 }
 

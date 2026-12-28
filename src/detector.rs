@@ -36,8 +36,10 @@ pub struct LanguageDetector {
     pub min_word_length: usize,
     pub wf_en: WordFreqTable,
     pub wf_he: WordFreqTable,
+    pub wf_ru: Option<WordFreqTable>,
     pub lm_en: NeuralCharLM,
     pub lm_he: NeuralCharLM,
+    pub lm_ru: Option<NeuralCharLM>,
     pub ctx_en: Option<ContextGRULM>,
     pub ctx_he: Option<ContextGRULM>,
     pub typo_en: NoisyChannelTypoEngine,
@@ -77,7 +79,7 @@ fn is_url_or_code_token(s: &str) -> bool {
 fn strip_outer_punct(s: &str, layout: Layout) -> &str {
     let trim_chars: &[char] = match layout {
         Layout::Us => &['.', ',', '!', '?', ';', ':', '"', '\'', '(', ')', '[', ']', '{', '}', '<', '>', '-'],
-        Layout::Il => &['.', '!', '?', ':', '"', '(', ')', '[', ']', '{', '}', '<', '>', '-'],
+        Layout::Il | Layout::Ru => &['.', '!', '?', ':', '"', '(', ')', '[', ']', '{', '}', '<', '>', '-'],
     };
     s.trim_matches(trim_chars)
 }
@@ -91,6 +93,9 @@ fn is_valid_script(word: &str, layout: Layout) -> bool {
         Layout::Il => word
             .chars()
             .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '\'' || c == '"'),
+        Layout::Ru => word
+            .chars()
+            .all(|c| ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё' | '-')),
     }
 }
 
@@ -131,8 +136,10 @@ impl LanguageDetector {
     pub fn load(models_dir: &Path, min_word_length: usize, ignore_words: FxHashSet<String>) -> io::Result<Self> {
         let wf_en = WordFreqTable::load(&models_dir.join("wordfreq_en.bin"), "en")?;
         let wf_he = WordFreqTable::load(&models_dir.join("wordfreq_he.bin"), "he")?;
+        let wf_ru = WordFreqTable::load(&models_dir.join("wordfreq_ru.bin"), "ru").ok();
         let lm_en = NeuralCharLM::load(&models_dir.join("char_lm_en.npz"))?;
         let lm_he = NeuralCharLM::load(&models_dir.join("char_lm_he.npz"))?;
+        let lm_ru = NeuralCharLM::load(&models_dir.join("char_lm_ru.npz")).ok();
         let ctx_en = ContextGRULM::load(&models_dir.join("ctx_lm_en.npz"), "en").ok();
         let ctx_he = ContextGRULM::load(&models_dir.join("ctx_lm_he.npz"), "he").ok();
 
@@ -145,13 +152,18 @@ impl LanguageDetector {
         for (wf, layout) in [(&wf_en, Layout::Us), (&wf_he, Layout::Il)] {
             crate::detector_switch::prefix_index(wf, layout);
         }
+        if let Some(ref wf_ru_tbl) = wf_ru {
+            crate::detector_switch::prefix_index(wf_ru_tbl, Layout::Ru);
+        }
 
         Ok(Self {
             min_word_length: min_word_length.max(2),
             wf_en,
             wf_he,
+            wf_ru,
             lm_en,
             lm_he,
+            lm_ru,
             ctx_en,
             ctx_he,
             typo_en,
@@ -164,10 +176,38 @@ impl LanguageDetector {
         "Rust(CharGRU-LM + TypoMLP + ContextGRU-LM + wordfreq)"
     }
 
+    pub fn has_ru(&self) -> bool {
+        self.wf_ru.is_some() && self.lm_ru.is_some()
+    }
+
+    pub fn has_layout(&self, layout: Layout) -> bool {
+        match layout {
+            Layout::Us | Layout::Il => true,
+            Layout::Ru => self.has_ru(),
+        }
+    }
+
+    pub fn wf_opt(&self, layout: Layout) -> Option<&WordFreqTable> {
+        match layout {
+            Layout::Us => Some(&self.wf_en),
+            Layout::Il => Some(&self.wf_he),
+            Layout::Ru => self.wf_ru.as_ref(),
+        }
+    }
+
+    pub fn lm_opt(&self, layout: Layout) -> Option<&NeuralCharLM> {
+        match layout {
+            Layout::Us => Some(&self.lm_en),
+            Layout::Il => Some(&self.lm_he),
+            Layout::Ru => self.lm_ru.as_ref(),
+        }
+    }
+
     pub fn wf(&self, layout: Layout) -> &WordFreqTable {
         match layout {
             Layout::Us => &self.wf_en,
             Layout::Il => &self.wf_he,
+            Layout::Ru => self.wf_ru.as_ref().expect("Russian wordfreq model not loaded"),
         }
     }
 
@@ -175,6 +215,7 @@ impl LanguageDetector {
         match layout {
             Layout::Us => &self.lm_en,
             Layout::Il => &self.lm_he,
+            Layout::Ru => self.lm_ru.as_ref().expect("Russian CharGRU-LM model not loaded"),
         }
     }
 
@@ -182,6 +223,7 @@ impl LanguageDetector {
         match layout {
             Layout::Us => self.ctx_en.as_ref(),
             Layout::Il => self.ctx_he.as_ref(),
+            Layout::Ru => None,
         }
     }
 
@@ -189,13 +231,14 @@ impl LanguageDetector {
         match layout {
             Layout::Us => &self.typo_en,
             Layout::Il => &self.typo_he,
+            Layout::Ru => unreachable!("Russian typo engine is not enabled in layout-switching MVP"),
         }
     }
 
     /// Score a word's log-likelihood under `layout` combining CharGRU-LM + wordfreq Zipf.
     fn score_layout(&self, raw: &str, layout: Layout) -> (f32, f32, f32) {
         let core = strip_outer_punct(raw, layout);
-        let lower = if layout == Layout::Us {
+        let lower = if matches!(layout, Layout::Us | Layout::Ru) {
             core.to_lowercase()
         } else {
             core.to_string()
@@ -203,8 +246,11 @@ impl LanguageDetector {
         if !is_valid_script(&lower, layout) {
             return (-25.0, -20.0, 0.0);
         }
-        let z = self.wf(layout).zipf(&lower);
-        let lm = self.lm(layout).mean_log_prob(&lower);
+        let (Some(wf), Some(lm_model)) = (self.wf_opt(layout), self.lm_opt(layout)) else {
+            return (-25.0, -20.0, 0.0);
+        };
+        let z = wf.zipf(&lower);
+        let lm = lm_model.mean_log_prob(&lower);
         let mut score = lm + z * 0.72;
         if layout == Layout::Il && has_illegal_hebrew_sofit(&lower) {
             score -= 4.5;
@@ -250,6 +296,9 @@ impl LanguageDetector {
         prev_words: &[String],
         timing: Option<&WordTiming>,
     ) -> Option<TypoDecision> {
+        if layout == Layout::Ru {
+            return None;
+        }
         crate::detector_typo::suggest_minor_typo_extended_timed(
             self, keys, layout, prev_words, timing,
         )
@@ -272,6 +321,9 @@ impl LanguageDetector {
         prev_words: &[String],
         timing: Option<&WordTiming>,
     ) -> Option<TypoDecision> {
+        if layout == Layout::Ru {
+            return None;
+        }
         crate::detector_space_ctx::suggest_missing_space_typo_timed(
             self, keys, layout, prev_words, timing,
         )
@@ -305,6 +357,9 @@ impl LanguageDetector {
         prev_timing: Option<&WordTiming>,
         cur_timing: Option<&WordTiming>,
     ) -> Option<TypoDecision> {
+        if layout == Layout::Ru {
+            return None;
+        }
         crate::detector_space_ctx::suggest_space_shift_typo_timed(
             self,
             prev_keys,
@@ -346,6 +401,9 @@ impl LanguageDetector {
         prev_timing: Option<&WordTiming>,
         cur_timing: Option<&WordTiming>,
     ) -> Option<(TypoDecision, bool)> {
+        if layout == Layout::Ru {
+            return None;
+        }
         let mash_pairs = prev_timing
             .map(|t| t.mash_overlap_pairs())
             .unwrap_or_default();
@@ -868,6 +926,9 @@ impl LanguageDetector {
 
     /// Detect accidental-space split typos across two adjacent tokens (e.g. `i f` -> `if`, `t hing` -> `thing`).
     pub fn suggest_space_merge(&self, prev_word: &str, cur_word: &str, layout: Layout) -> Option<String> {
+        if layout == Layout::Ru {
+            return None;
+        }
         let p = prev_word.trim();
         let c = cur_word.trim();
         let p_len = p.chars().count();

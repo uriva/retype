@@ -1,12 +1,11 @@
-"""Train lightweight PyTorch Character-level GRU Language Models for English and Hebrew
+"""Train lightweight PyTorch Character-level GRU Language Models for English, Hebrew, and Russian
 from real multilingual corpus distributions (wordfreq), and export to compact NumPy .npz files
 for sub-millisecond CPU inference without PyTorch runtime overhead."""
 
 from __future__ import annotations
 
-import json
-import math
 import random
+import sys
 import time
 from pathlib import Path
 from typing import Dict, List, Tuple
@@ -17,22 +16,28 @@ import torch.nn as nn
 import torch.nn.functional as F
 import wordfreq
 
-from .keycodes import LAYOUT_IL, LAYOUT_US
-
 PAD_IDX = 0
 BOS_IDX = 1
 EOS_IDX = 2
 UNK_IDX = 3
 
+US_CHARS = (
+    "`~1!2@3#4$5%6^7&8*9(0)-_=+"
+    "qwertyuiopQWERTYUIOP[{]}"
+    "asdfghjklASDFGHJKL;:'\"\\|"
+    "zxcvbnmZXCVBNM,<.>/? "
+)
+HE_CHARS = "אבגדהוזחטיךכלםמןנסעףפץצקרשת"
+RU_CHARS = "абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ№"
 
-def build_vocab() -> Tuple[List[str], Dict[str, int]]:
-    chars = set()
-    for lo, hi in LAYOUT_US.values():
-        chars.add(lo)
-        chars.add(hi)
-    for lo, hi in LAYOUT_IL.values():
-        chars.add(lo)
-        chars.add(hi)
+
+def build_vocab(lang: str) -> Tuple[List[str], Dict[str, int]]:
+    chars = set(US_CHARS)
+    if lang == "ru":
+        chars.update(RU_CHARS)
+    else:
+        chars.update(HE_CHARS)
+    chars.discard(" ")
     vocab = ["<PAD>", "<BOS>", "<EOS>", "<UNK>"] + sorted(chars)
     char_to_idx = {ch: i for i, ch in enumerate(vocab)}
     return vocab, char_to_idx
@@ -66,6 +71,9 @@ def load_corpus_distribution(lang: str, max_words: int = 90000) -> Tuple[List[st
         elif lang == "he":
             if not all(("\u05d0" <= c <= "\u05ea") or c in ("'", '"', "-") for c in w):
                 continue
+        elif lang == "ru":
+            if not all(("\u0430" <= c <= "\u044f") or c in ("\u0451", "-") for c in w):
+                continue
         freq = wordfreq.word_frequency(w, lang)
         if freq <= 0:
             continue
@@ -93,8 +101,8 @@ def sample_batch(
     for idx in indices:
         w = words[idx]
         r = random.random()
-        # Natural capitalization in English (Hebrew has no uppercase)
-        if lang == "en" and r < 0.14 and len(w) >= 1 and "a" <= w[0] <= "z":
+        # Natural capitalization in English and Russian (Hebrew has no uppercase)
+        if lang in ("en", "ru") and r < 0.14 and len(w) >= 1 and w[0].isalpha():
             w = w[0].upper() + w[1:]
         # Natural trailing punctuation
         r2 = random.random()
@@ -143,15 +151,20 @@ def train_language(
     hidden_dim: int = 128,
 ) -> None:
     t0 = time.monotonic()
-    vocab, char_to_idx = build_vocab()
-    words, probs = load_corpus_distribution(lang)
-    print(f"[{lang}] Loaded {len(words)} corpus words (vocab={len(vocab)})")
+    vocab, char_to_idx = build_vocab(lang)
+    max_words = 120_000 if lang == "ru" else 90_000
+    words, probs = load_corpus_distribution(lang, max_words=max_words)
+    print(f"[{lang}] Loaded {len(words)} corpus words (vocab={len(vocab)})", flush=True)
 
-    torch.set_num_threads(min(8, max(1, torch.get_num_threads())))
+    # Single-threaded CPU avoids OpenMP synchronization overhead on small (128-dim) GRUs.
+    torch.set_num_threads(1)
+    seed = {"en": 42, "he": 43, "ru": 44}.get(lang, 45)
+    torch.manual_seed(seed)
+    random.seed(seed)
     model = CharGRULM(len(vocab), emb_dim=emb_dim, hidden_dim=hidden_dim)
     opt = torch.optim.AdamW(model.parameters(), lr=4e-3, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=steps, eta_min=2e-4)
-    rng = np.random.default_rng(42 if lang == "en" else 43)
+    rng = np.random.default_rng(seed)
 
     model.train()
     running_loss = 0.0
@@ -169,19 +182,20 @@ def train_language(
         if step % 300 == 0 or step == steps:
             avg = running_loss / 300 if step % 300 == 0 else running_loss / (step % 300)
             running_loss = 0.0
-            print(f"[{lang}] step {step:4d}/{steps} | loss={avg:.4f} | elapsed={time.monotonic()-t0:.1f}s")
+            print(f"[{lang}] step {step:4d}/{steps} | loss={avg:.4f} | elapsed={time.monotonic()-t0:.1f}s", flush=True)
 
     out_dir.mkdir(parents=True, exist_ok=True)
     out_path = out_dir / f"char_lm_{lang}.npz"
     export_npz(model, vocab, out_path)
     size_kb = out_path.stat().st_size / 1024
-    print(f"[{lang}] Exported {out_path} ({size_kb:.1f} KB) in {time.monotonic()-t0:.1f}s")
+    print(f"[{lang}] Exported {out_path} ({size_kb:.1f} KB) in {time.monotonic()-t0:.1f}s", flush=True)
 
 
 def main() -> None:
     models_dir = Path(__file__).resolve().parent.parent / "models"
-    train_language("en", models_dir, steps=1800)
-    train_language("he", models_dir, steps=1800)
+    langs = sys.argv[1:] or ["en", "he", "ru"]
+    for lang in langs:
+        train_language(lang, models_dir, steps=1800)
 
 
 if __name__ == "__main__":

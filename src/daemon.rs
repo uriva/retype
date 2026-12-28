@@ -230,12 +230,60 @@ impl HotkeyTracker {
     }
 }
 
+/// Resolve active layouts for wrong-layout switching from config and OS installed keyboard layouts.
+///
+/// Guarantees zero false positives for non-Russian users: `Layout::Ru` is automatically enabled
+/// ONLY when the OS reports a Russian layout installed (and Russian models are loaded), never on
+/// English-only or English+Hebrew machines.
+pub fn resolve_effective_layouts(
+    config: &Config,
+    os_sources: &[Layout],
+    has_ru_model: bool,
+) -> Vec<Layout> {
+    if !config.layout_switching {
+        return Vec::new();
+    }
+    let allowed = |l: Layout| l != Layout::Ru || has_ru_model;
+
+    if !os_sources.is_empty() {
+        // Respect an explicit single-layout restriction in config (e.g. `layouts: ["us"]`).
+        if config.layouts.len() == 1 {
+            return config
+                .layouts
+                .iter()
+                .filter_map(|s| Layout::from_code(s))
+                .filter(|&l| allowed(l))
+                .collect();
+        }
+        let mut out = Vec::with_capacity(os_sources.len());
+        for &l in os_sources {
+            if allowed(l) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+        return out;
+    }
+
+    // Fallback when OS layout enumeration is unavailable (e.g. headless tests):
+    // use configured layouts without blindly enabling Russian.
+    let mut out = Vec::with_capacity(config.layouts.len());
+    for s in &config.layouts {
+        if let Some(l) = Layout::from_code(s) {
+            if allowed(l) && !out.contains(&l) {
+                out.push(l);
+            }
+        }
+    }
+    out
+}
+
 pub struct RetypeDaemon {
     pub config: Config,
     pub detector: LanguageDetector,
     pub enabled: bool,
     pub running: Arc<AtomicBool>,
     started_at: Instant,
+    os_sources: Vec<Layout>,
     enabled_layouts: Vec<Layout>,
     word_buf: Vec<KeyStroke>,
     word_timing_buf: Vec<TimedKey>,
@@ -301,7 +349,7 @@ impl RetypeDaemon {
         let mdir = models_dir();
         let ignore = load_ignore_words();
         let detector = LanguageDetector::load(&mdir, config.min_word_length, ignore)?;
-        let enabled_layouts = Self::switch_layouts(&config);
+        let enabled_layouts = resolve_effective_layouts(&config, &[], detector.has_ru());
         let enabled = config.enabled;
         let check_updates_enabled = Arc::new(AtomicBool::new(config.check_updates));
         let usage_state = Arc::new(Mutex::new(UsageState::load(None)));
@@ -311,6 +359,7 @@ impl RetypeDaemon {
             enabled,
             running: Arc::new(AtomicBool::new(true)),
             started_at: Instant::now(),
+            os_sources: Vec::new(),
             enabled_layouts,
             word_buf: Vec::with_capacity(32),
             word_timing_buf: Vec::with_capacity(32),
@@ -772,6 +821,9 @@ impl RetypeDaemon {
                         Layout::Il => core
                             .chars()
                             .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
+                        Layout::Ru => core
+                            .chars()
+                            .all(|c| ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё')),
                     }
             })
             .count()
@@ -1674,6 +1726,8 @@ impl RetypeDaemon {
             st.latest_download_url.clone()
         };
         let upd_avail = !latest.is_empty() && is_newer_version(&latest, Some(VERSION));
+        let active_layouts: Vec<&'static str> =
+            self.enabled_layouts.iter().map(|l| l.as_str()).collect();
         serde_json::json!({
             "version": VERSION,
             "running": self.running.load(Ordering::SeqCst),
@@ -1689,7 +1743,8 @@ impl RetypeDaemon {
             "pid": std::process::id(),
             "uptime_s": self.started_at.elapsed().as_secs(),
             "current_layout": current_layout.as_str(),
-            "gnome_sources": self.config.layouts,
+            "gnome_sources": active_layouts,
+            "layouts": active_layouts,
             "switch_method": "native",
             "mode": "passthrough-rust",
             "model": self.detector.model_info(),
@@ -1702,18 +1757,29 @@ impl RetypeDaemon {
         })
     }
 
-    fn switch_layouts(config: &Config) -> Vec<Layout> {
-        if !config.layout_switching {
-            return Vec::new();
+    pub fn sync_os_layouts(&mut self, os_sources: Vec<Layout>) {
+        if os_sources == self.os_sources {
+            return;
         }
-        config.layouts.iter().filter_map(|s| Layout::from_code(s)).collect()
+        self.os_sources = os_sources;
+        let layouts = resolve_effective_layouts(&self.config, &self.os_sources, self.detector.has_ru());
+        if layouts != self.enabled_layouts {
+            self.enabled_layouts = layouts;
+            self.clear_word();
+            self.prev_ambig_words.clear();
+            self.prev_word_entry = None;
+        }
     }
 
     fn apply_command(&mut self, raw: &str) {
         match raw.trim() {
             "quit" => self.running.store(false, Ordering::SeqCst),
             cmd if self.config.apply_setting(cmd) => {
-                let layouts = Self::switch_layouts(&self.config);
+                let layouts = resolve_effective_layouts(
+                    &self.config,
+                    &self.os_sources,
+                    self.detector.has_ru(),
+                );
                 if self.enabled != self.config.enabled || layouts != self.enabled_layouts {
                     self.enabled_layouts = layouts;
                     self.enabled = self.config.enabled;
@@ -1806,6 +1872,7 @@ impl RetypeDaemon {
         let listener = bind_ipc_listener()?;
         let vkbd = VirtualKeyboard::new(self.config.key_delay_ms)?;
         let layout_mgr = GnomeLayoutTracker::new();
+        self.sync_os_layouts(layout_mgr.installed_sources());
         let mut backend = LinuxBackend {
             vkbd,
             layout_mgr,
@@ -1845,6 +1912,7 @@ impl RetypeDaemon {
 
         install_signal_handlers();
         let mut last_rescan = Instant::now();
+        let mut last_layout_sync = Instant::now();
         while self.running.load(Ordering::SeqCst) && !GLOBAL_STOP.load(Ordering::SeqCst) {
             if last_rescan.elapsed() >= Duration::from_secs(2) {
                 last_rescan = Instant::now();
@@ -1853,6 +1921,10 @@ impl RetypeDaemon {
                 {
                     backend.kb_names = monitor.devices.iter().map(|d| d.name.clone()).collect();
                 }
+            }
+            if last_layout_sync.elapsed() >= Duration::from_secs(5) {
+                last_layout_sync = Instant::now();
+                self.sync_os_layouts(backend.layout_mgr.installed_sources());
             }
             let (events, ipc_ready) = monitor.poll_events(Some(listener.as_raw_fd()), 60);
             if events.is_empty() {
@@ -1957,10 +2029,12 @@ impl RetypeDaemon {
         }
 
         let listener = bind_ipc_listener()?;
+        let layout_mgr = MacLayoutManager::new();
+        self.sync_os_layouts(layout_mgr.get_sources());
         let mut backend = MacBackend {
             monitor: MacInputMonitor::new(),
             vkbd: MacVirtualKeyboard::new(self.config.key_delay_ms),
-            layout_mgr: MacLayoutManager::new(),
+            layout_mgr,
         };
         self.start_update_checker();
         install_signal_handlers();
@@ -1968,7 +2042,12 @@ impl RetypeDaemon {
         let mut desktop = Desktop::new(self, backend.current_layout());
         eprintln!("[INFO] retype (Rust v{VERSION}) started on macOS");
         backend.monitor.set_enabled(self.enabled);
+        let mut last_layout_sync = Instant::now();
         while self.running.load(Ordering::SeqCst) && !GLOBAL_STOP.load(Ordering::SeqCst) {
+            if last_layout_sync.elapsed() >= Duration::from_secs(5) {
+                last_layout_sync = Instant::now();
+                self.sync_os_layouts(backend.layout_mgr.get_sources());
+            }
             // One at a time, so a correction can tell which events are still waiting.
             let mut next = backend.monitor.poll(Duration::from_millis(50));
             while let Some(ev) = next {
@@ -2078,17 +2157,24 @@ impl RetypeDaemon {
             ));
         }
         let requests = crate::ipc::bind_windows_listener()?;
+        let layout_mgr = WindowsLayoutManager::new();
+        self.sync_os_layouts(layout_mgr.get_sources());
         let mut backend = WinBackend {
             monitor: WindowsInputMonitor::new(self.config.accept_injected_keys),
             vkbd: WindowsVirtualKeyboard,
-            layout_mgr: WindowsLayoutManager::new(),
+            layout_mgr,
         };
         self.start_update_checker();
 
         let mut desktop = Desktop::new(self, backend.current_layout());
         eprintln!("[INFO] retype (Rust v{VERSION}) started on Windows");
         backend.monitor.set_enabled(self.enabled);
+        let mut last_layout_sync = Instant::now();
         while self.running.load(Ordering::SeqCst) {
+            if last_layout_sync.elapsed() >= Duration::from_secs(5) {
+                last_layout_sync = Instant::now();
+                self.sync_os_layouts(backend.layout_mgr.get_sources());
+            }
             // One at a time, so a correction can tell which events are still waiting.
             let mut next = backend.monitor.poll(Duration::from_millis(50));
             while let Some(ev) = next {
@@ -3344,7 +3430,6 @@ mod tests {
         assert!(mac.backspace_counts.is_empty());
         assert!(!mac.hook.is_holding(Instant::now()));
     }
-
     #[test]
     fn flight_recorder_logs_live_mods_and_hardware_word_timing() {
         let mut daemon = make_test_daemon();
@@ -3480,5 +3565,136 @@ mod tests {
             daemon.build_status_json(Layout::Us, &[])["check_updates"],
             serde_json::json!(false)
         );
+    }
+
+    #[test]
+    fn resolve_effective_layouts_gates_russian_to_installed_os_layouts() {
+        let cfg = Config::default();
+
+        // English-only OS: never enables HE or RU
+        assert_eq!(
+            resolve_effective_layouts(&cfg, &[Layout::Us], true),
+            vec![Layout::Us]
+        );
+        // English+Hebrew OS: never enables RU
+        assert_eq!(
+            resolve_effective_layouts(&cfg, &[Layout::Us, Layout::Il], true),
+            vec![Layout::Us, Layout::Il]
+        );
+        // English+Russian OS: enables US+RU automatically (never HE)
+        assert_eq!(
+            resolve_effective_layouts(&cfg, &[Layout::Us, Layout::Ru], true),
+            vec![Layout::Us, Layout::Ru]
+        );
+        // English+Russian OS when RU models are absent: safely stays US-only
+        assert_eq!(
+            resolve_effective_layouts(&cfg, &[Layout::Us, Layout::Ru], false),
+            vec![Layout::Us]
+        );
+        // Trilingual OS: enables all three
+        assert_eq!(
+            resolve_effective_layouts(&cfg, &[Layout::Us, Layout::Il, Layout::Ru], true),
+            vec![Layout::Us, Layout::Il, Layout::Ru]
+        );
+        // Unknown / empty OS sources falls back to config.layouts (US+IL, never RU blindly)
+        assert_eq!(
+            resolve_effective_layouts(&cfg, &[], true),
+            vec![Layout::Us, Layout::Il]
+        );
+        // Switching disabled in config turns off all layouts
+        let off = Config {
+            layout_switching: false,
+            ..Config::default()
+        };
+        assert!(resolve_effective_layouts(&off, &[Layout::Us, Layout::Ru], true).is_empty());
+    }
+
+    #[test]
+    fn daemon_russian_switching_gated_by_os_layouts() {
+        let mut daemon = make_test_daemon();
+
+        // 1) English+Hebrew OS: typing Russian QWERTY (`ghbdtn `) must NOT switch to Ru
+        daemon.sync_os_layouts(vec![Layout::Us, Layout::Il]);
+        let mut b_he = MockBackend::new(Layout::Us);
+        type_text(&mut daemon, &mut b_he, "ghbdtn ");
+        assert_ne!(b_he.layout, Layout::Ru);
+
+        // 2) English+Russian OS: `ghbdtn ` switches cleanly to Russian and replays Cyrillic
+        daemon.sync_os_layouts(vec![Layout::Us, Layout::Ru]);
+        let mut b_ru = MockBackend::new(Layout::Us);
+        type_text(&mut daemon, &mut b_ru, "ghbdtn ");
+        assert_eq!(b_ru.layout, Layout::Ru);
+        assert_eq!(b_ru.screen, "привет ");
+
+        // 3) Switching back from Russian layout to English (`руддщ ` -> `hello `)
+        let mut b_en = MockBackend::new(Layout::Ru);
+        for ks in string_to_keystrokes("руддщ", Layout::Ru).unwrap() {
+            daemon.handle_event(KeyEvent::untimed(ks.code, 1), &mut b_en);
+            daemon.handle_event(KeyEvent::untimed(ks.code, 0), &mut b_en);
+        }
+        daemon.handle_event(KeyEvent::untimed(KEY_SPACE, 1), &mut b_en);
+        daemon.handle_event(KeyEvent::untimed(KEY_SPACE, 0), &mut b_en);
+        assert_eq!(b_en.layout, Layout::Us);
+        assert_eq!(b_en.screen, "hello ");
+
+        // 4) English-only OS: `ghbdtn ` stays untouched in Us
+        daemon.sync_os_layouts(vec![Layout::Us]);
+        let mut b_us = MockBackend::new(Layout::Us);
+        type_text(&mut daemon, &mut b_us, "ghbdtn ");
+        assert_eq!(b_us.layout, Layout::Us);
+        assert_eq!(b_us.screen, "ghbdtn ");
+    }
+
+    #[test]
+    fn daemon_normal_russian_typing_with_typos_enabled_does_not_panic() {
+        let mut daemon = make_test_daemon();
+        assert!(daemon.config.minor_typo_correction);
+        daemon.sync_os_layouts(vec![Layout::Us, Layout::Ru]);
+
+        let mut backend = MockBackend::new(Layout::Ru);
+        // Exercise multiple consecutive Russian words (including an OOV Cyrillic typo) so the
+        // daemon invokes all `suggest_*_timed` paths without panicking in `Layout::Ru`.
+        let mut t_us = 1_000_000u64;
+        for word in ["привет", "как", "дела", "привте", "хорошо"] {
+            for ks in string_to_keystrokes(word, Layout::Ru).unwrap() {
+                daemon.handle_event(
+                    KeyEvent {
+                        code: ks.code,
+                        value: 1,
+                        timestamp_us: t_us,
+                    },
+                    &mut backend,
+                );
+                daemon.handle_event(
+                    KeyEvent {
+                        code: ks.code,
+                        value: 0,
+                        timestamp_us: t_us + 50_000,
+                    },
+                    &mut backend,
+                );
+                t_us += 75_000;
+            }
+            daemon.handle_event(
+                KeyEvent {
+                    code: KEY_SPACE,
+                    value: 1,
+                    timestamp_us: t_us,
+                },
+                &mut backend,
+            );
+            daemon.handle_event(
+                KeyEvent {
+                    code: KEY_SPACE,
+                    value: 0,
+                    timestamp_us: t_us + 40_000,
+                },
+                &mut backend,
+            );
+            t_us += 90_000;
+        }
+
+        assert_eq!(backend.layout, Layout::Ru);
+        assert_eq!(backend.screen, "привет как дела привте хорошо ");
     }
 }

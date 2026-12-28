@@ -514,6 +514,15 @@ pub fn hkl_to_layout(hkl: usize) -> Option<Layout> {
     match hkl & 0x3FF {
         0x09 => Some(Layout::Us), // LANG_ENGLISH
         0x0D => Some(Layout::Il), // LANG_HEBREW
+        0x19 => {
+            // Skip Russian - Typewriter (0x00010419) and Russian - Mnemonic (0x00020419),
+            // which use different physical keymaps than standard ЙЦУКЕН.
+            let device_id = (hkl >> 16) & 0xFFFF;
+            if device_id == 0x0001 || device_id == 0x0002 {
+                return None;
+            }
+            Some(Layout::Ru) // LANG_RUSSIAN
+        }
         _ => None,
     }
 }
@@ -1665,7 +1674,6 @@ mod tests {
         assert!(hook.next_replay().is_empty());
         assert!(!hook.on_key(up(A), KeySource::Typing, late));
     }
-
     #[test]
     fn unwrap_tick_us_handles_u32_wraparound_monotonically() {
         let mut hook = HookState::new();
@@ -1674,5 +1682,16 @@ mod tests {
         let t3 = hook.unwrap_tick_us(49); // wrapped past u32::MAX by 50ms
         assert_eq!(t2 - t1, 50_000);
         assert_eq!(t3 - t2, 50_000);
+    }
+
+    #[test]
+    fn hkl_to_layout_maps_us_il_ru_and_skips_nonstandard() {
+        assert_eq!(hkl_to_layout(0x0409_0409), Some(Layout::Us));
+        assert_eq!(hkl_to_layout(0x040D_040D), Some(Layout::Il));
+        assert_eq!(hkl_to_layout(0x0419_0419), Some(Layout::Ru));
+        assert_eq!(hkl_to_layout(0x0000_0419), Some(Layout::Ru));
+        assert_eq!(hkl_to_layout(0x0001_0419), None); // Russian Typewriter
+        assert_eq!(hkl_to_layout(0x0002_0419), None); // Russian Mnemonic (phonetic)
+        assert_eq!(hkl_to_layout(0x0407_0407), None); // German
     }
 }

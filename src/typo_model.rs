@@ -193,6 +193,7 @@ pub fn is_valid_morph_form(
                 }
             }
         }
+        Layout::Ru => {}
     }
     false
 }
