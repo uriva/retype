@@ -25,7 +25,7 @@ fn print_help() {
          \x20 retype bench               Benchmark startup, detection, and typo latency\n\
          \x20 retype status              Show running daemon status\n\
          \x20 retype toggle|pause|resume Control running daemon\n\
-         \x20 retype switching on|off    Enable or disable Hebrew/English layout switching\n\
+         \x20 retype switching on|off    Enable or disable automatic keyboard layout switching\n\
          \x20 retype typos on|off        Enable or disable minor typo fixes\n\
          \x20 retype updates on|off      Enable or disable periodic update checks (off by default)\n\
          \x20 retype reporting on|off    Enable or disable uploading PII-verified issue reports\n\
@@ -179,6 +179,9 @@ fn context_word_count(prev_words: &[String], layout: Layout) -> usize {
                     Layout::Il => core
                         .chars()
                         .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '"'),
+                    Layout::Ru => core
+                        .chars()
+                        .all(|c| ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё')),
                 }
         })
         .count()
@@ -205,6 +208,11 @@ fn run_test_pipeline(
         let layout = layout_override.unwrap_or_else(|| {
             if word.chars().any(|c| ('\u{05d0}'..='\u{05ea}').contains(&c)) {
                 Layout::Il
+            } else if word
+                .chars()
+                .any(|c| ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё'))
+            {
+                Layout::Ru
             } else {
                 Layout::Us
             }
@@ -392,11 +400,20 @@ fn run_test_pipeline(
 
 fn cmd_test(args: &[String]) -> ExitCode {
     let mut layout_override: Option<Layout> = None;
+    let mut layouts_override: Option<Vec<Layout>> = None;
     let mut text_parts: Vec<&str> = Vec::new();
     let mut i = 0;
     while i < args.len() {
         if (args[i] == "-l" || args[i] == "--layout") && i + 1 < args.len() {
             layout_override = Layout::from_code(&args[i + 1]);
+            i += 2;
+        } else if args[i] == "--layouts" && i + 1 < args.len() {
+            layouts_override = Some(
+                args[i + 1]
+                    .split(',')
+                    .filter_map(|s| Layout::from_code(s.trim()))
+                    .collect(),
+            );
             i += 2;
         } else {
             text_parts.push(&args[i]);
@@ -413,11 +430,21 @@ fn cmd_test(args: &[String]) -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let layouts: Vec<Layout> = cfg
-        .layouts
-        .iter()
-        .filter_map(|s| Layout::from_code(s))
-        .collect();
+    let mut layouts: Vec<Layout> = layouts_override.unwrap_or_else(|| {
+        cfg.layouts
+            .iter()
+            .filter_map(|s| Layout::from_code(s))
+            .collect()
+    });
+    let has_cyrillic = text
+        .chars()
+        .any(|c| ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё'));
+    if (layout_override == Some(Layout::Ru) || has_cyrillic)
+        && det.has_ru()
+        && !layouts.contains(&Layout::Ru)
+    {
+        layouts.push(Layout::Ru);
+    }
     for line in run_test_pipeline(
         &det,
         &text,
@@ -767,7 +794,7 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         }
-        "switching" => cmd_bool_setting("switching", &args[1..], "Hebrew/English switching"),
+        "switching" => cmd_bool_setting("switching", &args[1..], "Layout switching"),
         "typos" => cmd_bool_setting("typos", &args[1..], "Minor typo fixes"),
         "updates" => cmd_bool_setting("updates", &args[1..], "Periodic update check"),
         "reporting" => cmd_bool_setting("reporting", &args[1..], "Issue reporting upload"),

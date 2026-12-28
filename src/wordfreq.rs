@@ -79,8 +79,15 @@ impl WordFreqTable {
     #[inline]
     pub fn zipf(&self, word: &str) -> f32 {
         let lower;
-        let key = if word.bytes().any(|b| b.is_ascii_uppercase()) {
-            lower = word.to_ascii_lowercase();
+        let key = if word.is_ascii() {
+            if word.bytes().any(|b| b.is_ascii_uppercase()) {
+                lower = word.to_ascii_lowercase();
+                lower.as_str()
+            } else {
+                word
+            }
+        } else if word.chars().any(char::is_uppercase) {
+            lower = word.to_lowercase();
             lower.as_str()
         } else {
             word

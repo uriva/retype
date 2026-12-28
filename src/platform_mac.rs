@@ -852,6 +852,13 @@ pub fn parse_mac_input_source_id(source_id: &str) -> Option<Layout> {
         }
         return Some(Layout::Il);
     }
+    if low.contains("russian") {
+        // Phonetic / QWERTY Russian uses a different keymap than standard ЙЦУКЕН.
+        if low.contains("phonetic") || low.contains("qwerty") {
+            return None;
+        }
+        return Some(Layout::Ru);
+    }
     if low.contains(".us")
         || low.contains(".abc")
         || low.contains("british")
@@ -1860,6 +1867,22 @@ mod tests {
         );
         assert_eq!(
             parse_mac_input_source_id("com.apple.keylayout.Hebrew-QWERTY"),
+            None
+        );
+        assert_eq!(
+            parse_mac_input_source_id("com.apple.keylayout.Russian"),
+            Some(Layout::Ru)
+        );
+        assert_eq!(
+            parse_mac_input_source_id("com.apple.keylayout.RussianWin"),
+            Some(Layout::Ru)
+        );
+        assert_eq!(
+            parse_mac_input_source_id("com.apple.keylayout.Russian-PC"),
+            Some(Layout::Ru)
+        );
+        assert_eq!(
+            parse_mac_input_source_id("com.apple.keylayout.Russian-Phonetic"),
             None
         );
         assert_eq!(

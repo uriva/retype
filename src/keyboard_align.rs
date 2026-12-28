@@ -33,6 +33,7 @@ fn key_pos(ch: char, layout: Layout) -> Option<(i32, f32)> {
     let rows: [&str; 3] = match layout {
         Layout::Us => ["qwertyuiop", "asdfghjkl;", "zxcvbnm,./"],
         Layout::Il => ["/'קראטוןםפ", "שדגכעיחלךף", "זסבהנמצתץ."],
+        Layout::Ru => ["йцукенгшщзхъ", "фывапролджэ", "ячсмитьбю."],
     };
     for (r, row) in rows.iter().enumerate() {
         for (c, rc) in row.chars().enumerate() {
@@ -59,6 +60,15 @@ fn key_hand(ch: char, layout: Layout) -> i8 {
             if "/'קראשדגכעזסבהנ".contains(ch) {
                 0
             } else if "טוןםפיחלךףמצתץ.".contains(ch) {
+                1
+            } else {
+                -1
+            }
+        }
+        Layout::Ru => {
+            if "ёйцукефывапячсми".contains(ch) {
+                0
+            } else if "нгшщзхъролджэтьбю.".contains(ch) {
                 1
             } else {
                 -1
@@ -102,6 +112,7 @@ pub fn alphabet_chars(layout: Layout) -> &'static str {
     match layout {
         Layout::Us => "abcdefghijklmnopqrstuvwxyz",
         Layout::Il => "אבגדהוזחטיכךלמםנןסעפףצץקרשת",
+        Layout::Ru => "абвгдеёжзийклмнопрстуфхцчшщъыьэюя",
     }
 }
 

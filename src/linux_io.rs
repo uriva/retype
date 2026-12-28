@@ -221,12 +221,20 @@ impl VirtualKeyboard {
     }
 
     pub fn send_super_space(&mut self) {
+        self.send_super_space_n(1);
+    }
+
+    /// Hold Super and tap Space `taps` times (1 tap switches MRU pair; 2 taps reaches a 3rd layout).
+    pub fn send_super_space_n(&mut self, taps: usize) {
+        let taps = taps.max(1);
         self.forward_raw(KEY_LEFTMETA, 1);
         thread::sleep(Duration::from_millis(6));
-        self.forward_raw(KEY_SPACE, 1);
-        thread::sleep(Duration::from_millis(6));
-        self.forward_raw(KEY_SPACE, 0);
-        thread::sleep(Duration::from_millis(6));
+        for _ in 0..taps {
+            self.forward_raw(KEY_SPACE, 1);
+            thread::sleep(Duration::from_millis(6));
+            self.forward_raw(KEY_SPACE, 0);
+            thread::sleep(Duration::from_millis(6));
+        }
         self.forward_raw(KEY_LEFTMETA, 0);
         thread::sleep(Duration::from_millis(6));
     }
@@ -486,6 +494,148 @@ impl InputMonitor {
     }
 }
 
+/// Parse an IBus engine string (e.g. `xkb:ru::rus`, `xkb:il::heb`, `xkb:us::eng`) or XKB layout
+/// identifier (e.g. `us`, `il`, `il+si1452`, `ru`, `ru+winkeys`) into a [`Layout`].
+/// Rejects non-standard/phonetic keymaps whose physical key positions differ from US/IL/ЙЦУКЕН.
+pub fn parse_linux_layout_id(raw: &str) -> Option<Layout> {
+    let low = raw.trim().to_lowercase();
+    if low.is_empty() {
+        return None;
+    }
+    if low.contains("phonetic")
+        || low.contains("dvorak")
+        || low.contains("colemak")
+        || low.contains("workman")
+        || low.contains("azerty")
+        || low.contains("qwertz")
+        || low.contains("typewriter")
+        || low.contains("yazherty")
+        || low.contains("biblical")
+        || low.contains("lyx")
+    {
+        return None;
+    }
+
+    // IBus engine form: `xkb:<layout>:<variant>:<lang>`
+    if let Some(rest) = low.strip_prefix("xkb:") {
+        let layout_part = rest.split(':').next().unwrap_or("");
+        let variant_part = rest.split(':').nth(1).unwrap_or("");
+        return match layout_part {
+            "ru" => Some(Layout::Ru),
+            "il" => {
+                if variant_part.contains("qwerty") {
+                    None
+                } else {
+                    Some(Layout::Il)
+                }
+            }
+            "us" | "gb" => {
+                if variant_part.contains("rus") || variant_part.contains("heb") {
+                    None
+                } else {
+                    Some(Layout::Us)
+                }
+            }
+            _ => None,
+        };
+    }
+
+    // GNOME gsettings / XKB layout[+variant] or layout(variant) form
+    let base = low
+        .split(['+', '(', ':'])
+        .next()
+        .unwrap_or("")
+        .trim();
+    match base {
+        "ru" | "russian" => {
+            if low.contains("qwerty") {
+                None
+            } else {
+                Some(Layout::Ru)
+            }
+        }
+        "il" | "he" | "hebrew" => {
+            if low.contains("qwerty") {
+                None
+            } else {
+                Some(Layout::Il)
+            }
+        }
+        "us" | "gb" | "en" | "english" => {
+            if low.contains("rus") || low.contains("heb") {
+                None
+            } else {
+                Some(Layout::Us)
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Parse `gsettings get org.gnome.desktop.input-sources sources` output, e.g.
+/// `[('xkb', 'us'), ('xkb', 'ru+winkeys')]`, into deduplicated [`Layout`] values.
+pub fn parse_gsettings_sources(raw: &str) -> Vec<Layout> {
+    let mut out = Vec::new();
+    let mut rest = raw;
+    while let Some(open) = rest.find('(') {
+        rest = &rest[open + 1..];
+        let Some(close) = rest.find(')') else {
+            break;
+        };
+        let tuple = &rest[..close];
+        rest = &rest[close + 1..];
+        let parts: Vec<&str> = tuple
+            .split(',')
+            .map(|p| p.trim().trim_matches('\'').trim_matches('"'))
+            .collect();
+        if parts.len() >= 2 && matches!(parts[0], "xkb" | "ibus") {
+            if let Some(lay) = parse_linux_layout_id(parts[1]) {
+                if !out.contains(&lay) {
+                    out.push(lay);
+                }
+            }
+        }
+    }
+    out
+}
+
+/// Parse `setxkbmap -query` output (`layout: us,ru` and optional `variant: ,winkeys`).
+pub fn parse_setxkbmap_query(raw: &str) -> Vec<Layout> {
+    let mut layouts_line = "";
+    let mut variants_line = "";
+    for line in raw.lines() {
+        let trimmed = line.trim();
+        if let Some(v) = trimmed.strip_prefix("layout:") {
+            layouts_line = v.trim();
+        } else if let Some(v) = trimmed.strip_prefix("variant:") {
+            variants_line = v.trim();
+        }
+    }
+    if layouts_line.is_empty() {
+        return Vec::new();
+    }
+    let variants: Vec<&str> = variants_line.split(',').collect();
+    let mut out = Vec::new();
+    for (idx, code) in layouts_line.split(',').enumerate() {
+        let code = code.trim();
+        if code.is_empty() {
+            continue;
+        }
+        let variant = variants.get(idx).copied().unwrap_or("").trim();
+        let combined = if variant.is_empty() {
+            code.to_string()
+        } else {
+            format!("{code}+{variant}")
+        };
+        if let Some(lay) = parse_linux_layout_id(&combined) {
+            if !out.contains(&lay) {
+                out.push(lay);
+            }
+        }
+    }
+    out
+}
+
 /// Lightweight cached GNOME/IBus layout tracker.
 pub struct GnomeLayoutTracker {
     cached: Layout,
@@ -513,16 +663,45 @@ impl GnomeLayoutTracker {
         self.last_check = Instant::now() - Duration::from_secs(10);
     }
 
+    /// Detect supported keyboard layouts installed on the user's Linux desktop.
+    /// Tries GNOME `gsettings` first (accurate on Wayland), then `setxkbmap -query` (X11),
+    /// then active `ibus engine`.
+    pub fn installed_sources(&self) -> Vec<Layout> {
+        if let Ok(out) = Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.input-sources", "sources"])
+            .output()
+        {
+            if out.status.success() {
+                let parsed = parse_gsettings_sources(&String::from_utf8_lossy(&out.stdout));
+                if !parsed.is_empty() {
+                    return parsed;
+                }
+            }
+        }
+        if let Ok(out) = Command::new("setxkbmap").arg("-query").output() {
+            if out.status.success() {
+                let parsed = parse_setxkbmap_query(&String::from_utf8_lossy(&out.stdout));
+                if !parsed.is_empty() {
+                    return parsed;
+                }
+            }
+        }
+        if let Ok(out) = Command::new("ibus").arg("engine").output() {
+            if out.status.success() {
+                if let Some(lay) = parse_linux_layout_id(&String::from_utf8_lossy(&out.stdout)) {
+                    return vec![lay];
+                }
+            }
+        }
+        Vec::new()
+    }
+
     pub fn refresh(&mut self) -> Layout {
         self.last_check = Instant::now();
         if let Ok(out) = Command::new("ibus").arg("engine").output() {
             if out.status.success() {
-                let s = String::from_utf8_lossy(&out.stdout).to_lowercase();
-                if s.contains(":il") || s.contains("hebrew") {
-                    self.cached = Layout::Il;
-                    return self.cached;
-                } else if s.contains(":us") || s.contains("xkb:us") {
-                    self.cached = Layout::Us;
+                if let Some(lay) = parse_linux_layout_id(&String::from_utf8_lossy(&out.stdout)) {
+                    self.cached = lay;
                     return self.cached;
                 }
             }
@@ -537,18 +716,27 @@ impl GnomeLayoutTracker {
         timeout_ms: f64,
         settle_ms: f64,
     ) -> bool {
-        if self.refresh() == target {
+        let start = self.refresh();
+        if start == target {
             return true;
         }
-        vkbd.send_super_space();
         let deadline = Instant::now() + Duration::from_secs_f64(timeout_ms / 1000.0);
+        vkbd.send_super_space_n(1);
+        let mut retried_third = false;
         while Instant::now() < deadline {
             thread::sleep(Duration::from_millis(6));
-            if self.refresh() == target {
+            let cur = self.refresh();
+            if cur == target {
                 if settle_ms > 0.0 {
                     thread::sleep(Duration::from_secs_f64(settle_ms / 1000.0));
                 }
                 return true;
+            }
+            // With 3+ installed layouts (e.g. US + IL + RU), a single Super+Space may land on
+            // the other non-target layout; hold Super and tap Space twice to reach the 3rd source.
+            if cur != start && !retried_third {
+                retried_third = true;
+                vkbd.send_super_space_n(2);
             }
         }
         self.refresh() == target
@@ -634,5 +822,37 @@ mod tests {
             monitor.devices.is_empty(),
             "disconnected device must be removed so poll() does not busy-loop"
         );
+    }
+
+    #[test]
+    fn parse_linux_layout_ids_and_sources() {
+        assert_eq!(parse_linux_layout_id("xkb:us::eng"), Some(Layout::Us));
+        assert_eq!(parse_linux_layout_id("xkb:gb::eng"), Some(Layout::Us));
+        assert_eq!(parse_linux_layout_id("xkb:il::heb"), Some(Layout::Il));
+        assert_eq!(parse_linux_layout_id("xkb:ru::rus"), Some(Layout::Ru));
+        assert_eq!(parse_linux_layout_id("xkb:ru:winkeys:rus"), Some(Layout::Ru));
+        assert_eq!(parse_linux_layout_id("xkb:ru:phonetic:rus"), None);
+        assert_eq!(parse_linux_layout_id("xkb:ru:typewriter:rus"), None);
+        assert_eq!(parse_linux_layout_id("xkb:il:lyx:heb"), None);
+        assert_eq!(parse_linux_layout_id("xkb:fr::fra"), None);
+
+        assert_eq!(
+            parse_gsettings_sources("[('xkb', 'us'), ('xkb', 'ru+winkeys')]"),
+            vec![Layout::Us, Layout::Ru]
+        );
+        assert_eq!(
+            parse_gsettings_sources("[('xkb', 'us'), ('xkb', 'il'), ('xkb', 'ru')]"),
+            vec![Layout::Us, Layout::Il, Layout::Ru]
+        );
+        assert_eq!(
+            parse_gsettings_sources("[('xkb', 'us'), ('xkb', 'ru+phonetic')]"),
+            vec![Layout::Us]
+        );
+        assert_eq!(parse_gsettings_sources("@a(ss) []"), Vec::<Layout>::new());
+
+        let xkb = "rules:      evdev\nmodel:      pc105\nlayout:     us,ru,de\nvariant:    ,winkeys,\n";
+        assert_eq!(parse_setxkbmap_query(xkb), vec![Layout::Us, Layout::Ru]);
+        let xkb_phon = "layout:     us,ru\nvariant:    ,phonetic\n";
+        assert_eq!(parse_setxkbmap_query(xkb_phon), vec![Layout::Us]);
     }
 }

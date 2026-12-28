@@ -814,11 +814,11 @@ fn capitalize_first(s: &str) -> String {
 fn strip_outer_punct_bounds(text: &str, layout: Layout) -> (usize, usize) {
     let lead = match layout {
         Layout::Us => OUTER_LEAD_US,
-        Layout::Il => OUTER_LEAD_IL,
+        Layout::Il | Layout::Ru => OUTER_LEAD_IL,
     };
     let trail = match layout {
         Layout::Us => OUTER_TRAIL_US,
-        Layout::Il => OUTER_TRAIL_IL,
+        Layout::Il | Layout::Ru => OUTER_TRAIL_IL,
     };
     let mut start = 0usize;
     for (idx, ch) in text.char_indices() {
@@ -869,6 +869,13 @@ fn is_clean_script_token(core: &str, layout: Layout) -> bool {
             }
             core.chars()
                 .all(|c| is_he_letter(c) || c == '\'' || c == '"' || c == '-')
+        }
+        Layout::Ru => {
+            if core.starts_with('-') || core.ends_with('-') {
+                return false;
+            }
+            core.chars()
+                .all(|c| ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё' | '-'))
         }
     }
 }
@@ -3665,11 +3672,11 @@ pub fn suggest_space_shift_typo_timed(
 
     let lead_chars = match layout {
         Layout::Us => OUTER_LEAD_US,
-        Layout::Il => OUTER_LEAD_IL,
+        Layout::Il | Layout::Ru => OUTER_LEAD_IL,
     };
     let trail_chars = match layout {
         Layout::Us => OUTER_TRAIL_US,
-        Layout::Il => OUTER_TRAIL_IL,
+        Layout::Il | Layout::Ru => OUTER_TRAIL_IL,
     };
 
     let mut p1_start = 0usize;

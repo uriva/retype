@@ -1,5 +1,7 @@
 # retype
 
+**English** | [Русский](README.ru.md)
+
 [![CI](https://github.com/uriva/retype/actions/workflows/ci.yml/badge.svg)](https://github.com/uriva/retype/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/uriva/retype)](https://github.com/uriva/retype/releases/latest)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
@@ -24,7 +26,7 @@ Open-source, cross-platform alternative to Punto Switcher, Kavanati, Unfumble, B
 `retype` is a ~3 MB native Rust binary that runs 100% locally in the background with sub-millisecond inference (<1 ms worst-case, ~0.5 ms typical, ~260 ms startup with all indexes pre-warmed). Zero runtime dependencies, no lag spikes, and no cloud calls. It runs small neural models (**`CharGRU-LM` + `TypoMLP` + `ContextGRU-LM` + `wordfreq`**) and works out of the box in two ways:
 
 - **English-only local autocorrect:** If you only have an English keyboard layout installed, `retype` fixes physical keyboard typos, spelling slips, missing spaces, and real-word context errors (`wroks` → `works`, `definately` → `definitely`, `where ware you` → `where are you`) with zero false positives on slang, URLs, and code, without ever switching layouts.
-- **Automatic English ↔ Hebrew layout switching:** If you also have Hebrew installed, `retype` detects wrong-layout typing (`us` ↔ `il`) live mid-word, deletes the mistyped characters, switches your OS layout, and replays the exact physical keystrokes, including mid-sentence bilingual switching and multi-word prefix back-correction.
+- **Automatic English ↔ Hebrew / Russian layout switching:** Automatically enables switching for whichever supported layouts are installed on your computer (`us` ↔ `il` and/or `us` ↔ `ru` ЙЦУКЕН, zero false positives for English-only users). Detects wrong-layout typing live mid-word (`akuo` → `שלום`, `ghbdtn` → `привет`, `руддщ` → `hello`), deletes the mistyped characters, switches your OS layout, and replays the exact physical keystrokes, including mid-sentence bilingual switching and multi-word prefix back-correction.
 
 ## Security & Privacy
 
@@ -36,8 +38,8 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
 
 - **Native Rust, sub-millisecond inference (<1 ms worst-case):**
   - Single ~3 MB static-style binary with zero runtime dependencies. Pre-warms both English and Hebrew `SkipBigramIndex` tables at startup (~260 ms) so there are no mid-typing stalls or GC pauses.
-  - Runs pre-trained **Character-level GRU Language Models** (`models/char_lm_{en,he}.npz`), **Physical Keyboard-Aware `TypoMLP`** (`models/typo_mlp_{en,he}.npz`), and **Bilingual BPE `ContextGRU-LM`** (`models/ctx_lm_{en,he}.npz`), paired with compressed `wordfreq` Zipf tables (`models/wordfreq_{en,he}.bin.gz`, ~7.2 MB total).
-  - Naturally learns slang, capitalization, layout-specific punctuation (`,`↔`ת`, `.`↔`ץ`, `/`↔`.`, `'`↔`,`, `q`↔`/`, `w`↔`'`), Hebrew final-letter distributions, and typos/OOV names.
+  - Runs pre-trained **Character-level GRU Language Models** (`models/char_lm_{en,he,ru}.npz`), **Physical Keyboard-Aware `TypoMLP`** (`models/typo_mlp_{en,he}.npz`), and **Bilingual BPE `ContextGRU-LM`** (`models/ctx_lm_{en,he}.npz`), paired with compressed `wordfreq` Zipf tables (`models/wordfreq_{en,he,ru}.bin.gz`).
+  - Naturally learns slang, capitalization, layout-specific punctuation (Hebrew `,`↔`ת`, `.`↔`ץ`, `/`↔`.`, `'`↔`,`, `q`↔`/`, `w`↔`'`; Russian `,`↔`б`, `.`↔`ю`, `[`↔`х`, `]`↔`ъ`, `;`↔`ж`, `'`↔`э`, `` ` ``↔`ё`, `/`↔`.`), Hebrew final-letter distributions, and typos/OOV names.
 - **Live mid-word, bilingual & `@mention` switching:**
   - Switches live mid-word before you even press Space (`כמובן`, `thanks`, `@grok`), intercepts `Enter` before chat apps send, and preserves Hebrew proclitic prefixes like `ש-worker` or `ב-github`.
   - Seamlessly handles bilingual sentences like `אני עובד על github עכשיו` or `I love שלום today`, and back-corrects ambiguous/short prefixes once the next word confirms the switch (`fi kdnrh` → `כן לגמרי`, `דם ן איןמל` → `so i think`).
@@ -144,7 +146,7 @@ Re-running the installer (or running `retype update`) upgrades the prebuilt bina
 retype run                # Run the background daemon in the foreground
 retype status             # Live daemon status, layout, update status, and correction counts
 retype toggle             # Pause or resume auto-switching (also `retype pause` / `retype resume`)
-retype switching on|off   # Turn Hebrew/English layout switching on or off without affecting typo fixes
+retype switching on|off   # Turn automatic layout switching (Hebrew/Russian/English) on or off without affecting typo fixes
 retype typos off|on       # Opt out of (or re-enable) minor single-char typo fixes
 retype hotkey list        # List keyboard-only toggle key options (or set e.g. `retype hotkey double_lshift`)
 retype ignore <word>      # Never auto-switch or typo-fix a specific word
@@ -174,7 +176,7 @@ cargo test --release
 
 ### Retraining Models & Adding New Layouts
 
-Offline training and export scripts live in `scripts/`. To add another keyboard layout (for example Russian, Arabic, or Ukrainian), add its physical keymap table in `src/keycodes.rs`, register its layout code in `src/config.rs` and the OS layout mappers (`src/linux_io.rs`, `src/platform_mac.rs`, `src/platform_win.rs`), and train its character/typo/context models using the scripts in `scripts/`.
+Offline training and export scripts live in `scripts/`. To add another keyboard layout (for example Arabic, Ukrainian, or Greek), add its physical keymap table in `src/keycodes.rs`, register its layout code in `src/config.rs` and the OS layout mappers (`src/linux_io.rs`, `src/platform_mac.rs`, `src/platform_win.rs`), and train its character/typo/context models using the scripts in `scripts/`.
 
 ## Uninstall
 

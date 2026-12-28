@@ -38,6 +38,7 @@ pub(crate) struct PrefixIndex {
 
 static PREFIX_INDEX_US: OnceLock<PrefixIndex> = OnceLock::new();
 static PREFIX_INDEX_IL: OnceLock<PrefixIndex> = OnceLock::new();
+static PREFIX_INDEX_RU: OnceLock<PrefixIndex> = OnceLock::new();
 
 fn build_prefix_index(wf: &WordFreqTable, layout: Layout) -> PrefixIndex {
     let top_n = 50_000usize.min(wf.words.len());
@@ -76,7 +77,7 @@ fn build_prefix_index(wf: &WordFreqTable, layout: Layout) -> PrefixIndex {
 
     let deep_n = match layout {
         Layout::Us => 100_000usize,
-        Layout::Il => 200_000usize,
+        Layout::Il | Layout::Ru => 200_000usize,
     }
     .min(wf.words.len());
 
@@ -99,6 +100,7 @@ pub(crate) fn prefix_index(wf: &WordFreqTable, layout: Layout) -> &'static Prefi
     match layout {
         Layout::Us => PREFIX_INDEX_US.get_or_init(|| build_prefix_index(wf, Layout::Us)),
         Layout::Il => PREFIX_INDEX_IL.get_or_init(|| build_prefix_index(wf, Layout::Il)),
+        Layout::Ru => PREFIX_INDEX_RU.get_or_init(|| build_prefix_index(wf, Layout::Ru)),
     }
 }
 
@@ -155,6 +157,11 @@ fn is_hebrew_proclitic_char(c: char) -> bool {
 #[inline]
 fn is_hebrew_letter(c: char) -> bool {
     ('\u{05d0}'..='\u{05ea}').contains(&c)
+}
+
+#[inline]
+fn is_cyrillic_letter(c: char) -> bool {
+    ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё')
 }
 
 fn has_nonfinal_hebrew_sofit(s: &str) -> bool {
@@ -221,14 +228,14 @@ const KNOWN_MODERN_TOOLS: &[&str] = &["chatgpt", "kubectl", "pytest", "pnpm", "t
 pub fn strip_outer_punct(text: &str, layout: Layout) -> &str {
     let lead_fn = |c: char| match layout {
         Layout::Us => matches!(c, '(' | '[' | '"' | '{' | '\''),
-        Layout::Il => matches!(c, '(' | '[' | '"' | '{'),
+        Layout::Il | Layout::Ru => matches!(c, '(' | '[' | '"' | '{'),
     };
     let trail_fn = |c: char| match layout {
         Layout::Us => matches!(
             c,
             '.' | ',' | '!' | '?' | ';' | ':' | ')' | ']' | '}' | '"' | '\''
         ),
-        Layout::Il => matches!(
+        Layout::Il | Layout::Ru => matches!(
             c,
             '.' | ',' | '!' | '?' | ';' | ':' | ')' | ']' | '}' | '"'
         ),
@@ -259,6 +266,12 @@ pub fn is_clean_script_token(core: &str, layout: Layout) -> bool {
             }
             core.chars()
                 .all(|c| is_hebrew_letter(c) || c == '\'' || c == '"' || c == '-')
+        }
+        Layout::Ru => {
+            if core.starts_with('-') || core.ends_with('-') {
+                return false;
+            }
+            core.chars().all(|c| is_cyrillic_letter(c) || c == '-')
         }
     }
 }
@@ -500,31 +513,41 @@ fn strip_domain_outer(s: &str) -> &str {
 impl LanguageDetector {
     /// Score a candidate text under `layout` matching Python `LanguageDetector.score_candidate`.
     pub fn score_candidate(&self, text: &str, layout: Layout) -> CandidateScore {
-        let lm_score = self.lm(layout).mean_log_prob(text);
+        let Some(lm) = self.lm_opt(layout) else {
+            return CandidateScore {
+                layout,
+                text: text.to_string(),
+                lm_score: -20.0,
+                zipf: 0.0,
+                total: -20.0,
+            };
+        };
+        let lm_score = lm.mean_log_prob(text);
         let core = strip_outer_punct(text, layout);
         let core_len = core.chars().count();
         let mut zipf = 0.0f32;
         let allow_wordfreq = core_len >= 2 || (core_len == 1 && core == text);
         if allow_wordfreq && is_clean_script_token(core, layout) {
-            let wf = self.wf(layout);
-            zipf = wf.zipf(core);
-            if zipf == 0.0 && core.contains('-') {
-                let parts: Vec<&str> = core.split('-').filter(|p| !p.is_empty()).collect();
-                if parts.len() >= 2 {
-                    let mut min_z = f32::INFINITY;
-                    let mut all_pos = true;
-                    for p in &parts {
-                        let pz = wf.zipf(p);
-                        if pz <= 0.0 {
-                            all_pos = false;
-                            break;
+            if let Some(wf) = self.wf_opt(layout) {
+                zipf = wf.zipf(core);
+                if zipf == 0.0 && core.contains('-') {
+                    let parts: Vec<&str> = core.split('-').filter(|p| !p.is_empty()).collect();
+                    if parts.len() >= 2 {
+                        let mut min_z = f32::INFINITY;
+                        let mut all_pos = true;
+                        for p in &parts {
+                            let pz = wf.zipf(p);
+                            if pz <= 0.0 {
+                                all_pos = false;
+                                break;
+                            }
+                            if pz < min_z {
+                                min_z = pz;
+                            }
                         }
-                        if pz < min_z {
-                            min_z = pz;
+                        if all_pos && min_z.is_finite() {
+                            zipf = min_z;
                         }
-                    }
-                    if all_pos && min_z.is_finite() {
-                        zipf = min_z;
                     }
                 }
             }
@@ -543,6 +566,9 @@ impl LanguageDetector {
     pub fn score_all(&self, keys: &[KeyStroke], available_layouts: &[Layout]) -> Vec<CandidateScore> {
         let mut out = Vec::with_capacity(available_layouts.len());
         for &layout in available_layouts {
+            if !self.has_layout(layout) {
+                continue;
+            }
             let text = render_keystrokes(keys, layout);
             if !text.is_empty() {
                 out.push(self.score_candidate(&text, layout));
@@ -557,19 +583,19 @@ impl LanguageDetector {
         tgt_sc: &CandidateScore,
     ) -> (CandidateScore, CandidateScore, bool) {
         if cur_sc.layout == Layout::Us
-            && tgt_sc.layout == Layout::Il
+            && matches!(tgt_sc.layout, Layout::Il | Layout::Ru)
             && cur_sc.text.ends_with('/')
             && tgt_sc.text.ends_with('.')
         {
             let us_stem = cur_sc.text.trim_end_matches('/');
-            let il_stem = tgt_sc.text.trim_end_matches('.');
+            let tgt_stem = tgt_sc.text.trim_end_matches('.');
             let us_len = us_stem.chars().count();
             if us_len >= self.min_word_length
-                && us_len == il_stem.chars().count()
+                && us_len == tgt_stem.chars().count()
                 && is_clean_script_token(us_stem, Layout::Us)
             {
                 let s_cur = self.score_candidate(us_stem, Layout::Us);
-                let s_tgt = self.score_candidate(il_stem, Layout::Il);
+                let s_tgt = self.score_candidate(tgt_stem, tgt_sc.layout);
                 return (
                     CandidateScore {
                         layout: cur_sc.layout,
@@ -594,13 +620,16 @@ impl LanguageDetector {
 
     /// Return true if `keys` rendered under `layout` is a prefix of any top-50k word.
     pub fn is_known_prefix(&self, keys: &[KeyStroke], layout: Layout) -> bool {
-        let idx = prefix_index(self.wf(layout), layout);
+        let Some(wf) = self.wf_opt(layout) else {
+            return false;
+        };
+        let idx = prefix_index(wf, layout);
         let text = render_keystrokes(keys, layout);
         if text.is_empty() {
             return false;
         }
         let core = strip_outer_punct(&text, layout);
-        let low = if layout == Layout::Us {
+        let low = if matches!(layout, Layout::Us | Layout::Ru) {
             core.to_lowercase()
         } else {
             core.to_string()
@@ -610,13 +639,16 @@ impl LanguageDetector {
 
     /// Return true if `keys` rendered under `layout` is a prefix of a common word (Zipf >= 3.2).
     pub fn is_common_prefix(&self, keys: &[KeyStroke], layout: Layout) -> bool {
-        let idx = prefix_index(self.wf(layout), layout);
+        let Some(wf) = self.wf_opt(layout) else {
+            return false;
+        };
+        let idx = prefix_index(wf, layout);
         let text = render_keystrokes(keys, layout);
         if text.is_empty() {
             return false;
         }
         let core = strip_outer_punct(&text, layout);
-        let low = if layout == Layout::Us {
+        let low = if matches!(layout, Layout::Us | Layout::Ru) {
             core.to_lowercase()
         } else {
             core.to_string()
@@ -625,9 +657,12 @@ impl LanguageDetector {
     }
 
     /// Return true if `keys` rendered under `layout` is a strict prefix of any attested word
-    /// in top 100k EN / 200k HE (checked in O(log N)).
+    /// in top 100k EN / 200k HE / 200k RU (checked in O(log N)).
     pub fn is_deep_prefix(&self, keys: &[KeyStroke], layout: Layout) -> bool {
-        let idx = prefix_index(self.wf(layout), layout);
+        let Some(wf) = self.wf_opt(layout) else {
+            return false;
+        };
+        let idx = prefix_index(wf, layout);
         if idx.deep_words.is_empty() {
             return false;
         }
@@ -636,7 +671,7 @@ impl LanguageDetector {
             return false;
         }
         let core = strip_outer_punct(&text, layout);
-        let low = if layout == Layout::Us {
+        let low = if matches!(layout, Layout::Us | Layout::Ru) {
             core.to_lowercase()
         } else {
             core.to_string()
@@ -808,7 +843,7 @@ impl LanguageDetector {
                 eval_keys = &keys[1..];
                 eval_current_text = &current_text[first_char.len_utf8()..];
             }
-        } else if current_layout == Layout::Il
+        } else if matches!(current_layout, Layout::Il | Layout::Ru)
             && keys.len() >= 3
             && first_char == '.'
             && keys[1] != keys[0]
@@ -819,7 +854,7 @@ impl LanguageDetector {
             slash_prefix = true;
             eval_keys = &keys[1..];
             eval_current_text = &current_text[first_char.len_utf8()..];
-        } else if current_layout == Layout::Il
+        } else if matches!(current_layout, Layout::Il | Layout::Ru)
             && keys.len() >= 4
             && first_char == '-'
             && keys[1] != keys[0]
@@ -1001,8 +1036,10 @@ impl LanguageDetector {
                 }
             }
 
-            // Protect 1-letter + comma/dot English fragments ('e,', 'a.', etc.)
-            if current_layout == Layout::Us && layout == Layout::Il && cand.zipf < 6.0 {
+            // Protect 1-letter + comma/dot English fragments ('e,', 'a.', 'j.', etc.)
+            if current_layout == Layout::Us
+                && ((layout == Layout::Il && cand.zipf < 6.0) || layout == Layout::Ru)
+            {
                 let mut cs = eval_current_text.chars();
                 if let (Some(c0), Some(c1), None) = (cs.next(), cs.next(), cs.next()) {
                     if c0.is_ascii_alphabetic() && matches!(c1, ',' | '.') {
@@ -1016,8 +1053,8 @@ impl LanguageDetector {
                 continue;
             }
 
-            // Exception for attested vowel-less English acronyms typed in Hebrew ('wdym', 'sql', 'html')
-            let il_to_us_acronym = current_layout == Layout::Il
+            // Exception for attested vowel-less English acronyms typed in Hebrew/Russian ('wdym', 'sql', 'html', 'cli')
+            let il_to_us_acronym = matches!(current_layout, Layout::Il | Layout::Ru)
                 && layout == Layout::Us
                 && tgt_core_len >= 3
                 && tgt_core.is_ascii()
@@ -1058,13 +1095,14 @@ impl LanguageDetector {
                 continue;
             }
 
-            // Reject US->IL false switches into rare, poor-LM Hebrew loanwords & trailing ' -> ,
-            if current_layout == Layout::Us && layout == Layout::Il {
+            // Reject US->IL/RU false switches into rare, poor-LM loanwords & trailing ' -> ,
+            if current_layout == Layout::Us && matches!(layout, Layout::Il | Layout::Ru) {
                 let lm_gain = cand.lm_score - eff_cur.lm_score;
                 if cand.zipf < 3.0 && cand.lm_score < -3.65 && lm_gain < 1.2 {
                     continue;
                 }
-                if eval_current_text.ends_with('\'')
+                if layout == Layout::Il
+                    && eval_current_text.ends_with('\'')
                     && cand.text.ends_with(',')
                     && cand.zipf < 3.2
                     && (cand.lm_score < -3.40 || lm_gain < 1.5)
@@ -1103,7 +1141,7 @@ impl LanguageDetector {
             // Never switch layout when `from_text` is a close 1-edit typo of a very common word
             // in `current_layout` (e.g. 'btho' -> 'both', 'hteh' -> 'the', or in English context
             // 'fpr' -> 'for', 'rhe' -> 'the', 'yuo' -> 'you') and target isn't much stronger.
-            if current_layout == Layout::Us && layout == Layout::Il {
+            if current_layout == Layout::Us && matches!(layout, Layout::Il | Layout::Ru) {
                 let check_4plus = cand.zipf < 4.8 && tgt_core_len >= 4;
                 let check_3ctx = context_words >= 1 && cand.zipf < 5.2 && tgt_core_len == 3;
                 if check_4plus || check_3ctx {
@@ -1173,11 +1211,14 @@ impl LanguageDetector {
                 required_margin = required_margin.min(2.90);
             }
 
-            // Protect short (<=4 char) US tokens whose Hebrew rendering is weakly/moderately attested
-            // (e.g. 'xpro' -> 'ספרם' z=3.13, 'hteh', 'btho') and 3-char attested US tokens mid-English
-            // sentence (e.g. 'cvo' z=1.9 -> 'בהם' z=5.7).
-            if current_layout == Layout::Us && layout == Layout::Il && !peeled_prefix {
+            // Protect short (<=4 char) US tokens whose target rendering is weakly/moderately attested
+            // (e.g. 'xpro' -> 'ספרם' z=3.13, 'hteh', 'btho', 'jq' -> 'ой' z=5.0) and 3-char attested
+            // US tokens mid-English sentence (e.g. 'cvo' z=1.9 -> 'בהם' z=5.7).
+            if current_layout == Layout::Us && matches!(layout, Layout::Il | Layout::Ru) && !peeled_prefix {
                 if tgt_core_len <= 4 && cand.zipf < 4.5 {
+                    required_margin = required_margin.max(4.2);
+                }
+                if layout == Layout::Ru && tgt_core_len == 2 && cand.zipf < 5.8 {
                     required_margin = required_margin.max(4.2);
                 }
                 if effective_ctx >= 1 && tgt_core_len == 3 && eff_cur.zipf >= 1.5 && cand.zipf < 6.0 {
@@ -1216,14 +1257,14 @@ impl LanguageDetector {
             && cur_score.lm_score <= -3.50
             && cur_core.chars().count() >= 4
         {
-            let cur_low = if current_layout == Layout::Us {
+            let cur_low = if matches!(current_layout, Layout::Us | Layout::Ru) {
                 cur_core.to_lowercase()
             } else {
                 cur_core.to_string()
             };
             let cur_vars = collapse_elongated_variants(&cur_low);
             let cur_wf = self.wf(current_layout);
-            let skip_us_to_il =
+            let skip_us_to_other =
                 current_layout == Layout::Us && has_leading_run_en_word(&self.wf_en, &cur_low);
             if !cur_vars.is_empty() && !cur_vars.iter().any(|v| cur_wf.zipf(v) >= 2.0) {
                 let mut best_el: Option<(f32, &CandidateScore, String, f32)> = None;
@@ -1232,8 +1273,9 @@ impl LanguageDetector {
                     if layout == current_layout || cand.text == eval_current_text {
                         continue;
                     }
-                    let is_us_to_il = current_layout == Layout::Us && layout == Layout::Il;
-                    if is_us_to_il && skip_us_to_il {
+                    let is_us_to_other =
+                        current_layout == Layout::Us && matches!(layout, Layout::Il | Layout::Ru);
+                    if is_us_to_other && skip_us_to_other {
                         continue;
                     }
                     if slash_prefix && render_keystrokes(&keys[..1], layout) != "/" {
@@ -1243,7 +1285,7 @@ impl LanguageDetector {
                     if tgt_core.chars().count() < min_core_len.max(4) {
                         continue;
                     }
-                    let tgt_low = if layout == Layout::Us {
+                    let tgt_low = if matches!(layout, Layout::Us | Layout::Ru) {
                         tgt_core.to_lowercase()
                     } else {
                         tgt_core.to_string()
@@ -1262,7 +1304,7 @@ impl LanguageDetector {
                     let mut top_lm = -99.0f32;
                     for v in &tgt_vars {
                         let v_len = v.chars().count();
-                        if is_us_to_il && context_words >= 1 && v_len < 4 {
+                        if is_us_to_other && context_words >= 1 && v_len < 4 {
                             continue;
                         }
                         let min_vz = if v_len == 3 { 5.0 } else { 3.8 };
@@ -1347,16 +1389,16 @@ impl LanguageDetector {
             }
         }
 
-        // Well-known sites / modern developer tools typed in Hebrew layout ('טמקא' -> 'ynet',
+        // Well-known sites / modern developer tools typed in Hebrew/Russian layout ('טמקא' -> 'ynet',
         // 'בישאעפא' -> 'chatgpt', 'לונקבאך' -> 'kubectl', 'פטאקדא' -> 'pytest', 'פמפצ' -> 'pnpm', 'אצוס' -> 'tmux')
-        if best_target.is_none() && current_layout == Layout::Il && !peeled_prefix {
+        if best_target.is_none() && matches!(current_layout, Layout::Il | Layout::Ru) && !peeled_prefix {
             if let Some(us_cand) = scores.iter().find(|s| s.layout == Layout::Us) {
                 let us_low = strip_outer_punct(&us_cand.text, Layout::Us).to_lowercase();
-                if (us_low == "ynet" && context_words == 0)
+                if (current_layout == Layout::Il && us_low == "ynet" && context_words == 0)
                     || (cur_score.zipf == 0.0 && KNOWN_MODERN_TOOLS.contains(&us_low.as_str()))
                 {
                     return Some(SwitchDecision {
-                        from_layout: Layout::Il,
+                        from_layout: current_layout,
                         to_layout: Layout::Us,
                         from_text: current_text,
                         to_text: us_cand.text.clone(),
@@ -1558,7 +1600,7 @@ impl LanguageDetector {
         context_words: usize,
     ) -> Option<SwitchDecision> {
         let k = word_keys.len();
-        if k < 2 || available_layouts.len() < 2 {
+        if k < 2 || available_layouts.len() < 2 || !self.has_layout(current_layout) {
             return None;
         }
 
@@ -1605,7 +1647,7 @@ impl LanguageDetector {
         let mut best_joint_delta = 0.0f32;
 
         for &layout in available_layouts {
-            if layout == current_layout {
+            if layout == current_layout || !self.has_layout(layout) {
                 continue;
             }
             let mut tgt_texts = Vec::with_capacity(k);
@@ -1631,7 +1673,9 @@ impl LanguageDetector {
                     valid = false;
                     break;
                 }
-                if current_layout == Layout::Us && layout == Layout::Il && tgt_sc.zipf < 6.0 {
+                if current_layout == Layout::Us
+                    && ((layout == Layout::Il && tgt_sc.zipf < 6.0) || layout == Layout::Ru)
+                {
                     let mut cs = cur_sc.text.chars();
                     if let (Some(c0), Some(c1), None) = (cs.next(), cs.next(), cs.next()) {
                         if c0.is_ascii_alphabetic() && matches!(c1, ',' | '.') {
@@ -1697,7 +1741,11 @@ impl LanguageDetector {
         available_layouts: &[Layout],
         context_words: usize,
     ) -> Option<SwitchDecision> {
-        if available_layouts.len() < 2 || keys.len() < 3 || keys.len() > 20 {
+        if available_layouts.len() < 2
+            || keys.len() < 3
+            || keys.len() > 20
+            || !self.has_layout(current_layout)
+        {
             return None;
         }
         if keys.last()?.shift {
@@ -1725,7 +1773,7 @@ impl LanguageDetector {
                 eval_keys = &keys[1..];
                 eval_cur = &current_text[first_char.len_utf8()..];
             }
-        } else if current_layout == Layout::Il
+        } else if matches!(current_layout, Layout::Il | Layout::Ru)
             && keys.len() >= 4
             && first_char == '.'
             && keys[1] != keys[0]
@@ -1778,7 +1826,7 @@ impl LanguageDetector {
         }
 
         let cur_prefs = &prefix_index(self.wf(current_layout), current_layout).prefs;
-        let eval_cur_low = if current_layout == Layout::Us {
+        let eval_cur_low = if matches!(current_layout, Layout::Us | Layout::Ru) {
             eval_cur.to_lowercase()
         } else {
             eval_cur.to_string()
@@ -1787,7 +1835,7 @@ impl LanguageDetector {
             return None;
         }
 
-        let is_short_il = eval_keys.len() == 3 && !slash_prefix;
+        let is_short_il = current_layout == Layout::Il && eval_keys.len() == 3 && !slash_prefix;
         let mut has_nonfinal_sofit = false;
         if is_short_il {
             if eval_cur.ends_with(',') {
@@ -1806,7 +1854,7 @@ impl LanguageDetector {
         let mut best_target: Option<(Layout, String, f32, f32, f32)> = None;
 
         for &layout in available_layouts {
-            if layout == current_layout {
+            if layout == current_layout || !self.has_layout(layout) {
                 continue;
             }
             if slash_prefix && render_keystrokes(&keys[..1], layout) != "/" {
@@ -1860,7 +1908,7 @@ impl LanguageDetector {
                 }
             }
 
-            let eval_tgt_low = if layout == Layout::Us {
+            let eval_tgt_low = if matches!(layout, Layout::Us | Layout::Ru) {
                 eval_tgt.to_lowercase()
             } else {
                 eval_tgt.clone()
@@ -2038,7 +2086,12 @@ impl LanguageDetector {
         context_words: usize,
         next_word: Option<&str>,
     ) -> Option<Vec<KeyStroke>> {
-        if keys.is_empty() || keys.len() > 30 || from_layout == to_layout {
+        if keys.is_empty()
+            || keys.len() > 30
+            || from_layout == to_layout
+            || !self.has_layout(from_layout)
+            || !self.has_layout(to_layout)
+        {
             return None;
         }
 
@@ -2069,10 +2122,11 @@ impl LanguageDetector {
         let raw_tgt_sc = self.score_candidate(&tgt_text, to_layout);
         let (cur_sc, tgt_sc, _) = self.fair_us_slash_scores(&raw_cur_sc, &raw_tgt_sc);
 
-        // Standalone 1-char prefix words (e.g. 'ן' -> 'i', 'ש' -> 'a')
+        // Standalone 1-char prefix words (e.g. 'ן' -> 'i', 'ש' -> 'a', 'z' -> 'я', 'd' -> 'в')
         if keys.len() == 1 {
+            let min_lm = if to_layout == Layout::Ru { -4.4 } else { -3.7 };
             if tgt_sc.zipf >= 6.5
-                && tgt_sc.lm_score >= -3.7
+                && tgt_sc.lm_score >= min_lm
                 && (tgt_sc.total - cur_sc.total) >= 1.5
             {
                 return Some(keys.to_vec());

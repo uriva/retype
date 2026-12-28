@@ -20,18 +20,20 @@ fn detector() -> LanguageDetector {
 }
 
 fn assert_zero_fp_tokens(det: &LanguageDetector, category: &str, tokens: &[&str]) {
-    let layouts = [Layout::Us, Layout::Il];
+    let layout_sets: [&[Layout]; 2] = [&[Layout::Us, Layout::Il], &[Layout::Us, Layout::Ru]];
     let mut violations = Vec::new();
 
     for &tok in tokens {
         let Some(keys) = string_to_keystrokes(tok, Layout::Us) else {
             panic!("token {tok:?} in {category} must map to US keystrokes");
         };
-        if let Some(sw) = det.detect_switch(&keys, Layout::Us, &layouts, 0) {
-            violations.push(format!(
-                "[{category}] {tok:?} -> switch({:?}, {})",
-                sw.to_text, sw.reason
-            ));
+        for layouts in layout_sets {
+            if let Some(sw) = det.detect_switch(&keys, Layout::Us, layouts, 0) {
+                violations.push(format!(
+                    "[{category}] {tok:?} -> switch({:?} {:?}, {})",
+                    sw.to_layout, sw.to_text, sw.reason
+                ));
+            }
         }
         if let Some(tp) = det.suggest_minor_typo(&keys, Layout::Us, &[]) {
             violations.push(format!(

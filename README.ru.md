@@ -1,0 +1,84 @@
+# retype
+
+[English](README.md) | **Русский**
+
+[![CI](https://github.com/uriva/retype/actions/workflows/ci.yml/badge.svg)](https://github.com/uriva/retype/actions/workflows/ci.yml)
+[![Latest Release](https://img.shields.io/github/v/release/uriva/retype)](https://github.com/uriva/retype/releases/latest)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+![Platforms: Linux · macOS · Windows](https://img.shields.io/badge/Platforms-Linux%20%C2%B7%20macOS%20%C2%B7%20Windows-informational)
+
+Бесплатная, открытая (MIT) и на 100% локальная альтернатива **Punto Switcher** и **Caramba Switcher** на Rust — для **Linux (Wayland и X11)**, **macOS** и **Windows**.
+
+Retype следит за набором локально на вашем компьютере и мгновенно исправляет слова, набранные в неправильной раскладке (`ghbdtn` → `привет`, `[jhjij` → `хорошо`, `руддщ` → `hello`, `цщкдв` → `world`), а также опечатки в английском тексте — без облака, без телеметрии и без ложных срабатываний в коде.
+
+**Демо в браузере и сайт:** [retype.uriv.me](https://retype.uriv.me) · **Репозиторий:** [github.com/uriva/retype](https://github.com/uriva/retype) · **Безопасность и приватность:** [SECURITY.md](SECURITY.md)
+
+## Быстрая установка
+
+| Платформа | Установка |
+| --- | --- |
+| **Windows (64-bit, без прав администратора)** | Скачайте `Setup.exe` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или с [retype.uriv.me](https://retype.uriv.me/#download) |
+| **macOS (Apple Silicon и Intel)** | Скачайте `.dmg` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me](https://retype.uriv.me/#download) или установите через Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
+| **Linux (Ubuntu / Debian, Wayland и X11)** | Скачайте `.deb` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или выполните:<br>`curl -fsSL https://retype.uriv.me/install.sh \| sh` |
+
+## Почему Retype вместо Punto Switcher / Caramba Switcher
+
+- **Полностью открытый исходный код (MIT) и 100% офлайн по умолчанию:**
+  - Ноль фоновых сетевых запросов по умолчанию: никакой телеметрии, аккаунтов, подписок или отправки текста в облако. Вся обработка клавиш и моделей происходит локально на вашем устройстве.
+  - Сетевые запросы выполняются только по вашему явному действию — когда вы проверяете обновления вручную (`retype update --check`), сами включаете периодическую анонимную проверку обновлений (`retype updates on`) или нажимаете горячую клавишу отправки отчёта об ошибке (отчёты хранятся приватно, никогда не публикуются в GitHub Issues, а `retype reporting off` переводит их в 100% локальный режим).
+  - Проверить работу моделей полностью офлайн без выдачи каких-либо системных разрешений можно командой:
+    ```bash
+    retype test --layouts us,ru "ghbdtn rfr ltkf [jhjij"
+    retype test "руддщ цщкдв еуые"
+    ```
+- **Работает на Linux (включая GNOME Wayland), macOS и Windows:**
+  - **Linux (Wayland и X11):** нативный pass-through через `evdev` + `uinput` и отслеживание раскладки через GNOME/IBus/XKB (без X11-костылей и без сбоев при быстром наборе).
+  - **macOS:** нативный `CoreGraphics` `CGEventTap` + прямое переключение раскладки через Carbon `TIS` (поддерживает стандартные раскладки **Russian** и **Russian - PC**).
+  - **Windows:** нативный Win32 `WH_KEYBOARD_LL` + `SendInput` + `WM_INPUTLANGCHANGEREQUEST` (установщик без UAC / прав администратора).
+- **Быстрый нативный Rust-бинарник (~3 МБ, <1 мс на слово):**
+  - Локальные офлайн-модели, поставляемые в каталоге `models/` (лёгкие нейросетевые символьные модели `CharGRU-LM` и частотные словари `wordfreq`), работают за доли миллисекунды на CPU без сторонних рантаймов и фризов.
+- **Умное определение установленных раскладок и ноль ложных срабатываний:**
+  - Переключение **Английский ↔ Русский** (QWERTY ↔ ЙЦУКЕН, включая буквы на клавишах пунктуации `х`, `ъ`, `ж`, `э`, `б`, `ю`, `ё`) включается автоматически, **только если в системе установлена русская раскладка**.
+  - Не трогает код, идентификаторы (`camelCase`, `snake_case`), пути, флаги CLI (`--flag`), URL и обычные английские/русские слова.
+  - Работает в реальном времени прямо по ходу слова, перед отправкой по `Enter` и при переключении языка посреди предложения — с автокоррекцией предыдущих коротких слов (`rfr ltkf` → `как дела`).
+  - Также поддерживает переключение **Английский ↔ Иврит** (если в системе установлен иврит) и локальное исправление опечаток в английском.
+- **Значок в трее и горячие клавиши:**
+  - Пауза/возобновление, раздельное включение/выключение переключения раскладки и исправления опечаток, настраиваемая клавиша переключения (например, двойной правый `Shift`).
+
+## Заметки по установке
+
+- **Windows:** Запустите `Retype-Setup-v<версия>-windows-x64.exe` (права администратора не требуются). При первом запуске неподписанного релиза SmartScreen может показать предупреждение — нажмите **Подробнее** → **Выполнить в любом случае**. Поддерживается стандартная русская раскладка ЙЦУКЕН.
+- **macOS:** Установите через Homebrew (`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype`, обновление — `brew upgrade --cask retype`) или откройте `.dmg` и перетащите **Retype** в **Программы (Applications)**. Выдайте разрешение **Универсальный доступ (Accessibility)** в **Системных настройках → Конфиденциальность и безопасность**. Если macOS заблокирует первый запуск, нажмите **Всё равно открыть** в том же разделе настроек. Используйте стандартную русскую раскладку (**Russian** или **Russian - PC**, не фонетическую).
+- **Linux:** Установите `.deb` через Центр приложений / `sudo apt install ./retype_<версия>_amd64.deb` или выполните `curl -fsSL https://retype.uriv.me/install.sh | sh`. Установщик автоматически добавит правило `udev` для доступа к клавиатуре и запустит пользовательский сервис `retype.service` без перезагрузки.
+
+## Сборка из исходников
+
+Требуется установленный Rust (`cargo`):
+
+```bash
+git clone https://github.com/uriva/retype.git
+cd retype
+cargo build --release
+```
+
+На Linux и macOS можно также запустить `./install.sh` из корня репозитория.
+
+## Основные команды CLI
+
+```bash
+retype run                                   # Запустить фоновый сервис в текущем окне терминала
+retype status                                # Статус сервиса, активные раскладки и статистика
+retype toggle                                # Пауза / возобновление (также `retype pause` / `retype resume`)
+retype switching on|off                      # Включить или выключить автопереключение раскладки
+retype typos off|on                          # Выключить или включить исправление опечаток
+retype ignore <слово>                        # Добавить слово в список исключений
+retype test --layouts us,ru "ghbdtn [jhjij"  # Проверить работу модели офлайн
+retype bench                                 # Измерить скорость запуска и определения раскладки
+retype reporting off|on                      # Хранить отчёты только локально (или снова включить приватную отправку)
+retype updates on|off                        # Включить или выключить периодическую анонимную проверку обновлений (выкл. по умолчанию)
+retype restart                               # Перезапустить сервис systemd (Linux)
+```
+
+## Лицензия
+
+MIT — см. [LICENSE](LICENSE).

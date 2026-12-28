@@ -339,11 +339,11 @@ fn strip_outer_punct(s: &str, layout: Layout) -> &str {
     // so code calls/indexing (`juxt(`, `foo[`, `bar{`) stay untouched.
     let lead_chars: &[char] = match layout {
         Layout::Us => &['.', ',', '!', '?', ';', ':', '"', '\'', '(', '[', '{', '<', '-'],
-        Layout::Il => &['.', '!', '?', ':', '"', '(', ')', '[', '{', '<', '-'],
+        Layout::Il | Layout::Ru => &['.', '!', '?', ':', '"', '(', ')', '[', '{', '<', '-'],
     };
     let trail_chars: &[char] = match layout {
         Layout::Us => &['.', ',', '!', '?', ';', ':', '"', '\'', ')', ']', '}', '>', '-'],
-        Layout::Il => &['.', '!', '?', ':', '"', ')', ']', '}', '>', '-'],
+        Layout::Il | Layout::Ru => &['.', '!', '?', ':', '"', ')', ']', '}', '>', '-'],
     };
     s.trim_start_matches(lead_chars).trim_end_matches(trail_chars)
 }
@@ -357,6 +357,9 @@ fn is_valid_script(word: &str, layout: Layout) -> bool {
         Layout::Il => word
             .chars()
             .all(|c| ('\u{05d0}'..='\u{05ea}').contains(&c) || c == '\'' || c == '"'),
+        Layout::Ru => word
+            .chars()
+            .all(|c| ('\u{0410}'..='\u{044f}').contains(&c) || matches!(c, 'Ё' | 'ё' | '-')),
     }
 }
 
