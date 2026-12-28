@@ -29,12 +29,14 @@ cask "retype" do
   ]
 
   caveats <<~EOS
-    Because early releases are not yet Apple-notarized, macOS may ask you to allow
-    Retype on first launch:
-      System Settings -> Privacy & Security -> Allow Anyway
-    (or run: xattr -cr /Applications/Retype.app)
+    Retype is currently unsigned. If macOS blocks first launch, run:
+      xattr -cr /Applications/Retype.app
+    (or allow it in System Settings -> Privacy & Security -> Allow Anyway).
 
-    Then grant Accessibility permission when prompted so Retype can watch and fix
-    keystrokes locally.
+    You can test it offline before granting Accessibility permission:
+      retype test "definately wroks teh akuo"
+
+    Then grant Accessibility permission when prompted so Retype can fix typos
+    and switch layouts locally.
   EOS
 end
