@@ -52,9 +52,10 @@ trait PlatformBackend {
     fn release_all_held(&mut self) -> Vec<u16>;
     fn send_backspaces(&mut self, count: usize);
     fn send_keystrokes(&mut self, keys: &[KeyStroke]);
-    /// True for the Windows hook: every key reaches the app before the daemon sees it, so the
-    /// original text (and trigger key) is already there. Edits then go through
-    /// [`replace_while_held`] and use the three methods below instead of the ones above.
+    /// True for passive event hooks (Windows `WH_KEYBOARD_LL`, macOS `CGEventTap`): every key
+    /// reaches the app before the daemon sees it, so the original text (and trigger key) is
+    /// already there. Edits then go through [`replace_while_held`] and use the three methods below
+    /// instead of the ones above.
     fn supports_batch_replace(&self) -> bool {
         false
     }
@@ -1014,7 +1015,7 @@ impl RetypeDaemon {
         }
 
         // Keyboard shortcut auto-switch in Hebrew: chord/Alt shortcuts (e.g. Ctrl+x l, Alt+<letter>) -> switch to US.
-        // Not on Windows: the app already has the key, and its shortcuts work in any layout.
+        // Not on Windows/macOS: the app already has the key, and its shortcuts work in any layout.
         if val == 1
             && self.enabled
             && !backend.supports_batch_replace()
@@ -1584,9 +1585,12 @@ impl RetypeDaemon {
     #[cfg(target_os = "macos")]
     pub fn run(&mut self) -> io::Result<()> {
         use crate::ipc::bind_ipc_listener;
-        use crate::platform_mac::{MacInputMonitor, MacLayoutManager, MacVirtualKeyboard};
+        use crate::platform_mac::{
+            build_mac_replace_batch, MacInputMonitor, MacLayoutManager, MacVirtualKeyboard,
+        };
 
         struct MacBackend {
+            monitor: MacInputMonitor,
             vkbd: MacVirtualKeyboard,
             layout_mgr: MacLayoutManager,
         }
@@ -1598,16 +1602,48 @@ impl RetypeDaemon {
                 self.layout_mgr.switch_to(target, None, timeout_ms, 12.0)
             }
             fn forward_raw(&mut self, _code: u16, _value: i32) {
-                // Passive CGEventTap forwards natively unless grabbed
+                // Passive CGEventTap forwards natively unless held
             }
             fn release_all_held(&mut self) -> Vec<u16> {
                 Vec::new()
             }
             fn send_backspaces(&mut self, count: usize) {
-                self.vkbd.send_backspaces(count);
+                if let Some(batch) = build_mac_replace_batch(count, &[], &[], None) {
+                    self.vkbd.post_batch(&batch);
+                }
             }
             fn send_keystrokes(&mut self, keys: &[KeyStroke]) {
-                self.vkbd.replay_keystrokes(keys);
+                if let Some(batch) = build_mac_replace_batch(0, keys, &[], None) {
+                    self.vkbd.post_batch(&batch);
+                }
+            }
+            fn supports_batch_replace(&self) -> bool {
+                true
+            }
+            fn begin_hold(&mut self) -> Vec<KeyEvent> {
+                let pending = self.monitor.begin_hold();
+                pending
+                    .iter()
+                    .map(|ev| KeyEvent { code: ev.code, value: ev.value })
+                    .collect()
+            }
+            fn end_hold(&mut self) {
+                self.monitor.end_hold(&self.vkbd);
+            }
+            fn trigger_withheld(&mut self) -> bool {
+                self.monitor.trigger_withheld()
+            }
+            fn release_trigger(&mut self) {
+                self.monitor.release_trigger(&self.vkbd);
+            }
+            fn replace_batch(
+                &mut self,
+                backspaces: usize,
+                keys: &[KeyStroke],
+                pending: &[KeyEvent],
+            ) -> bool {
+                self.monitor
+                    .replace_batch(&self.vkbd, backspaces, keys, pending.len())
             }
             fn notify(&self, _title: &str, message: &str) {
                 eprintln!("[NOTIFY] {message}");
@@ -1618,8 +1654,8 @@ impl RetypeDaemon {
         }
 
         let listener = bind_ipc_listener()?;
-        let mut monitor = MacInputMonitor::new();
         let mut backend = MacBackend {
+            monitor: MacInputMonitor::new(),
             vkbd: MacVirtualKeyboard::new(self.config.key_delay_ms),
             layout_mgr: MacLayoutManager::new(),
         };
@@ -1628,17 +1664,22 @@ impl RetypeDaemon {
 
         let mut desktop = Desktop::new(self, backend.current_layout());
         eprintln!("[INFO] retype (Rust v{VERSION}) started on macOS");
+        backend.monitor.set_enabled(self.enabled);
         while self.running.load(Ordering::SeqCst) && !GLOBAL_STOP.load(Ordering::SeqCst) {
-            let events = monitor.poll(Duration::from_millis(50));
-            for ev in events {
+            // One at a time, so a correction can tell which events are still waiting.
+            let mut next = backend.monitor.poll(Duration::from_millis(50));
+            while let Some(ev) = next {
                 self.handle_event(KeyEvent { code: ev.code, value: ev.value }, &mut backend);
+                backend.monitor.set_enabled(self.enabled);
+                next = backend.monitor.poll(Duration::ZERO);
             }
             let lay = backend.current_layout();
             let kbs = backend.keyboard_names();
             self.handle_ipc(&listener, lay, &kbs);
             desktop.tick(self, lay);
+            backend.monitor.set_enabled(self.enabled);
         }
-        monitor.close();
+        backend.monitor.close();
         Ok(())
     }
 
@@ -2653,5 +2694,313 @@ mod tests {
         daemon.last_key_at = Some(Instant::now() - Duration::from_secs(1));
         daemon.try_idle_correction(&mut backend);
         assert_eq!(backend.screen, "syrian government");
+    }
+
+    /// End-to-end macOS simulator using the real `MacHookState`, `build_mac_replace_batch`,
+    /// `classify_user_data`, and an async in-flight `CGEventPost` queue so physical keystrokes
+    /// can be injected during `switch_layout` AND during the async post->tap drain window.
+    struct SimulatedMacBackend {
+        hook: crate::platform_mac::MacHookState,
+        layout: Layout,
+        screen: String,
+        in_flight: VecDeque<(crate::platform_mac::MacRawKey, i64)>,
+        /// Physical key events injected during `switch_layout`.
+        during_switch: Vec<crate::platform_mac::MacRawKey>,
+        /// Mouse click injected during `switch_layout`.
+        click_during_switch: bool,
+        /// Physical key events injected AFTER `replace_batch` posts to `in_flight`
+        /// but BEFORE `tap_callback` observes the batch's drain marker.
+        during_drain: Vec<crate::platform_mac::MacRawKey>,
+        /// Backspace counts sent in each `replace_batch`.
+        backspace_counts: Vec<usize>,
+        /// Snapshot of `screen` at the instant Enter actually reached the app.
+        screen_before_enter: Vec<String>,
+    }
+
+    impl SimulatedMacBackend {
+        fn new(layout: Layout) -> Self {
+            Self {
+                hook: crate::platform_mac::MacHookState::new(),
+                layout,
+                screen: String::new(),
+                in_flight: VecDeque::new(),
+                during_switch: Vec::new(),
+                click_during_switch: false,
+                during_drain: Vec::new(),
+                backspace_counts: Vec::new(),
+                screen_before_enter: Vec::new(),
+            }
+        }
+
+        fn raw_presses(us_text: &str) -> Vec<crate::platform_mac::MacRawKey> {
+            use crate::platform_mac::{evdev_to_mac, MacRawKey, CG_FLAG_SHIFT};
+            let mut out = Vec::new();
+            for ch in us_text.chars() {
+                let (ev_code, shift) = match ch {
+                    ' ' => (KEY_SPACE, false),
+                    '\n' => (KEY_ENTER, false),
+                    '\u{8}' => (KEY_BACKSPACE, false),
+                    c => {
+                        let ks = string_to_keystrokes(&c.to_string(), Layout::Us).unwrap()[0];
+                        (ks.code, ks.shift)
+                    }
+                };
+                let mac = evdev_to_mac(ev_code).unwrap();
+                let flags = if shift { CG_FLAG_SHIFT } else { 0 };
+                if shift {
+                    out.push(MacRawKey::flags_changed(
+                        evdev_to_mac(KEY_LEFTSHIFT).unwrap(),
+                        CG_FLAG_SHIFT,
+                    ));
+                }
+                out.push(MacRawKey::key_down(mac, flags));
+                out.push(MacRawKey::key_up(mac, flags));
+                if shift {
+                    out.push(MacRawKey::flags_changed(
+                        evdev_to_mac(KEY_LEFTSHIFT).unwrap(),
+                        0,
+                    ));
+                }
+            }
+            out
+        }
+
+        fn deliver_to_app(&mut self, raw: crate::platform_mac::MacRawKey) {
+            use crate::platform_mac::{mac_to_evdev, MacRawEventKind, CG_FLAG_SHIFT};
+            if raw.kind != MacRawEventKind::KeyDown {
+                return;
+            }
+            let Some(code) = mac_to_evdev(raw.mac_code) else {
+                return;
+            };
+            let shift = (raw.flags & CG_FLAG_SHIFT) != 0;
+            match code {
+                KEY_BACKSPACE => {
+                    self.screen.pop();
+                }
+                KEY_SPACE => self.screen.push(' '),
+                KEY_ENTER => {
+                    self.screen_before_enter.push(self.screen.clone());
+                    self.screen.push('\n');
+                }
+                _ => {
+                    if let Some((lo, hi)) = map_key(code, self.layout) {
+                        self.screen.push(if shift { hi } else { lo });
+                    }
+                }
+            }
+        }
+
+        fn tap_receive(&mut self, raw: crate::platform_mac::MacRawKey, user_data: i64) {
+            let (source, drain_token) = crate::platform_mac::classify_user_data(user_data);
+            let action = self.hook.on_key(raw, source, drain_token, Instant::now());
+            if !action.swallow {
+                self.deliver_to_app(raw);
+            }
+        }
+
+        fn type_physical(&mut self, us_text: &str) {
+            for raw in Self::raw_presses(us_text) {
+                self.tap_receive(raw, 0);
+            }
+        }
+
+        fn flush_in_flight_through_tap(&mut self) {
+            // Simulate physical keys arriving BEFORE the async CGEventPost batch hits tap_callback.
+            let extra = std::mem::take(&mut self.during_drain);
+            for raw in extra {
+                self.tap_receive(raw, 0);
+            }
+            while let Some((raw, tag)) = self.in_flight.pop_front() {
+                self.tap_receive(raw, tag);
+            }
+        }
+
+        fn replay_held(&mut self) {
+            loop {
+                self.flush_in_flight_through_tap();
+                assert!(
+                    self.hook.pending_drain().is_none(),
+                    "in-flight batch should clear pending_drain"
+                );
+                let batch = self.hook.next_replay_batch();
+                if batch.is_empty() {
+                    return;
+                }
+                self.in_flight.extend(batch);
+            }
+        }
+
+        fn drain_daemon(&mut self, daemon: &mut RetypeDaemon) {
+            while let Some(ev) = self.hook.pop_queued() {
+                daemon.handle_event(KeyEvent { code: ev.code, value: ev.value }, self);
+                self.hook.set_enabled(daemon.enabled);
+            }
+        }
+    }
+
+    impl PlatformBackend for SimulatedMacBackend {
+        fn current_layout(&mut self) -> Layout {
+            self.layout
+        }
+        fn switch_layout(&mut self, target: Layout, _timeout_ms: f64) -> bool {
+            assert!(
+                self.hook.is_holding(Instant::now()),
+                "macOS must hold keys during layout switch"
+            );
+            let typed = std::mem::take(&mut self.during_switch);
+            for raw in typed {
+                self.tap_receive(raw, 0);
+            }
+            if std::mem::take(&mut self.click_during_switch) {
+                self.hook.on_mouse_down(crate::keycodes::BTN_LEFT, Instant::now());
+            }
+            self.layout = target;
+            true
+        }
+        fn forward_raw(&mut self, _code: u16, _value: i32) {}
+        fn release_all_held(&mut self) -> Vec<u16> {
+            Vec::new()
+        }
+        fn send_backspaces(&mut self, _count: usize) {
+            panic!("macOS batch backend must not call send_backspaces directly");
+        }
+        fn send_keystrokes(&mut self, _keys: &[KeyStroke]) {
+            panic!("macOS batch backend must not call send_keystrokes directly");
+        }
+        fn supports_batch_replace(&self) -> bool {
+            true
+        }
+        fn begin_hold(&mut self) -> Vec<KeyEvent> {
+            self.hook
+                .begin_hold(Instant::now())
+                .into_iter()
+                .map(|ev| KeyEvent { code: ev.code, value: ev.value })
+                .collect()
+        }
+        fn end_hold(&mut self) {
+            if !self.hook.should_release_hold() {
+                return;
+            }
+            self.replay_held();
+        }
+        fn replace_batch(
+            &mut self,
+            backspaces: usize,
+            keys: &[KeyStroke],
+            pending: &[KeyEvent],
+        ) -> bool {
+            let Some(batch) =
+                self.hook
+                    .prepare_replace_batch(backspaces, keys, pending.len(), Instant::now())
+            else {
+                return false;
+            };
+            self.backspace_counts.push(backspaces);
+            self.in_flight.extend(batch);
+            true
+        }
+        fn trigger_withheld(&mut self) -> bool {
+            self.hook.trigger_withheld(Instant::now())
+        }
+        fn release_trigger(&mut self) {
+            self.replay_held();
+        }
+        fn notify(&self, _title: &str, _message: &str) {}
+        fn keyboard_names(&self) -> Vec<String> {
+            vec!["SimulatedMac".to_string()]
+        }
+    }
+
+    #[test]
+    fn macos_fast_typing_during_mid_word_switch_does_not_scramble_akuo_nv() {
+        // Case 1: Space arrives right before begin_hold (pending in app/queue),
+        // 'n' arrives during the 40ms TIS layout switch, and 'v' arrives AFTER
+        // replace_batch posts events but BEFORE tap_callback sees the drain marker.
+        let mut daemon = TestDaemon::new(true);
+        let mut mac = SimulatedMacBackend::new(Layout::Us);
+        mac.during_switch = SimulatedMacBackend::raw_presses("n");
+        mac.during_drain = SimulatedMacBackend::raw_presses("v");
+        mac.type_physical("akuo ");
+        mac.drain_daemon(&mut daemon.0);
+
+        assert_eq!(mac.layout, Layout::Il);
+        assert_eq!(mac.screen, "שלום מה");
+        // 4 chars ("akuo") + 1 pending space = 5 backspaces.
+        assert_eq!(mac.backspace_counts, vec![5]);
+        assert!(!mac.hook.is_holding(Instant::now()));
+
+        // Case 2: " nv" all typed during layout switch (nothing pending before begin_hold).
+        let mut daemon2 = TestDaemon::new(true);
+        let mut mac2 = SimulatedMacBackend::new(Layout::Us);
+        mac2.during_switch = SimulatedMacBackend::raw_presses(" nv");
+        mac2.type_physical("akuo");
+        mac2.drain_daemon(&mut daemon2.0);
+
+        assert_eq!(mac2.layout, Layout::Il);
+        assert_eq!(mac2.screen, "שלום מה");
+        assert_eq!(mac2.backspace_counts, vec![4]);
+        assert!(!mac2.hook.is_holding(Instant::now()));
+    }
+
+    #[test]
+    fn macos_space_and_enter_triggers_count_backspaces_and_withhold_enter() {
+        // Space-triggered typo fix: `teh ` -> `the ` (4 backspaces: 3 word + 1 space trigger).
+        let mut daemon = TestDaemon::new(true);
+        let mut mac = SimulatedMacBackend::new(Layout::Us);
+        mac.type_physical("teh ");
+        mac.drain_daemon(&mut daemon.0);
+        assert_eq!(mac.screen, "the ");
+        assert_eq!(mac.backspace_counts, vec![4]);
+
+        // Space-triggered layout switch (mid_word_switch=false): `akuo ` -> `שלום ` (5 backspaces).
+        let mut daemon2 = TestDaemon::new(false);
+        let mut mac2 = SimulatedMacBackend::new(Layout::Us);
+        mac2.type_physical("akuo ");
+        mac2.drain_daemon(&mut daemon2.0);
+        assert_eq!(mac2.layout, Layout::Il);
+        assert_eq!(mac2.screen, "שלום ");
+        assert_eq!(mac2.backspace_counts, vec![5]);
+
+        // Enter-triggered typo fix: `teh\n` -> `the\n` (Enter arrives ONLY after fix).
+        let mut daemon3 = TestDaemon::new(true);
+        let mut mac3 = SimulatedMacBackend::new(Layout::Us);
+        mac3.type_physical("teh\n");
+        mac3.drain_daemon(&mut daemon3.0);
+        assert_eq!(mac3.screen, "the\n");
+        assert_eq!(mac3.screen_before_enter, vec!["the"]);
+        assert_eq!(mac3.backspace_counts, vec![3]);
+
+        // Enter-triggered layout switch: `akuo\n` -> `שלום\n`.
+        let mut daemon4 = TestDaemon::new(false);
+        let mut mac4 = SimulatedMacBackend::new(Layout::Us);
+        mac4.type_physical("akuo\n");
+        mac4.drain_daemon(&mut daemon4.0);
+        assert_eq!(mac4.layout, Layout::Il);
+        assert_eq!(mac4.screen, "שלום\n");
+        assert_eq!(mac4.screen_before_enter, vec!["שלום"]);
+        assert_eq!(mac4.backspace_counts, vec![4]);
+
+        // Valid word + Enter passes through cleanly without edits.
+        let mut daemon5 = TestDaemon::new(true);
+        let mut mac5 = SimulatedMacBackend::new(Layout::Us);
+        mac5.type_physical("hello\n");
+        mac5.drain_daemon(&mut daemon5.0);
+        assert_eq!(mac5.screen, "hello\n");
+        assert!(mac5.backspace_counts.is_empty());
+    }
+
+    #[test]
+    fn macos_mouse_click_during_switch_aborts_and_restores_layout() {
+        let mut daemon = TestDaemon::new(true);
+        let mut mac = SimulatedMacBackend::new(Layout::Us);
+        mac.click_during_switch = true;
+        mac.type_physical("akuo");
+        mac.drain_daemon(&mut daemon.0);
+
+        assert_eq!(mac.layout, Layout::Us);
+        assert_eq!(mac.screen, "akuo");
+        assert!(mac.backspace_counts.is_empty());
+        assert!(!mac.hook.is_holding(Instant::now()));
     }
 }

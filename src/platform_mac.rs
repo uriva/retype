@@ -2,28 +2,49 @@
 //! and ApplicationServices via raw `extern "C"` FFI (zero extra crates).
 //!
 //! - Permission check: `AXIsProcessTrusted()` / `AXIsProcessTrustedWithOptions()`.
-//! - Global input monitor: `CGEventTapCreate` (`kCGSessionEventTap`, `kCGEventTapOptionDefault`)
-//!   skipping our own synthetic events tagged with [`RETYPE_MAGIC`], with thread-safe
-//!   [`EventGrabGate`] swallowing during corrections.
+//! - Global input monitor: `CGEventTapCreate` (`kCGSessionEventTap`, `kCGEventTapOptionDefault`),
+//!   passive except while a correction is being sent, when [`MacHookState`] holds new typing
+//!   back and re-sends it after the tap observes the final posted synthetic event.
 //! - Active layout & switching: Carbon `TISCopyCurrentKeyboardInputSource` /
 //!   `TISSelectInputSource` (switches directly to the target layout without hotkey conflicts).
 //! - Key injection: `CGEventCreateKeyboardEvent` (private event source) + `CGEventPost`.
 
-use std::collections::HashSet;
-use std::sync::Mutex;
+use std::collections::VecDeque;
+use std::sync::{Condvar, Mutex};
 use std::time::{Duration, Instant};
 
 use crate::keycodes::*;
 
-/// `'ASW1'` magic tag stamped onto `kCGEventSourceUserData` for our own synthetic CGEvents.
+/// `'ASW1'` magic tag stamped onto `kCGEventSourceUserData` for Retype's own synthetic CGEvents.
 pub const RETYPE_MAGIC: i64 = 0x4153_5731;
+/// Magic tag stamped onto `kCGEventSourceUserData` for user keys re-sent by Retype after a hold.
+pub const RETYPE_REPLAY_MAGIC: i64 = 0x4153_5732;
 
-/// Default failsafe timeout for [`EventGrabGate`] so a stuck grab can never swallow keys forever.
-pub const GRAB_FAILSAFE: Duration = Duration::from_secs(1);
+const OWN_DRAIN_PREFIX: u64 = 0x4153_5741;
+const REPLAY_DRAIN_PREFIX: u64 = 0x4153_5742;
+
+/// Hard limit on holding typing back, enforced by the event tap itself.
+pub const MAX_HOLD: Duration = Duration::from_millis(1000);
+
+/// Bounded wait for `tap_callback` to observe the final posted synthetic event before
+/// releasing a hold, so a disabled or dropped tap can never deadlock typing.
+pub const DRAIN_TIMEOUT: Duration = Duration::from_millis(200);
 
 /// Minimum interval between Accessibility permission / `CGEventTap` retry checks
 /// when the monitor started before Accessibility was granted.
 pub const ACCESSIBILITY_RETRY_INTERVAL: Duration = Duration::from_millis(500);
+
+const MAC_KEY_RETURN: u16 = 0x24;
+const MAC_KEY_BACKSPACE: u16 = 0x33;
+const MAC_KEY_LEFTSHIFT: u16 = 0x38;
+const MAC_KEY_RIGHTSHIFT: u16 = 0x3C;
+
+pub const CG_FLAG_ALPHA_SHIFT: u64 = 1 << 16;
+pub const CG_FLAG_SHIFT: u64 = 1 << 17;
+pub const CG_FLAG_CONTROL: u64 = 1 << 18;
+pub const CG_FLAG_ALTERNATE: u64 = 1 << 19;
+pub const CG_FLAG_COMMAND: u64 = 1 << 20;
+const SHORTCUT_FLAGS: u64 = CG_FLAG_CONTROL | CG_FLAG_ALTERNATE | CG_FLAG_COMMAND;
 
 /// Throttles repeated retry attempts (e.g. polling `AXIsProcessTrusted` / recreating
 /// `CGEventTap` after first-launch permission grant) so the daemon never tight-loops.
@@ -64,12 +85,579 @@ impl RetryThrottle {
 }
 
 /// Platform-normalized key / pointer event produced by [`MacInputMonitor`].
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct MacKeyEvent {
     pub code: u16,
-    pub value: i32, // 0 = up, 1 = down, 2 = repeat
-    pub is_pointer: bool,
-    pub timestamp: Instant,
+    pub value: i32, // 0 = up, 1 = down
+}
+
+/// CoreGraphics keyboard event kind captured and re-sent by the macOS tap.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacRawEventKind {
+    KeyDown,
+    KeyUp,
+    FlagsChanged,
+}
+
+/// One macOS keyboard event with everything needed to re-send it unchanged.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct MacRawKey {
+    pub mac_code: u16,
+    pub kind: MacRawEventKind,
+    pub flags: u64,
+}
+
+impl MacRawKey {
+    pub fn key_down(mac_code: u16, flags: u64) -> Self {
+        Self {
+            mac_code,
+            kind: MacRawEventKind::KeyDown,
+            flags,
+        }
+    }
+
+    pub fn key_up(mac_code: u16, flags: u64) -> Self {
+        Self {
+            mac_code,
+            kind: MacRawEventKind::KeyUp,
+            flags,
+        }
+    }
+
+    pub fn flags_changed(mac_code: u16, flags: u64) -> Self {
+        Self {
+            mac_code,
+            kind: MacRawEventKind::FlagsChanged,
+            flags,
+        }
+    }
+
+    /// True for a `KeyUp` or a modifier `FlagsChanged` whose modifier bit is now cleared.
+    pub fn is_release(&self) -> bool {
+        match self.kind {
+            MacRawEventKind::KeyDown => false,
+            MacRawEventKind::KeyUp => true,
+            MacRawEventKind::FlagsChanged => mac_to_evdev(self.mac_code)
+                .and_then(modifier_flag_for_evdev)
+                .is_some_and(|bit| (self.flags & bit) == 0),
+        }
+    }
+
+    /// Convert to a platform-normalized [`MacKeyEvent`] for the daemon queue.
+    pub fn to_key_event(&self) -> Option<MacKeyEvent> {
+        let code = mac_to_evdev(self.mac_code)?;
+        let value = match self.kind {
+            MacRawEventKind::KeyDown => 1,
+            MacRawEventKind::KeyUp => 0,
+            MacRawEventKind::FlagsChanged => {
+                let bit = modifier_flag_for_evdev(code)?;
+                i32::from((self.flags & bit) != 0)
+            }
+        };
+        Some(MacKeyEvent { code, value })
+    }
+}
+
+/// Origin of a `CGEvent` observed by `tap_callback`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MacKeySource {
+    Typing,
+    Replayed,
+    Own,
+}
+
+/// Decisions returned by [`MacHookState::on_key`] to `tap_callback`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TapAction {
+    pub swallow: bool,
+    pub wake_queue: bool,
+    pub wake_drain: bool,
+}
+
+pub fn encode_own_drain(seq: u32) -> i64 {
+    debug_assert_ne!(seq, 0);
+    ((OWN_DRAIN_PREFIX << 32) | u64::from(seq)) as i64
+}
+
+pub fn encode_replay_drain(seq: u32) -> i64 {
+    debug_assert_ne!(seq, 0);
+    ((REPLAY_DRAIN_PREFIX << 32) | u64::from(seq)) as i64
+}
+
+/// Classify a `CGEvent`'s `kCGEventSourceUserData` into its source and optional drain barrier token.
+pub fn classify_user_data(user_data: i64) -> (MacKeySource, Option<u32>) {
+    if user_data == RETYPE_MAGIC {
+        return (MacKeySource::Own, None);
+    }
+    if user_data == RETYPE_REPLAY_MAGIC {
+        return (MacKeySource::Replayed, None);
+    }
+    let raw = user_data as u64;
+    let prefix = raw >> 32;
+    let seq = (raw & 0xFFFF_FFFF) as u32;
+    if seq != 0 {
+        if prefix == OWN_DRAIN_PREFIX {
+            return (MacKeySource::Own, Some(seq));
+        }
+        if prefix == REPLAY_DRAIN_PREFIX {
+            return (MacKeySource::Replayed, Some(seq));
+        }
+    }
+    (MacKeySource::Typing, None)
+}
+
+/// Build the ordered `(MacRawKey, user_data)` sequence for a macOS replacement batch:
+/// `backspaces` taps of macOS Delete (`0x33`), `keys` with explicit Shift flags,
+/// then `pending` re-sent with their original `CGEventFlags` as replayed user typing.
+///
+/// When `drain_seq` is `Some(seq)` (nonzero) and the resulting sequence is non-empty,
+/// the final event's `user_data` carries the drain barrier token.
+pub fn build_mac_replace_batch(
+    backspaces: usize,
+    keys: &[KeyStroke],
+    pending: &[MacRawKey],
+    drain_seq: Option<u32>,
+) -> Option<Vec<(MacRawKey, i64)>> {
+    let mut seq = Vec::with_capacity(backspaces * 2 + keys.len() * 2 + pending.len());
+    for _ in 0..backspaces {
+        seq.push((MacRawKey::key_down(MAC_KEY_BACKSPACE, 0), RETYPE_MAGIC));
+        seq.push((MacRawKey::key_up(MAC_KEY_BACKSPACE, 0), RETYPE_MAGIC));
+    }
+    for ks in keys {
+        let mac = evdev_to_mac(ks.code)?;
+        let flags = if ks.shift { CG_FLAG_SHIFT } else { 0 };
+        seq.push((MacRawKey::key_down(mac, flags), RETYPE_MAGIC));
+        seq.push((MacRawKey::key_up(mac, flags), RETYPE_MAGIC));
+    }
+    for &raw in pending {
+        seq.push((raw, RETYPE_REPLAY_MAGIC));
+    }
+    if let (Some(token), Some((_, last_tag))) = (drain_seq.filter(|&s| s != 0), seq.last_mut()) {
+        *last_tag = if *last_tag == RETYPE_REPLAY_MAGIC {
+            encode_replay_drain(token)
+        } else {
+            encode_own_drain(token)
+        };
+    }
+    Some(seq)
+}
+
+fn non_shift_mod_bit(code: u16) -> u8 {
+    match code {
+        KEY_LEFTCTRL => 1 << 0,
+        KEY_RIGHTCTRL => 1 << 1,
+        KEY_LEFTALT => 1 << 2,
+        KEY_RIGHTALT => 1 << 3,
+        KEY_LEFTMETA => 1 << 4,
+        KEY_RIGHTMETA => 1 << 5,
+        _ => 0,
+    }
+}
+
+/// Map an evdev modifier keycode to its CoreGraphics `CGEventFlags` bit.
+pub fn modifier_flag_for_evdev(ev_code: u16) -> Option<u64> {
+    Some(match ev_code {
+        KEY_LEFTSHIFT | KEY_RIGHTSHIFT => CG_FLAG_SHIFT,
+        KEY_LEFTCTRL | KEY_RIGHTCTRL => CG_FLAG_CONTROL,
+        KEY_LEFTALT | KEY_RIGHTALT => CG_FLAG_ALTERNATE,
+        KEY_LEFTMETA | KEY_RIGHTMETA => CG_FLAG_COMMAND,
+        _ => return None,
+    })
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct QueuedMacEvent {
+    ev: MacKeyEvent,
+    raw: Option<MacRawKey>,
+}
+
+/// Everything the macOS `CGEventTap` decides, kept free of CoreGraphics FFI so every state
+/// transition and async drain-barrier race can be unit-tested on any OS.
+///
+/// A key is either passed to the app and queued for the daemon, or held back from both.
+/// Held keys are re-sent when the hold ends and come back as [`MacKeySource::Replayed`].
+/// Because `CGEventPost` is asynchronous, the last event in every posted batch carries a
+/// unique drain token; the hold does not release until `tap_callback` observes that token
+/// and no new physical keys were held in the meantime.
+pub struct MacHookState {
+    queue: VecDeque<QueuedMacEvent>,
+    held: Vec<MacRawKey>,
+    /// Taken from `held` and currently in flight through `CGEventPost`.
+    replaying: Vec<MacRawKey>,
+    /// macOS keycodes with an unmatched key-down already in `queue` when `begin_hold` started:
+    /// `replace_batch` will re-send their key-down, so their key-up must wait until after.
+    pending_downs: Vec<u16>,
+    hold_until: Option<Instant>,
+    /// Set if a mouse click or tap-disable event arrived during the active hold.
+    hold_invalidated: bool,
+    /// Drain token of the last event posted by `replace_batch` or `next_replay_batch`
+    /// that `tap_callback` has not observed yet.
+    pending_drain: Option<u32>,
+    drain_seq: u32,
+    /// Bitmask of currently held non-shift modifiers (Ctrl/Alt/Meta).
+    held_non_shift_mods: u8,
+    /// Mirrors `RetypeDaemon::enabled`: when paused, never withhold Enter.
+    enabled: bool,
+    /// The last key typed was part of a word.
+    word_open: bool,
+    /// The Enter that ended a word is being kept from the app: an app that sends on Enter
+    /// would otherwise send the word before it could be corrected. The daemon already has
+    /// the event, so the re-sent key isn't queued again.
+    enter_withheld: bool,
+}
+
+impl MacHookState {
+    pub fn new() -> Self {
+        Self {
+            queue: VecDeque::with_capacity(128),
+            held: Vec::with_capacity(128),
+            replaying: Vec::with_capacity(128),
+            pending_downs: Vec::with_capacity(16),
+            hold_until: None,
+            hold_invalidated: false,
+            pending_drain: None,
+            drain_seq: 0,
+            held_non_shift_mods: 0,
+            enabled: true,
+            word_open: false,
+            enter_withheld: false,
+        }
+    }
+
+    fn alloc_drain_token(&mut self) -> u32 {
+        self.drain_seq = self.drain_seq.wrapping_add(1);
+        if self.drain_seq == 0 {
+            self.drain_seq = 1;
+        }
+        self.drain_seq
+    }
+
+    pub fn set_enabled(&mut self, enabled: bool) {
+        self.enabled = enabled;
+        if !enabled {
+            self.word_open = false;
+        }
+    }
+
+    pub fn queue_is_empty(&self) -> bool {
+        self.queue.is_empty()
+    }
+
+    pub fn pop_queued(&mut self) -> Option<MacKeyEvent> {
+        self.queue.pop_front().map(|q| q.ev)
+    }
+
+    pub fn pending_drain(&self) -> Option<u32> {
+        self.pending_drain
+    }
+
+    pub fn clear_pending_drain(&mut self) {
+        self.pending_drain = None;
+    }
+
+    pub fn is_holding(&self, now: Instant) -> bool {
+        self.hold_until.is_some_and(|until| now < until)
+    }
+
+    pub fn hold_intact(&self, now: Instant) -> bool {
+        self.is_holding(now) && !self.hold_invalidated
+    }
+
+    /// Process a keyboard event (`KeyDown`, `KeyUp`, or `FlagsChanged`) in `tap_callback`.
+    pub fn on_key(
+        &mut self,
+        key: MacRawKey,
+        source: MacKeySource,
+        drain_token: Option<u32>,
+        now: Instant,
+    ) -> TapAction {
+        let wake_drain = drain_token.is_some() && self.pending_drain == drain_token;
+        if wake_drain {
+            self.pending_drain = None;
+        }
+        match source {
+            MacKeySource::Own => {
+                return TapAction {
+                    swallow: false,
+                    wake_queue: false,
+                    wake_drain,
+                };
+            }
+            MacKeySource::Typing if self.must_wait(key, now) => {
+                self.held.push(key);
+                return TapAction {
+                    swallow: true,
+                    wake_queue: false,
+                    wake_drain,
+                };
+            }
+            MacKeySource::Typing
+                if self.enabled
+                    && key.mac_code == MAC_KEY_RETURN
+                    && key.kind == MacRawEventKind::KeyDown
+                    && self.word_open
+                    && self.held_non_shift_mods == 0
+                    && (key.flags & SHORTCUT_FLAGS) == 0
+                    && self.held.is_empty() =>
+            {
+                self.word_open = false;
+                self.enter_withheld = true;
+                self.hold_until = Some(now + MAX_HOLD);
+                self.hold_invalidated = false;
+                self.held.push(key);
+                self.queue.push_back(QueuedMacEvent {
+                    ev: MacKeyEvent {
+                        code: KEY_ENTER,
+                        value: 1,
+                    },
+                    raw: Some(key),
+                });
+                return TapAction {
+                    swallow: true,
+                    wake_queue: true,
+                    wake_drain,
+                };
+            }
+            MacKeySource::Replayed
+                if key.mac_code == MAC_KEY_RETURN
+                    && key.kind == MacRawEventKind::KeyDown
+                    && self.enter_withheld =>
+            {
+                self.enter_withheld = false;
+                return TapAction {
+                    swallow: false,
+                    wake_queue: false,
+                    wake_drain,
+                };
+            }
+            _ => {}
+        }
+
+        let mut wake_queue = false;
+        if let Some(ev) = key.to_key_event() {
+            let mod_bit = non_shift_mod_bit(ev.code);
+            if mod_bit != 0 {
+                if ev.value == 0 {
+                    self.held_non_shift_mods &= !mod_bit;
+                } else {
+                    self.held_non_shift_mods |= mod_bit;
+                    self.word_open = false;
+                }
+            } else if ev.value == 1 && !is_shift_key(ev.code) {
+                self.word_open = is_printable_key(ev.code)
+                    && (key.flags & SHORTCUT_FLAGS) == 0
+                    && self.held_non_shift_mods == 0;
+            }
+            self.queue.push_back(QueuedMacEvent { ev, raw: Some(key) });
+            wake_queue = true;
+        }
+        TapAction {
+            swallow: false,
+            wake_queue,
+            wake_drain,
+        }
+    }
+
+    /// Mouse clicks always pass through to the app, reset `word_open`, and invalidate any
+    /// in-progress hold so a correction cannot land in a newly focused target.
+    pub fn on_mouse_down(&mut self, btn_code: u16, now: Instant) {
+        self.word_open = false;
+        if self.is_holding(now) {
+            self.hold_invalidated = true;
+        }
+        self.queue.push_back(QueuedMacEvent {
+            ev: MacKeyEvent {
+                code: btn_code,
+                value: 1,
+            },
+            raw: None,
+        });
+    }
+
+    /// Handle `kCGEventTapDisabledByTimeout` / `kCGEventTapDisabledByUserInput`:
+    /// invalidate any pending hold and unblock any drain wait cleanly.
+    /// Returns `true` if a drain waiter should be woken.
+    pub fn on_tap_disabled(&mut self) -> bool {
+        self.hold_invalidated = true;
+        self.pending_drain.take().is_some()
+    }
+
+    /// Clear hold/drain state when shutting down the monitor.
+    pub fn reset_hold(&mut self) {
+        self.hold_until = None;
+        self.hold_invalidated = false;
+        self.pending_drain = None;
+        self.pending_downs.clear();
+        self.held.clear();
+        self.replaying.clear();
+        self.enter_withheld = false;
+    }
+
+    /// True while the Enter that ended the current word hasn't reached the app. Restarts the
+    /// time limit, so the caller has a full hold to correct the word in.
+    pub fn trigger_withheld(&mut self, now: Instant) -> bool {
+        let withheld = self.enter_withheld
+            && self.is_holding(now)
+            && self.held.first().is_some_and(|k| {
+                k.mac_code == MAC_KEY_RETURN && k.kind == MacRawEventKind::KeyDown
+            });
+        if withheld {
+            self.hold_until = Some(now + MAX_HOLD);
+        }
+        withheld
+    }
+
+    /// True while a withheld Enter is still sitting in `queue` waiting for the daemon to pop it.
+    /// An earlier edit's `end_hold` must leave it withheld until the daemon reaches it.
+    pub fn enter_still_queued(&self) -> bool {
+        self.enter_withheld
+            && self
+                .queue
+                .iter()
+                .any(|q| q.ev.code == KEY_ENTER && q.ev.value == 1)
+    }
+
+    /// Called by `end_hold`: returns `false` if a queued withheld Enter still owns the hold.
+    pub fn should_release_hold(&mut self) -> bool {
+        if self.enter_still_queued() {
+            self.pending_downs.clear();
+            return false;
+        }
+        true
+    }
+
+    fn must_wait(&self, key: MacRawKey, now: Instant) -> bool {
+        if !key.is_release() {
+            return self.is_holding(now);
+        }
+        // A key-up follows its key-down: passed through if the app got the key-down (and
+        // `replace_batch` won't re-send it), held if the key-down is still waiting or in
+        // `pending_downs` (otherwise the replayed key-down would leave the key stuck).
+        // Shift releases are always held during a hold so letters waiting behind them keep
+        // their Shift state and daemon tracking stays in order.
+        let last = self
+            .replaying
+            .iter()
+            .chain(&self.held)
+            .rev()
+            .find(|k| k.mac_code == key.mac_code);
+        last.is_some_and(|k| !k.is_release())
+            || (self.is_holding(now)
+                && (matches!(key.mac_code, MAC_KEY_LEFTSHIFT | MAC_KEY_RIGHTSHIFT)
+                    || self.pending_downs.contains(&key.mac_code)))
+    }
+
+    /// Start holding. Returns the events the app already has but the daemon hasn't processed;
+    /// they remain queued until `prepare_replace_batch` consumes them.
+    pub fn begin_hold(&mut self, now: Instant) -> Vec<MacKeyEvent> {
+        self.hold_until = Some(now + MAX_HOLD);
+        self.hold_invalidated = false;
+        self.pending_downs.clear();
+        for item in &self.queue {
+            if let Some(raw) = item.raw {
+                if !raw.is_release() {
+                    if !self.pending_downs.contains(&raw.mac_code) {
+                        self.pending_downs.push(raw.mac_code);
+                    }
+                } else {
+                    self.pending_downs.retain(|&c| c != raw.mac_code);
+                }
+            }
+        }
+        self.queue.iter().map(|q| q.ev).collect()
+    }
+
+    /// Atomically verify the hold is intact, build the ordered `(MacRawKey, user_data)` sequence
+    /// (with a drain token on the final event if non-empty), record `pending_drain`, and discard
+    /// the consumed `pending_len` prefix from `queue`.
+    pub fn prepare_replace_batch(
+        &mut self,
+        backspaces: usize,
+        keys: &[KeyStroke],
+        pending_len: usize,
+        now: Instant,
+    ) -> Option<Vec<(MacRawKey, i64)>> {
+        if !self.hold_intact(now) || pending_len > self.queue.len() {
+            return None;
+        }
+        let pending_raw: Vec<MacRawKey> = self
+            .queue
+            .iter()
+            .take(pending_len)
+            .map(|q| q.raw)
+            .collect::<Option<Vec<_>>>()?;
+        let will_emit = backspaces > 0 || !keys.is_empty() || !pending_raw.is_empty();
+        let token = will_emit.then(|| self.alloc_drain_token());
+        let batch = build_mac_replace_batch(backspaces, keys, &pending_raw, token)?;
+        if let Some(tok) = token {
+            self.pending_drain = Some(tok);
+        }
+        self.queue.drain(..pending_len);
+        Some(batch)
+    }
+
+    /// Take the next held keys to re-send as replayed typing (with a drain token on the final
+    /// event). Call after waiting for `pending_drain` until this returns empty: keys typed
+    /// meanwhile remain held so they cannot overtake, and the hold ends in the same step that
+    /// finds nothing left to send.
+    pub fn next_replay_batch(&mut self) -> Vec<(MacRawKey, i64)> {
+        self.replaying.clear();
+        std::mem::swap(&mut self.held, &mut self.replaying);
+        if self.replaying.is_empty() {
+            self.hold_until = None;
+            self.hold_invalidated = false;
+            self.pending_downs.clear();
+            self.enter_withheld = false;
+            return Vec::new();
+        }
+        let token = self.alloc_drain_token();
+        self.pending_drain = Some(token);
+        let mut batch: Vec<(MacRawKey, i64)> = self
+            .replaying
+            .iter()
+            .copied()
+            .map(|raw| (raw, RETYPE_REPLAY_MAGIC))
+            .collect();
+        if let Some((_, last_tag)) = batch.last_mut() {
+            *last_tag = encode_replay_drain(token);
+        }
+        batch
+    }
+}
+
+impl Default for MacHookState {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Wait up to `timeout` on `drain_cv` until `tap_callback` observes the pending drain token.
+///
+/// Returns `true` if no drain was pending or the token was observed before `timeout`; returns
+/// `false` and clears `pending_drain` if `timeout` elapsed so a dropped/disabled tap can never
+/// deadlock typing.
+pub fn wait_for_drain_clear(
+    state: &Mutex<MacHookState>,
+    drain_cv: &Condvar,
+    timeout: Duration,
+) -> bool {
+    let mut guard = state.lock().unwrap_or_else(|e| e.into_inner());
+    if guard.pending_drain().is_none() {
+        return true;
+    }
+    let deadline = Instant::now() + timeout;
+    while guard.pending_drain().is_some() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            guard.clear_pending_drain();
+            return false;
+        }
+        let (next, _) = drain_cv
+            .wait_timeout(guard, left)
+            .unwrap_or_else(|e| e.into_inner());
+        guard = next;
+    }
+    true
 }
 
 /// Map a Linux evdev keycode to a macOS Carbon/CoreGraphics virtual keycode (`Events.h`).
@@ -255,150 +843,6 @@ pub fn parse_mac_input_source_id(source_id: &str) -> Option<Layout> {
     None
 }
 
-struct GrabGateInner {
-    grab_started: Option<Instant>,
-    swallowed: Vec<MacKeyEvent>,
-    swallowed_down: HashSet<u16>,
-    shortcut_down: HashSet<u16>,
-}
-
-/// Thread-safe per-event grab gate for passive event-tap monitors (`CGEventTap`).
-///
-/// Cleanly partitions events delivered to the OS from events swallowed while a
-/// correction grab is active, eliminating pre-grab and post-ungrab races.
-pub struct EventGrabGate {
-    failsafe: Duration,
-    inner: Mutex<GrabGateInner>,
-}
-
-impl EventGrabGate {
-    pub fn new(failsafe: Duration) -> Self {
-        Self {
-            failsafe,
-            inner: Mutex::new(GrabGateInner {
-                grab_started: None,
-                swallowed: Vec::new(),
-                swallowed_down: HashSet::new(),
-                shortcut_down: HashSet::new(),
-            }),
-        }
-    }
-
-    fn is_active(inner: &GrabGateInner, now: Instant, failsafe: Duration) -> bool {
-        inner
-            .grab_started
-            .map(|started| now.saturating_duration_since(started) < failsafe)
-            .unwrap_or(false)
-    }
-
-    pub fn begin_grab<F>(&self, drain_delivered: F) -> Vec<MacKeyEvent>
-    where
-        F: FnOnce() -> Vec<MacKeyEvent>,
-    {
-        self.begin_grab_at(drain_delivered, Instant::now())
-    }
-
-    pub fn begin_grab_at<F>(&self, drain_delivered: F, now: Instant) -> Vec<MacKeyEvent>
-    where
-        F: FnOnce() -> Vec<MacKeyEvent>,
-    {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        inner.grab_started = Some(now);
-        inner.swallowed.clear();
-        drain_delivered()
-    }
-
-    pub fn drain_swallowed(&self) -> Vec<MacKeyEvent> {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        std::mem::take(&mut inner.swallowed)
-    }
-
-    pub fn end_grab(&self) -> Vec<MacKeyEvent> {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        inner.grab_started = None;
-        std::mem::take(&mut inner.swallowed)
-    }
-
-    pub fn on_key_down<F>(
-        &self,
-        hw_code: u16,
-        ev: MacKeyEvent,
-        is_shortcut: bool,
-        now: Instant,
-        enqueue_delivered: F,
-    ) -> bool
-    where
-        F: FnOnce(MacKeyEvent),
-    {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if Self::is_active(&inner, now, self.failsafe) {
-            if is_shortcut {
-                inner.swallowed_down.remove(&hw_code);
-                inner.shortcut_down.insert(hw_code);
-                return false;
-            }
-            inner.shortcut_down.remove(&hw_code);
-            inner.swallowed_down.insert(hw_code);
-            inner.swallowed.push(ev);
-            return true;
-        }
-        inner.swallowed_down.remove(&hw_code);
-        inner.shortcut_down.remove(&hw_code);
-        enqueue_delivered(ev);
-        false
-    }
-
-    pub fn on_key_up<F>(
-        &self,
-        hw_code: u16,
-        ev: MacKeyEvent,
-        now: Instant,
-        enqueue_delivered: F,
-    ) -> bool
-    where
-        F: FnOnce(MacKeyEvent),
-    {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if inner.shortcut_down.remove(&hw_code) {
-            return false;
-        }
-        let was_swallowed = inner.swallowed_down.remove(&hw_code);
-        if Self::is_active(&inner, now, self.failsafe) {
-            inner.swallowed.push(ev);
-            return was_swallowed;
-        }
-        enqueue_delivered(ev);
-        was_swallowed
-    }
-
-    pub fn on_modifier<F>(&self, ev: MacKeyEvent, now: Instant, enqueue_delivered: F) -> bool
-    where
-        F: FnOnce(MacKeyEvent),
-    {
-        let mut inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        if Self::is_active(&inner, now, self.failsafe) {
-            inner.swallowed.push(ev);
-        } else {
-            enqueue_delivered(ev);
-        }
-        false
-    }
-
-    pub fn on_passthrough_event<F>(&self, ev: MacKeyEvent, enqueue_delivered: F)
-    where
-        F: FnOnce(MacKeyEvent),
-    {
-        let _inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
-        enqueue_delivered(ev);
-    }
-}
-
-impl Default for EventGrabGate {
-    fn default() -> Self {
-        Self::new(GRAB_FAILSAFE)
-    }
-}
-
 // ============================================================================
 // macOS native implementation (CoreGraphics + Carbon TIS + CoreFoundation + AX)
 // ============================================================================
@@ -406,11 +850,10 @@ impl Default for EventGrabGate {
 #[cfg(target_os = "macos")]
 mod imp {
     use super::*;
-    use std::collections::VecDeque;
     use std::ffi::{c_char, c_void, CStr};
     use std::ptr;
     use std::sync::atomic::{AtomicBool, AtomicPtr, Ordering};
-    use std::sync::{Arc, Condvar, Mutex};
+    use std::sync::{Arc, MutexGuard};
     use std::thread;
 
     type CFTypeRef = *const c_void;
@@ -443,14 +886,6 @@ mod imp {
 
     const K_CG_KEYBOARD_EVENT_KEYCODE: u32 = 9;
     const K_CG_EVENT_SOURCE_USER_DATA: u32 = 42;
-
-    const K_CG_EVENT_FLAG_MASK_ALPHA_SHIFT: u64 = 1 << 16;
-    const K_CG_EVENT_FLAG_MASK_SHIFT: u64 = 1 << 17;
-    const K_CG_EVENT_FLAG_MASK_CONTROL: u64 = 1 << 18;
-    const K_CG_EVENT_FLAG_MASK_ALTERNATE: u64 = 1 << 19;
-    const K_CG_EVENT_FLAG_MASK_COMMAND: u64 = 1 << 20;
-    const SHORTCUT_FLAGS: u64 =
-        K_CG_EVENT_FLAG_MASK_CONTROL | K_CG_EVENT_FLAG_MASK_ALTERNATE | K_CG_EVENT_FLAG_MASK_COMMAND;
 
     const K_CF_STRING_ENCODING_UTF8: u32 = 0x0800_0100;
 
@@ -544,6 +979,7 @@ mod imp {
         fn CGEventSetIntegerValueField(event: CGEventRef, field: u32, value: i64);
         fn CGEventGetFlags(event: CGEventRef) -> u64;
         fn CGEventSetFlags(event: CGEventRef, flags: u64);
+        fn CGEventSetType(event: CGEventRef, etype: u32);
         fn CGEventSourceCreate(state_id: i32) -> CGEventSourceRef;
         fn CGEventCreateKeyboardEvent(
             source: CGEventSourceRef,
@@ -562,14 +998,7 @@ mod imp {
             }
             let key: CFTypeRef = kAXTrustedCheckOptionPrompt as CFTypeRef;
             let val: CFTypeRef = kCFBooleanTrue as CFTypeRef;
-            let opts = CFDictionaryCreate(
-                ptr::null(),
-                &key,
-                &val,
-                1,
-                ptr::null(),
-                ptr::null(),
-            );
+            let opts = CFDictionaryCreate(ptr::null(), &key, &val, 1, ptr::null(), ptr::null());
             if opts.is_null() {
                 return AXIsProcessTrusted();
             }
@@ -735,30 +1164,50 @@ mod imp {
     }
 
     struct TapContext {
-        queue: Mutex<VecDeque<MacKeyEvent>>,
-        cv: Condvar,
-        gate: EventGrabGate,
+        state: Mutex<MacHookState>,
+        queue_cv: Condvar,
+        drain_cv: Condvar,
+        /// Serializes replay loops so concurrent callers cannot interleave `CGEventPost`.
+        replay: Mutex<()>,
         tap_port: AtomicPtr<c_void>,
         runloop: AtomicPtr<c_void>,
         tap_failed: AtomicBool,
     }
 
     impl TapContext {
-        fn enqueue(&self, ev: MacKeyEvent) {
-            let mut q = self.queue.lock().unwrap_or_else(|e| e.into_inner());
-            q.push_back(ev);
-            self.cv.notify_one();
+        fn state(&self) -> MutexGuard<'_, MacHookState> {
+            self.state.lock().unwrap_or_else(|e| e.into_inner())
         }
-    }
 
-    fn modifier_flag_for_evdev(ev_code: u16) -> Option<u64> {
-        Some(match ev_code {
-            KEY_LEFTSHIFT | KEY_RIGHTSHIFT => K_CG_EVENT_FLAG_MASK_SHIFT,
-            KEY_LEFTCTRL | KEY_RIGHTCTRL => K_CG_EVENT_FLAG_MASK_CONTROL,
-            KEY_LEFTALT | KEY_RIGHTALT => K_CG_EVENT_FLAG_MASK_ALTERNATE,
-            KEY_LEFTMETA | KEY_RIGHTMETA => K_CG_EVENT_FLAG_MASK_COMMAND,
-            _ => return None,
-        })
+        /// Wait (bounded by `timeout`) until `tap_callback` observes the pending drain token.
+        /// While waiting, `hold_until` stays active so new physical keys cannot overtake
+        /// still-in-flight `CGEventPost` events.
+        fn wait_for_pending_drain(&self, timeout: Duration) {
+            if self.tap_failed.load(Ordering::Acquire)
+                || self.tap_port.load(Ordering::Acquire).is_null()
+            {
+                self.state().clear_pending_drain();
+                return;
+            }
+            let _ = wait_for_drain_clear(&self.state, &self.drain_cv, timeout);
+        }
+
+        /// Wait for any in-flight batch to clear the event tap, then re-send held keys in a
+        /// loop until the tap has seen the final replayed event and no new keys arrived.
+        fn replay_held(&self, vkbd: &MacVirtualKeyboard) {
+            let _replay = self.replay.lock().unwrap_or_else(|e| e.into_inner());
+            loop {
+                self.wait_for_pending_drain(DRAIN_TIMEOUT);
+                let batch = {
+                    let mut state = self.state();
+                    state.next_replay_batch()
+                };
+                if batch.is_empty() {
+                    return;
+                }
+                vkbd.post_batch(&batch);
+            }
+        }
     }
 
     extern "C" fn tap_callback(
@@ -779,15 +1228,16 @@ mod imp {
             if !tap.is_null() {
                 unsafe { CGEventTapEnable(tap, true) };
             }
+            let wake_drain = {
+                let mut state = ctx.state();
+                state.on_tap_disabled()
+            };
+            if wake_drain {
+                ctx.drain_cv.notify_all();
+            }
             return event;
         }
 
-        let user_data = unsafe { CGEventGetIntegerValueField(event, K_CG_EVENT_SOURCE_USER_DATA) };
-        if user_data == RETYPE_MAGIC {
-            return event;
-        }
-
-        let now = Instant::now();
         if etype == K_CG_EVENT_LEFT_MOUSE_DOWN
             || etype == K_CG_EVENT_RIGHT_MOUSE_DOWN
             || etype == K_CG_EVENT_OTHER_MOUSE_DOWN
@@ -797,74 +1247,49 @@ mod imp {
                 K_CG_EVENT_RIGHT_MOUSE_DOWN => BTN_RIGHT,
                 _ => BTN_MIDDLE,
             };
-            ctx.gate.on_passthrough_event(
-                MacKeyEvent {
-                    code: btn,
-                    value: 1,
-                    is_pointer: true,
-                    timestamp: now,
-                },
-                |ev| ctx.enqueue(ev),
-            );
+            {
+                let mut state = ctx.state();
+                state.on_mouse_down(btn, Instant::now());
+            }
+            ctx.queue_cv.notify_one();
+            return event;
+        }
+
+        let kind = match etype {
+            K_CG_EVENT_KEY_DOWN => MacRawEventKind::KeyDown,
+            K_CG_EVENT_KEY_UP => MacRawEventKind::KeyUp,
+            K_CG_EVENT_FLAGS_CHANGED => MacRawEventKind::FlagsChanged,
+            _ => return event,
+        };
+
+        let user_data = unsafe { CGEventGetIntegerValueField(event, K_CG_EVENT_SOURCE_USER_DATA) };
+        let (source, drain_token) = classify_user_data(user_data);
+        if source == MacKeySource::Own && drain_token.is_none() {
             return event;
         }
 
         let mac_code =
             unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) } as u16;
-        let Some(ev_code) = mac_to_evdev(mac_code) else {
-            return event;
+        let flags = unsafe { CGEventGetFlags(event) };
+        let raw = MacRawKey {
+            mac_code,
+            kind,
+            flags,
         };
 
-        if etype == K_CG_EVENT_KEY_DOWN {
-            let flags = unsafe { CGEventGetFlags(event) };
-            let is_shortcut = (flags & SHORTCUT_FLAGS) != 0;
-            let swallow = ctx.gate.on_key_down(
-                mac_code,
-                MacKeyEvent {
-                    code: ev_code,
-                    value: 1,
-                    is_pointer: false,
-                    timestamp: now,
-                },
-                is_shortcut,
-                now,
-                |ev| ctx.enqueue(ev),
-            );
-            if swallow {
-                return ptr::null_mut();
-            }
-        } else if etype == K_CG_EVENT_KEY_UP {
-            let swallow = ctx.gate.on_key_up(
-                mac_code,
-                MacKeyEvent {
-                    code: ev_code,
-                    value: 0,
-                    is_pointer: false,
-                    timestamp: now,
-                },
-                now,
-                |ev| ctx.enqueue(ev),
-            );
-            if swallow {
-                return ptr::null_mut();
-            }
-        } else if etype == K_CG_EVENT_FLAGS_CHANGED {
-            if let Some(flag_bit) = modifier_flag_for_evdev(ev_code) {
-                let flags = unsafe { CGEventGetFlags(event) };
-                let val = if (flags & flag_bit) != 0 { 1 } else { 0 };
-                ctx.gate.on_modifier(
-                    MacKeyEvent {
-                        code: ev_code,
-                        value: val,
-                        is_pointer: false,
-                        timestamp: now,
-                    },
-                    now,
-                    |ev| ctx.enqueue(ev),
-                );
-            }
+        let action = {
+            let mut state = ctx.state();
+            state.on_key(raw, source, drain_token, Instant::now())
+        };
+        if action.wake_drain {
+            ctx.drain_cv.notify_all();
         }
-
+        if action.wake_queue {
+            ctx.queue_cv.notify_one();
+        }
+        if action.swallow {
+            return ptr::null_mut();
+        }
         event
     }
 
@@ -879,9 +1304,10 @@ mod imp {
     impl MacInputMonitor {
         pub fn new() -> Self {
             let ctx = Arc::new(TapContext {
-                queue: Mutex::new(VecDeque::new()),
-                cv: Condvar::new(),
-                gate: EventGrabGate::default(),
+                state: Mutex::new(MacHookState::new()),
+                queue_cv: Condvar::new(),
+                drain_cv: Condvar::new(),
+                replay: Mutex::new(()),
                 tap_port: AtomicPtr::new(ptr::null_mut()),
                 runloop: AtomicPtr::new(ptr::null_mut()),
                 tap_failed: AtomicBool::new(true),
@@ -1049,14 +1475,6 @@ mod imp {
             }
         }
 
-        pub fn supports_grab(&self) -> bool {
-            true
-        }
-
-        pub fn can_grab_while_keys_held(&self) -> bool {
-            true
-        }
-
         pub fn permission_errors(&self) -> &[String] {
             &self.permission_errors
         }
@@ -1065,40 +1483,77 @@ mod imp {
             self.thread.is_some() && !self.ctx.tap_failed.load(Ordering::Acquire)
         }
 
-        pub fn grab_keyboards(&self) -> Vec<MacKeyEvent> {
-            self.ctx.gate.begin_grab(|| self.read_nonblocking())
-        }
-
-        pub fn drain_grabbed(&self) -> Vec<MacKeyEvent> {
-            self.ctx.gate.drain_swallowed()
-        }
-
-        pub fn ungrab_keyboards(&self) -> Vec<MacKeyEvent> {
-            self.ctx.gate.end_grab()
-        }
-
         pub fn is_capslock_on(&self) -> bool {
             let flags = unsafe { CGEventSourceFlagsState(K_CG_EVENT_SOURCE_STATE_HID_SYSTEM) };
-            (flags & K_CG_EVENT_FLAG_MASK_ALPHA_SHIFT) != 0
+            (flags & CG_FLAG_ALPHA_SHIFT) != 0
         }
 
-        pub fn read_nonblocking(&self) -> Vec<MacKeyEvent> {
-            let mut q = self.ctx.queue.lock().unwrap_or_else(|e| e.into_inner());
-            q.drain(..).collect()
-        }
-
-        pub fn poll(&mut self, timeout: Duration) -> Vec<MacKeyEvent> {
+        /// The next event, waiting up to `timeout` for one.
+        pub fn poll(&mut self, timeout: Duration) -> Option<MacKeyEvent> {
             self.maybe_retry_tap();
-            let mut q = self.ctx.queue.lock().unwrap_or_else(|e| e.into_inner());
-            if !q.is_empty() {
-                return q.drain(..).collect();
+            let mut state = self.ctx.state();
+            if let Some(ev) = state.pop_queued() {
+                return Some(ev);
             }
-            let (mut q, _) = self
+            if timeout.is_zero() {
+                return None;
+            }
+            let (mut state, _) = self
                 .ctx
-                .cv
-                .wait_timeout_while(q, timeout, |queue| queue.is_empty())
+                .queue_cv
+                .wait_timeout_while(state, timeout, |s| s.queue_is_empty())
                 .unwrap_or_else(|e| e.into_inner());
-            q.drain(..).collect()
+            state.pop_queued()
+        }
+
+        /// Hold back new typing. Returns the events the app already has but [`Self::poll`]
+        /// hasn't returned; they stay queued until [`Self::replace_batch`] consumes them.
+        pub fn begin_hold(&mut self) -> Vec<MacKeyEvent> {
+            self.ctx.state().begin_hold(Instant::now())
+        }
+
+        pub fn trigger_withheld(&mut self) -> bool {
+            self.ctx.state().trigger_withheld(Instant::now())
+        }
+
+        pub fn set_enabled(&mut self, enabled: bool) {
+            self.ctx.state().set_enabled(enabled);
+        }
+
+        /// Post `backspaces`, `keys`, and the `pending_len` queued events (with their original
+        /// `CGEventFlags`) as one ordered sequence, arming the drain barrier on the last event.
+        pub fn replace_batch(
+            &mut self,
+            vkbd: &MacVirtualKeyboard,
+            backspaces: usize,
+            keys: &[KeyStroke],
+            pending_len: usize,
+        ) -> bool {
+            let batch = {
+                let mut state = self.ctx.state();
+                state.prepare_replace_batch(backspaces, keys, pending_len, Instant::now())
+            };
+            let Some(batch) = batch else {
+                return false;
+            };
+            if !batch.is_empty() {
+                vkbd.post_batch(&batch);
+            }
+            true
+        }
+
+        /// Wait for posted replacement events to clear the tap, re-send held keys, and let
+        /// typing through again — unless a queued withheld Enter still owns the hold.
+        pub fn end_hold(&mut self, vkbd: &MacVirtualKeyboard) {
+            if !self.ctx.state().should_release_hold() {
+                return;
+            }
+            self.ctx.replay_held(vkbd);
+        }
+
+        /// Release a withheld Enter after the daemon finishes handling it.
+        pub fn release_trigger(&mut self, vkbd: &MacVirtualKeyboard) {
+            self.ctx.replay_held(vkbd);
         }
 
         pub fn close(&mut self) {
@@ -1109,6 +1564,8 @@ mod imp {
             if let Some(handle) = self.thread.take() {
                 let _ = handle.join();
             }
+            self.ctx.state().reset_hold();
+            self.ctx.drain_cv.notify_all();
         }
     }
 
@@ -1141,48 +1598,35 @@ mod imp {
             }
         }
 
-        fn post(&self, mac_code: u16, key_down: bool, shift: bool) {
+        fn post_raw(&self, raw: MacRawKey, user_data: i64) {
             unsafe {
-                let ev = CGEventCreateKeyboardEvent(self.source, mac_code, key_down);
+                let key_down = match raw.kind {
+                    MacRawEventKind::KeyDown => true,
+                    MacRawEventKind::KeyUp => false,
+                    MacRawEventKind::FlagsChanged => !raw.is_release(),
+                };
+                let ev = CGEventCreateKeyboardEvent(self.source, raw.mac_code, key_down);
                 if ev.is_null() {
                     return;
                 }
-                CGEventSetIntegerValueField(ev, K_CG_EVENT_SOURCE_USER_DATA, RETYPE_MAGIC);
-                CGEventSetFlags(ev, if shift { K_CG_EVENT_FLAG_MASK_SHIFT } else { 0 });
+                if raw.kind == MacRawEventKind::FlagsChanged {
+                    CGEventSetType(ev, K_CG_EVENT_FLAGS_CHANGED);
+                }
+                CGEventSetIntegerValueField(ev, K_CG_EVENT_SOURCE_USER_DATA, user_data);
+                CGEventSetFlags(ev, raw.flags);
                 CGEventPost(K_CG_SESSION_EVENT_TAP, ev);
                 CFRelease(ev as CFTypeRef);
             }
         }
 
-        pub fn tap(&self, evdev_code: u16, shift: bool, delay: Option<Duration>) {
-            let Some(mac_code) = evdev_to_mac(evdev_code) else {
-                return;
-            };
-            let d = delay.unwrap_or(self.key_delay);
-            self.post(mac_code, true, shift);
-            if !d.is_zero() {
-                thread::sleep(d);
+        pub fn post_batch(&self, events: &[(MacRawKey, i64)]) -> bool {
+            for (idx, &(raw, user_data)) in events.iter().enumerate() {
+                self.post_raw(raw, user_data);
+                if !self.key_delay.is_zero() && idx + 1 < events.len() {
+                    thread::sleep(self.key_delay);
+                }
             }
-            self.post(mac_code, false, shift);
-            if !d.is_zero() {
-                thread::sleep(d);
-            }
-        }
-
-        pub fn send_backspaces(&self, count: usize) {
-            for _ in 0..count {
-                self.tap(KEY_BACKSPACE, false, None);
-            }
-        }
-
-        pub fn send_switch_layout(&self, _method: &str) {
-            // Direct Carbon TIS switching happens in MacLayoutManager::switch_to.
-        }
-
-        pub fn replay_keystrokes(&self, keys: &[KeyStroke]) {
-            for ks in keys {
-                self.tap(ks.code, ks.shift, None);
-            }
+            true
         }
 
         pub fn close(&mut self) {
@@ -1259,14 +1703,6 @@ mod imp {
             }
         }
 
-        pub fn supports_grab(&self) -> bool {
-            true
-        }
-
-        pub fn can_grab_while_keys_held(&self) -> bool {
-            true
-        }
-
         pub fn permission_errors(&self) -> &[String] {
             &self.permission_errors
         }
@@ -1275,29 +1711,37 @@ mod imp {
             false
         }
 
-        pub fn grab_keyboards(&self) -> Vec<MacKeyEvent> {
-            Vec::new()
-        }
-
-        pub fn drain_grabbed(&self) -> Vec<MacKeyEvent> {
-            Vec::new()
-        }
-
-        pub fn ungrab_keyboards(&self) -> Vec<MacKeyEvent> {
-            Vec::new()
-        }
-
         pub fn is_capslock_on(&self) -> bool {
             false
         }
 
-        pub fn read_nonblocking(&self) -> Vec<MacKeyEvent> {
+        pub fn poll(&mut self, _timeout: Duration) -> Option<MacKeyEvent> {
+            None
+        }
+
+        pub fn begin_hold(&mut self) -> Vec<MacKeyEvent> {
             Vec::new()
         }
 
-        pub fn poll(&mut self, _timeout: Duration) -> Vec<MacKeyEvent> {
-            Vec::new()
+        pub fn trigger_withheld(&mut self) -> bool {
+            false
         }
+
+        pub fn set_enabled(&mut self, _enabled: bool) {}
+
+        pub fn replace_batch(
+            &mut self,
+            _vkbd: &MacVirtualKeyboard,
+            _backspaces: usize,
+            _keys: &[KeyStroke],
+            _pending_len: usize,
+        ) -> bool {
+            false
+        }
+
+        pub fn end_hold(&mut self, _vkbd: &MacVirtualKeyboard) {}
+
+        pub fn release_trigger(&mut self, _vkbd: &MacVirtualKeyboard) {}
 
         pub fn close(&mut self) {}
     }
@@ -1319,13 +1763,9 @@ mod imp {
             }
         }
 
-        pub fn tap(&self, _evdev_code: u16, _shift: bool, _delay: Option<Duration>) {}
-
-        pub fn send_backspaces(&self, _count: usize) {}
-
-        pub fn send_switch_layout(&self, _method: &str) {}
-
-        pub fn replay_keystrokes(&self, _keys: &[KeyStroke]) {}
+        pub fn post_batch(&self, _events: &[(MacRawKey, i64)]) -> bool {
+            false
+        }
 
         pub fn close(&mut self) {}
     }
@@ -1336,6 +1776,21 @@ pub use imp::{is_accessibility_trusted, MacInputMonitor, MacLayoutManager, MacVi
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const MAC_A: u16 = 0x00;
+    const MAC_B: u16 = 0x0B;
+    const MAC_N: u16 = 0x2D;
+    const MAC_V: u16 = 0x09;
+    const MAC_SPACE: u16 = 0x31;
+    const MAC_F5: u16 = 0x60; // Unmapped in mac_to_evdev
+
+    fn kd(mac_code: u16) -> MacRawKey {
+        MacRawKey::key_down(mac_code, 0)
+    }
+
+    fn ku(mac_code: u16) -> MacRawKey {
+        MacRawKey::key_up(mac_code, 0)
+    }
 
     #[test]
     fn keycode_roundtrip() {
@@ -1388,46 +1843,521 @@ mod tests {
     }
 
     #[test]
-    fn grab_gate_swallows_and_releases_cleanly() {
-        let gate = EventGrabGate::new(Duration::from_secs(1));
-        let t0 = Instant::now();
-        let mut delivered = Vec::new();
+    fn classify_user_data_distinguishes_own_replayed_typing_and_drain_tokens() {
+        assert_eq!(classify_user_data(0), (MacKeySource::Typing, None));
+        assert_eq!(
+            classify_user_data(0x1234_5678),
+            (MacKeySource::Typing, None)
+        );
+        assert_eq!(classify_user_data(RETYPE_MAGIC), (MacKeySource::Own, None));
+        assert_eq!(
+            classify_user_data(RETYPE_REPLAY_MAGIC),
+            (MacKeySource::Replayed, None)
+        );
+        assert_eq!(
+            classify_user_data(encode_own_drain(1)),
+            (MacKeySource::Own, Some(1))
+        );
+        assert_eq!(
+            classify_user_data(encode_own_drain(u32::MAX)),
+            (MacKeySource::Own, Some(u32::MAX))
+        );
+        assert_eq!(
+            classify_user_data(encode_replay_drain(42)),
+            (MacKeySource::Replayed, Some(42))
+        );
+    }
 
-        let pre_ev = MacKeyEvent {
-            code: KEY_A,
-            value: 1,
-            is_pointer: false,
-            timestamp: t0,
+    #[test]
+    fn build_replace_batch_orders_backspaces_keys_pending_and_drain_tag() {
+        let pending = [
+            MacRawKey::key_down(MAC_N, CG_FLAG_SHIFT),
+            MacRawKey::key_up(MAC_N, CG_FLAG_SHIFT),
+        ];
+        let batch = build_mac_replace_batch(
+            2,
+            &[
+                KeyStroke::new(KEY_A, true),
+                KeyStroke::new(KEY_SPACE, false),
+            ],
+            &pending,
+            Some(7),
+        )
+        .expect("valid batch");
+
+        // 2 backspaces (4) + 2 replacement keys (4) + 2 pending (2) = 10 events.
+        assert_eq!(batch.len(), 10);
+        // Backspaces are unshifted OWN events.
+        assert_eq!(batch[0], (kd(MAC_KEY_BACKSPACE), RETYPE_MAGIC));
+        assert_eq!(batch[1], (ku(MAC_KEY_BACKSPACE), RETYPE_MAGIC));
+        // Shifted 'A' carries CG_FLAG_SHIFT.
+        assert_eq!(
+            batch[4],
+            (MacRawKey::key_down(MAC_A, CG_FLAG_SHIFT), RETYPE_MAGIC)
+        );
+        assert_eq!(
+            batch[5],
+            (MacRawKey::key_up(MAC_A, CG_FLAG_SHIFT), RETYPE_MAGIC)
+        );
+        // Space is unshifted.
+        assert_eq!(batch[6], (kd(MAC_SPACE), RETYPE_MAGIC));
+        assert_eq!(batch[7], (ku(MAC_SPACE), RETYPE_MAGIC));
+        // Pending events keep their exact flags and carry REPLAYED + drain tag on last.
+        assert_eq!(batch[8], (pending[0], RETYPE_REPLAY_MAGIC));
+        assert_eq!(batch[9], (pending[1], encode_replay_drain(7)));
+
+        // Without pending, the last OWN key-up carries the OWN drain tag.
+        let own_only =
+            build_mac_replace_batch(1, &[KeyStroke::new(KEY_A, false)], &[], Some(9)).unwrap();
+        assert_eq!(own_only.last().unwrap().1, encode_own_drain(9));
+    }
+
+    #[test]
+    fn keys_pass_and_queue_without_a_hold() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        assert!(
+            !hook
+                .on_key(kd(MAC_A), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(
+            !hook
+                .on_key(ku(MAC_A), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(!hook.on_key(kd(MAC_B), MacKeySource::Own, None, now).swallow);
+
+        let mut queued = Vec::new();
+        while let Some(ev) = hook.pop_queued() {
+            queued.push((ev.code, ev.value));
+        }
+        assert_eq!(queued, [(KEY_A, 1), (KEY_A, 0)]);
+    }
+
+    #[test]
+    fn hold_swallows_new_keys_and_drain_barrier_prevents_overtaking() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        // Pre-hold 'a' key-down already consumed by daemon.
+        hook.on_key(kd(MAC_A), MacKeySource::Typing, None, now);
+        assert_eq!(
+            hook.pop_queued(),
+            Some(MacKeyEvent {
+                code: KEY_A,
+                value: 1
+            })
+        );
+        assert!(hook.begin_hold(now).is_empty());
+
+        // Pre-hold 'a' key-up passes through to app so 'a' never sticks down.
+        let up_a = hook.on_key(ku(MAC_A), MacKeySource::Typing, None, now);
+        assert!(!up_a.swallow);
+        assert!(up_a.wake_queue);
+
+        // Replacement batch arms a drain token on its final event.
+        let batch = hook
+            .prepare_replace_batch(1, &[KeyStroke::new(KEY_B, false)], 0, now)
+            .expect("batch prepared");
+        let drain_tok = hook.pending_drain().expect("drain token armed");
+        assert_eq!(batch.last().unwrap().1, encode_own_drain(drain_tok));
+
+        // Fast physical keystrokes (including unmapped F5) arriving BEFORE tap_callback sees
+        // the drain token are swallowed and cannot overtake the replacement batch.
+        let typed = [
+            kd(MAC_SPACE),
+            ku(MAC_SPACE),
+            kd(MAC_N),
+            ku(MAC_N),
+            kd(MAC_F5),
+            ku(MAC_F5),
+        ];
+        for &raw in &typed {
+            let act = hook.on_key(raw, MacKeySource::Typing, None, now);
+            assert!(act.swallow, "must hold {raw:?} while drain is pending");
+            assert!(!act.wake_queue);
+        }
+
+        // Now tap_callback observes the replacement batch passing through.
+        for &(raw, tag) in &batch {
+            let (src, tok) = classify_user_data(tag);
+            let act = hook.on_key(raw, src, tok, now);
+            assert!(!act.swallow);
+            assert!(!act.wake_queue);
+        }
+        assert!(hook.pending_drain().is_none());
+
+        // Still holding while replaying `typed`!
+        assert!(hook.is_holding(now));
+        let replay1 = hook.next_replay_batch();
+        assert_eq!(replay1.len(), typed.len());
+        let replay_tok1 = hook.pending_drain().expect("replay1 drain token");
+        assert_eq!(replay1.last().unwrap().1, encode_replay_drain(replay_tok1));
+
+        // Another key ('v') typed WHILE replay1 is still in flight is swallowed for pass 2!
+        assert!(
+            hook.on_key(kd(MAC_V), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(
+            hook.on_key(ku(MAC_V), MacKeySource::Typing, None, now)
+                .swallow
+        );
+
+        // tap_callback observes replay1 (ending on unmapped F5!) — drain STILL clears!
+        for &(raw, tag) in &replay1 {
+            let (src, tok) = classify_user_data(tag);
+            let act = hook.on_key(raw, src, tok, now);
+            assert!(!act.swallow);
+        }
+        assert!(hook.pending_drain().is_none());
+
+        // Pass 2 replays 'v'.
+        let replay2 = hook.next_replay_batch();
+        assert_eq!(replay2.len(), 2);
+        let replay_tok2 = hook.pending_drain().expect("replay2 drain token");
+        for &(raw, tag) in &replay2 {
+            let (src, tok) = classify_user_data(tag);
+            let act = hook.on_key(raw, src, tok, now);
+            assert!(!act.swallow);
+            if tok == Some(replay_tok2) {
+                assert!(act.wake_drain);
+            }
+        }
+        assert!(hook.pending_drain().is_none());
+
+        // Pass 3 finds nothing left to replay and atomically ends the hold.
+        assert!(hook.next_replay_batch().is_empty());
+        assert!(!hook.is_holding(now));
+        assert!(
+            !hook
+                .on_key(kd(MAC_A), MacKeySource::Typing, None, now)
+                .swallow
+        );
+    }
+
+    #[test]
+    fn pending_key_release_waits_behind_replayed_pending_key_down() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        hook.on_key(kd(MAC_A), MacKeySource::Typing, None, now);
+        // Daemon hasn't popped 'a' key-down yet -> it is in pending and will be re-sent.
+        assert_eq!(
+            hook.begin_hold(now),
+            vec![MacKeyEvent {
+                code: KEY_A,
+                value: 1
+            }]
+        );
+        // Releasing 'a' during the hold must wait until after replace_batch re-sends key-down.
+        assert!(
+            hook.on_key(ku(MAC_A), MacKeySource::Typing, None, now)
+                .swallow
+        );
+
+        let batch = hook
+            .prepare_replace_batch(1, &[KeyStroke::new(KEY_B, false)], 1, now)
+            .expect("batch");
+        // Pending 'a' key-down is included at the end of batch with REPLAYED + drain tag.
+        assert_eq!(batch.last().unwrap().0, kd(MAC_A));
+        assert_eq!(
+            classify_user_data(batch.last().unwrap().1).0,
+            MacKeySource::Replayed
+        );
+        // And 'a' key-up waits for next_replay_batch.
+        let replay = hook.next_replay_batch();
+        assert_eq!(replay.len(), 1);
+        assert_eq!(replay[0].0, ku(MAC_A));
+        assert!(hook.next_replay_batch().is_empty());
+        assert!(!hook.is_holding(now));
+    }
+
+    #[test]
+    fn shift_flags_changed_held_during_replacement_preserves_order_and_flags() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        let sh_down = MacRawKey::flags_changed(MAC_KEY_LEFTSHIFT, CG_FLAG_SHIFT);
+        let a_down_shifted = MacRawKey::key_down(MAC_A, CG_FLAG_SHIFT);
+        let sh_up = MacRawKey::flags_changed(MAC_KEY_LEFTSHIFT, 0);
+        let a_up = MacRawKey::key_up(MAC_A, 0);
+
+        hook.on_key(sh_down, MacKeySource::Typing, None, now);
+        assert_eq!(
+            hook.pop_queued(),
+            Some(MacKeyEvent {
+                code: KEY_LEFTSHIFT,
+                value: 1,
+            })
+        );
+        hook.begin_hold(now);
+
+        for raw in [a_down_shifted, sh_up, a_up] {
+            assert!(hook.on_key(raw, MacKeySource::Typing, None, now).swallow);
+        }
+
+        let replay = hook.next_replay_batch();
+        let raw_seq: Vec<MacRawKey> = replay.iter().map(|&(r, _)| r).collect();
+        assert_eq!(raw_seq, vec![a_down_shifted, sh_up, a_up]);
+    }
+
+    #[test]
+    fn enter_after_word_is_withheld_and_not_double_queued_on_replay() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        // Not after a space: there is no word to correct.
+        hook.on_key(kd(MAC_SPACE), MacKeySource::Typing, None, now);
+        assert!(
+            !hook
+                .on_key(kd(MAC_KEY_RETURN), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(!hook.trigger_withheld(now));
+        while hook.pop_queued().is_some() {}
+
+        // After a word (even with Shift held for Shift+Enter): Enter is withheld.
+        hook.on_key(kd(MAC_A), MacKeySource::Typing, None, now);
+        let sh_down = MacRawKey::flags_changed(MAC_KEY_LEFTSHIFT, CG_FLAG_SHIFT);
+        hook.on_key(sh_down, MacKeySource::Typing, None, now);
+        let shift_enter_down = MacRawKey::key_down(MAC_KEY_RETURN, CG_FLAG_SHIFT);
+        let shift_enter_up = MacRawKey::key_up(MAC_KEY_RETURN, CG_FLAG_SHIFT);
+        let act_ent = hook.on_key(shift_enter_down, MacKeySource::Typing, None, now);
+        assert!(act_ent.swallow);
+        assert!(act_ent.wake_queue);
+        assert!(
+            hook.on_key(shift_enter_up, MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(
+            hook.on_key(kd(MAC_B), MacKeySource::Typing, None, now)
+                .swallow
+        );
+
+        // Daemon sees A, Shift, Enter once — not Enter-up or B yet.
+        let mut queued = Vec::new();
+        while let Some(ev) = hook.pop_queued() {
+            queued.push((ev.code, ev.value));
+        }
+        assert_eq!(queued, [(KEY_A, 1), (KEY_LEFTSHIFT, 1), (KEY_ENTER, 1)]);
+        assert!(hook.trigger_withheld(now));
+
+        // Replaying Enter passes through without re-queuing Enter-down; Enter-up and B queue.
+        let replay = hook.next_replay_batch();
+        let raw_seq: Vec<MacRawKey> = replay.iter().map(|&(r, _)| r).collect();
+        assert_eq!(raw_seq, vec![shift_enter_down, shift_enter_up, kd(MAC_B)]);
+        for &(raw, tag) in &replay {
+            let (src, tok) = classify_user_data(tag);
+            assert!(!hook.on_key(raw, src, tok, now).swallow);
+        }
+        assert!(hook.pending_drain().is_none());
+
+        let mut after = Vec::new();
+        while let Some(ev) = hook.pop_queued() {
+            after.push((ev.code, ev.value));
+        }
+        assert_eq!(after, [(KEY_ENTER, 0), (KEY_B, 1)]);
+    }
+
+    #[test]
+    fn modified_enter_and_paused_mode_are_not_withheld() {
+        let now = Instant::now();
+        for flag in [CG_FLAG_CONTROL, CG_FLAG_ALTERNATE, CG_FLAG_COMMAND] {
+            let mut hook = MacHookState::new();
+            assert!(
+                !hook
+                    .on_key(kd(MAC_A), MacKeySource::Typing, None, now)
+                    .swallow
+            );
+            assert!(
+                !hook
+                    .on_key(
+                        MacRawKey::key_down(MAC_KEY_RETURN, flag),
+                        MacKeySource::Typing,
+                        None,
+                        now,
+                    )
+                    .swallow
+            );
+            assert!(!hook.trigger_withheld(now));
+            assert!(!hook.is_holding(now));
+        }
+
+        let mut hook = MacHookState::new();
+        hook.set_enabled(false);
+        assert!(
+            !hook
+                .on_key(kd(MAC_A), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(
+            !hook
+                .on_key(kd(MAC_KEY_RETURN), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(!hook.trigger_withheld(now));
+    }
+
+    #[test]
+    fn earlier_hold_end_keeps_queued_withheld_enter() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        hook.on_key(kd(MAC_A), MacKeySource::Typing, None, now);
+        assert!(
+            hook.on_key(kd(MAC_KEY_RETURN), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert_eq!(
+            hook.pop_queued(),
+            Some(MacKeyEvent {
+                code: KEY_A,
+                value: 1
+            })
+        );
+        assert_eq!(
+            hook.begin_hold(now),
+            vec![MacKeyEvent {
+                code: KEY_ENTER,
+                value: 1,
+            }]
+        );
+        assert!(!hook.should_release_hold());
+        assert!(hook.trigger_withheld(now));
+
+        assert_eq!(
+            hook.pop_queued(),
+            Some(MacKeyEvent {
+                code: KEY_ENTER,
+                value: 1,
+            })
+        );
+        assert!(hook.should_release_hold());
+        let replay = hook.next_replay_batch();
+        assert_eq!(replay.len(), 1);
+        assert_eq!(replay[0].0, kd(MAC_KEY_RETURN));
+    }
+
+    #[test]
+    fn mouse_click_and_tap_disabled_invalidate_hold_and_clear_drain() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        hook.begin_hold(now);
+        assert!(hook.hold_intact(now));
+        hook.on_mouse_down(BTN_LEFT, now);
+        assert!(!hook.hold_intact(now));
+        assert!(hook
+            .prepare_replace_batch(1, &[KeyStroke::new(KEY_A, false)], 0, now)
+            .is_none());
+
+        // Tap disabled unblocks pending drain wait cleanly.
+        let mut hook2 = MacHookState::new();
+        hook2.begin_hold(now);
+        assert!(hook2
+            .prepare_replace_batch(1, &[KeyStroke::new(KEY_A, false)], 0, now)
+            .is_some());
+        assert!(hook2.pending_drain().is_some());
+        assert!(hook2.on_tap_disabled());
+        assert!(hook2.pending_drain().is_none());
+        assert!(!hook2.hold_intact(now));
+    }
+
+    #[test]
+    fn noop_replace_batch_does_not_arm_drain_token() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        hook.begin_hold(now);
+        let batch = hook
+            .prepare_replace_batch(0, &[], 0, now)
+            .expect("empty ok");
+        assert!(batch.is_empty());
+        assert!(hook.pending_drain().is_none());
+    }
+
+    #[test]
+    fn hold_times_out_without_sticking_keys() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        hook.begin_hold(now);
+        assert!(
+            hook.on_key(kd(MAC_A), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        let late = now + MAX_HOLD;
+        assert!(!hook.is_holding(late));
+        assert!(
+            !hook
+                .on_key(kd(MAC_B), MacKeySource::Typing, None, late)
+                .swallow
+        );
+        assert!(
+            !hook
+                .on_key(ku(MAC_B), MacKeySource::Typing, None, late)
+                .swallow
+        );
+        // 'a' key-down hasn't been re-sent yet, so its key-up still waits behind it.
+        assert!(
+            hook.on_key(ku(MAC_A), MacKeySource::Typing, None, late)
+                .swallow
+        );
+        let replay: Vec<MacRawKey> = hook
+            .next_replay_batch()
+            .into_iter()
+            .map(|(r, _)| r)
+            .collect();
+        assert_eq!(replay, vec![kd(MAC_A), ku(MAC_A)]);
+        assert!(hook.next_replay_batch().is_empty());
+        assert!(
+            !hook
+                .on_key(ku(MAC_A), MacKeySource::Typing, None, late)
+                .swallow
+        );
+    }
+
+    #[test]
+    fn drain_barrier_wait_wakes_on_marker_and_times_out_safely() {
+        use std::sync::Arc;
+        use std::thread;
+
+        let state = Arc::new(Mutex::new(MacHookState::new()));
+        let drain_cv = Arc::new(Condvar::new());
+        let now = Instant::now();
+
+        // 1. Wakes promptly when another thread delivers the matching drain marker.
+        let batch = {
+            let mut s = state.lock().unwrap();
+            s.begin_hold(now);
+            s.prepare_replace_batch(1, &[KeyStroke::new(KEY_A, false)], 0, now)
+                .unwrap()
         };
-        assert!(!gate.on_key_down(0x00, pre_ev, false, t0, |e| delivered.push(e)));
-        assert_eq!(delivered.len(), 1);
+        let state_bg = Arc::clone(&state);
+        let cv_bg = Arc::clone(&drain_cv);
+        let handle = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(10));
+            for (raw, tag) in batch {
+                let (src, tok) = classify_user_data(tag);
+                let act = state_bg
+                    .lock()
+                    .unwrap()
+                    .on_key(raw, src, tok, Instant::now());
+                if act.wake_drain {
+                    cv_bg.notify_all();
+                }
+            }
+        });
+        assert!(wait_for_drain_clear(
+            &state,
+            &drain_cv,
+            Duration::from_millis(250)
+        ));
+        handle.join().unwrap();
+        assert!(state.lock().unwrap().pending_drain().is_none());
 
-        let drained = gate.begin_grab_at(|| std::mem::take(&mut delivered), t0);
-        assert_eq!(drained.len(), 1);
-
-        let sw_down = MacKeyEvent {
-            code: KEY_B,
-            value: 1,
-            is_pointer: false,
-            timestamp: t0,
-        };
-        assert!(gate.on_key_down(0x0B, sw_down, false, t0, |e| delivered.push(e)));
-        assert!(delivered.is_empty());
-
-        let swallowed = gate.end_grab();
-        assert_eq!(swallowed.len(), 1);
-        assert_eq!(swallowed[0].code, KEY_B);
-
-        // Key-up for a swallowed press still returns true (swallow release) even after end_grab,
-        // while delivering to daemon so held-key tracking stays accurate.
-        let sw_up = MacKeyEvent {
-            code: KEY_B,
-            value: 0,
-            is_pointer: false,
-            timestamp: t0,
-        };
-        assert!(gate.on_key_up(0x0B, sw_up, t0, |e| delivered.push(e)));
-        assert_eq!(delivered.len(), 1);
+        // 2. Bounded timeout exits cleanly without deadlock when tap never delivers marker.
+        {
+            let mut s = state.lock().unwrap();
+            s.begin_hold(Instant::now());
+            let _ = s
+                .prepare_replace_batch(1, &[KeyStroke::new(KEY_A, false)], 0, Instant::now())
+                .unwrap();
+            assert!(s.pending_drain().is_some());
+        }
+        let started = Instant::now();
+        assert!(!wait_for_drain_clear(
+            &state,
+            &drain_cv,
+            Duration::from_millis(25)
+        ));
+        assert!(started.elapsed() < Duration::from_millis(200));
+        assert!(state.lock().unwrap().pending_drain().is_none());
     }
 
     #[test]
