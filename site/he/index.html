@@ -26,6 +26,7 @@
     <link rel="canonical" href="https://retype.uriv.me/he/" />
     <link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
     <link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
+    <link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/" />
     <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
     <meta
       name="description"
@@ -285,15 +286,21 @@
       .header-actions {
         display: inline-flex;
         align-items: center;
-        gap: 0.45rem;
+        gap: 0.35rem;
+      }
+
+      .lang-switcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1rem;
       }
 
       .lang-link {
         display: inline-flex;
         align-items: center;
-        padding: 0.25rem 0.55rem;
+        padding: 0.22rem 0.48rem;
         border-radius: 9999px;
-        font-size: 0.76rem;
+        font-size: 0.74rem;
         font-weight: 500;
         color: var(--text-muted);
         text-decoration: none;
@@ -303,6 +310,11 @@
       .lang-link:hover {
         color: var(--toggle-hover-text);
         background: var(--toggle-hover-bg);
+      }
+
+      .lang-link.active {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
       }
 
       .theme-toggle {
@@ -1680,7 +1692,11 @@
           <span class="brand-name">retype</span>
         </a>
         <div class="header-actions">
-          <a class="lang-link" href="/" hreflang="en" lang="en">EN</a>
+          <nav class="lang-switcher" aria-label="שפה">
+            <a class="lang-link" href="/" hreflang="en" lang="en">EN</a>
+            <span class="lang-link active" aria-current="page" lang="he">עברית</span>
+            <a class="lang-link" href="/ru/" hreflang="ru" lang="ru">Русский</a>
+          </nav>
           <button
             id="theme-toggle"
             class="theme-toggle"

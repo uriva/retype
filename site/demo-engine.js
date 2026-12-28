@@ -75,6 +75,87 @@
     ".": "/",
   };
 
+  // Standard Russian ЙЦУКЕН <-> US QWERTY physical key mapping (matches src/keycodes.rs)
+  const EN_TO_RU = {
+    "`": "ё",
+    "~": "Ё",
+    q: "й",
+    w: "ц",
+    e: "у",
+    r: "к",
+    t: "е",
+    y: "н",
+    u: "г",
+    i: "ш",
+    o: "щ",
+    p: "з",
+    "[": "х",
+    "{": "Х",
+    "]": "ъ",
+    "}": "Ъ",
+    a: "ф",
+    s: "ы",
+    d: "в",
+    f: "а",
+    g: "п",
+    h: "р",
+    j: "о",
+    k: "л",
+    l: "д",
+    ";": "ж",
+    ":": "Ж",
+    "'": "э",
+    '"': "Э",
+    z: "я",
+    x: "ч",
+    c: "с",
+    v: "м",
+    b: "и",
+    n: "т",
+    m: "ь",
+    ",": "б",
+    "<": "Б",
+    ".": "ю",
+    ">": "Ю",
+    "/": ".",
+  };
+
+  const RU_TO_EN = {
+    ё: "`",
+    й: "q",
+    ц: "w",
+    у: "e",
+    к: "r",
+    е: "t",
+    н: "y",
+    г: "u",
+    ш: "i",
+    щ: "o",
+    з: "p",
+    х: "[",
+    ъ: "]",
+    ф: "a",
+    ы: "s",
+    в: "d",
+    а: "f",
+    п: "g",
+    р: "h",
+    о: "j",
+    л: "k",
+    д: "l",
+    ж: ";",
+    э: "'",
+    я: "z",
+    ч: "x",
+    с: "c",
+    м: "v",
+    и: "b",
+    т: "n",
+    ь: "m",
+    б: ",",
+    ю: ".",
+  };
+
   // Curated zero-FP English typo dictionary (includes src/detector_space_ctx.rs + high-frequency swaps)
   const EN_TYPOS = {
     aafaik: "afaik",
@@ -382,16 +463,39 @@
     ).split(" ")
   );
 
+  // Common everyday Russian words (exact Unicode Cyrillic — tested after ЙЦУКЕН mapping)
+  const RU_WORDS = new Set(
+    (
+      "автоматически английский бесплатно безопасность быстро будет было быть " +
+      "вечер вижу вопрос время все всё всегда вчера где гитхаб город готово " +
+      "да давай дела день добрый доброе дом друг друзья думаю " +
+      "есть еще ещё ждет ждёт жизнь забыл забыла завтра закрыть здесь знаю " +
+      "идея извини или исправить как клавиатура класс книга когда код компьютер конечно кофе круто кто " +
+      "линукс локально люблю люди мало макос мир много можно мышь " +
+      "набрал набрала написать нет нормально ноутбук нравится нужно " +
+      "обновить окно онлайн опечатка открыть отлично офлайн оффлайн очень ошибка " +
+      "папка переключить письмо пожалуйста пока понять понятно помощь посмотреть попробовать потом почему привет приватность проверка программа просто прости проект " +
+      "работа работает раскладка русский " +
+      "сайт сейчас сегодня сказать скачать слово слова случайно слышу сообщение спасибо сохранить страна супер " +
+      "там текст телефон тест тоже тут " +
+      "удалить уже установить утро " +
+      "файл фильм хорошо хочу чай чат человек что это"
+    ).split(" ")
+  );
+
   // Single-letter Hebrew proclitic prefixes (ב, ה, ו, כ, ל, מ, ש)
   const HE_PREFIXES = new Set(["ב", "ה", "ו", "כ", "ל", "מ", "ש"]);
   const HE_NON_FINAL_SOFIT = /[ךםןףץ](?=[\u05D0-\u05EA])/;
   const HAS_HEBREW = /[\u05D0-\u05EA]/;
+  const HAS_CYRILLIC = /[а-яА-ЯёЁ]/;
   const HAS_LATIN = /[a-zA-Z]/;
 
   // Boundary characters that trigger end-of-word fixes (preserving the typed character)
   const BOUNDARY_CHARS = new Set([" ", "\n", ".", "!", "?", ",", ";", ":"]);
   // Punctuation keys on US QWERTY that are Hebrew letters on SI-1452 (ת, ץ, ף)
+  // and Russian letters on ЙЦУКЕН (б, ю, ж)
   const EN_TO_HE_PUNCT_KEYS = new Set([",", ".", ";"]);
+  const EN_TO_RU_PUNCT_KEYS = new Set([",", ".", ";", ":"]);
 
   // Contraction prefixes (with trailing apostrophe) so HE->EN doesn't split on ',' before the final letter(s)
   const HE_EN_CONTRACTION_PREFIXES = new Set([
@@ -421,7 +525,15 @@
     }
   }
 
-  // Unambiguous curated demo words that auto-switch live mid-word (zero English/Hebrew prefix collisions)
+  // Precomputed Russian word/prefix set to avoid splitting words containing б/ю/ж (, . ;)
+  const RU_WORD_PREFIXES = new Set();
+  for (const w of RU_WORDS) {
+    for (let i = 1; i <= w.length; i++) {
+      RU_WORD_PREFIXES.add(w.slice(0, i));
+    }
+  }
+
+  // Unambiguous curated demo words that auto-switch live mid-word (zero English/Hebrew/Russian prefix collisions)
   const MID_WORD_HE_TARGETS = new Set([
     "שלום",
     "תודה",
@@ -448,6 +560,34 @@
     "מעניין",
     "אופליין",
     "בדיקה",
+  ]);
+
+  const MID_WORD_RU_TARGETS = new Set([
+    "привет",
+    "хорошо",
+    "спасибо",
+    "пожалуйста",
+    "доброе",
+    "добрый",
+    "работает",
+    "программа",
+    "клавиатура",
+    "раскладка",
+    "отлично",
+    "приватность",
+    "сегодня",
+    "завтра",
+    "понятно",
+    "конечно",
+    "нормально",
+    "сообщение",
+    "компьютер",
+    "проверка",
+    "русский",
+    "английский",
+    "локально",
+    "автоматически",
+    "бесплатно",
   ]);
 
   const MID_WORD_EN_TARGETS = new Set([
@@ -499,6 +639,53 @@
       }
     }
     return out;
+  }
+
+  function mapEnToRu(str) {
+    let out = "";
+    for (const ch of str) {
+      if (Object.prototype.hasOwnProperty.call(EN_TO_RU, ch)) {
+        out += EN_TO_RU[ch];
+      } else {
+        const lower = ch.toLowerCase();
+        if (lower !== ch && Object.prototype.hasOwnProperty.call(EN_TO_RU, lower)) {
+          out += EN_TO_RU[lower].toUpperCase();
+        } else {
+          return null;
+        }
+      }
+    }
+    return out;
+  }
+
+  function mapRuToEn(str) {
+    let out = "";
+    for (const ch of str) {
+      const lower = ch.toLowerCase();
+      if (Object.prototype.hasOwnProperty.call(RU_TO_EN, lower)) {
+        const mapped = RU_TO_EN[lower];
+        out += ch !== lower ? mapped.toUpperCase() : mapped;
+      } else {
+        return null;
+      }
+    }
+    return out;
+  }
+
+  function isKnownRussianWord(word) {
+    if (!word || !HAS_CYRILLIC.test(word)) return false;
+    return RU_WORDS.has(word.toLowerCase());
+  }
+
+  function isKnownRussianWordOrPrefix(word) {
+    if (!word || !HAS_CYRILLIC.test(word)) return false;
+    return RU_WORD_PREFIXES.has(word.toLowerCase());
+  }
+
+  function isLowerOrTitleRussian(word) {
+    if (!word) return false;
+    const lower = word.toLowerCase();
+    return word === lower || word === lower[0].toUpperCase() + lower.slice(1);
   }
 
   function isKnownHebrewWord(word) {
@@ -583,12 +770,50 @@
   }
 
   function convertToken(rawToken, prevWord) {
-    if (!rawToken || isProtectedCodeOrSymbol(rawToken)) return null;
+    if (!rawToken) return null;
 
     const prevLower = (prevWord || "").toLowerCase();
 
+    // 0. Check whole-token EN->RU before bracket protection (handles [, ], {, }, `, ;, ', ,, . like [jhjij -> хорошо, cgfcb,j -> спасибо, ghbdtn/ -> привет.)
+    if (
+      !HAS_HEBREW.test(rawToken) &&
+      !HAS_CYRILLIC.test(rawToken) &&
+      HAS_LATIN.test(rawToken) &&
+      !/[0-9_@#$%^&*=+()\\|]/.test(rawToken) &&
+      !rawToken.includes("://") &&
+      !rawToken.startsWith("--") &&
+      !rawToken.startsWith("./")
+    ) {
+      if (rawToken.endsWith("/") && rawToken.length >= 3) {
+        const ruBase = mapEnToRu(rawToken.slice(0, -1));
+        if (ruBase && isLowerOrTitleRussian(ruBase) && isKnownRussianWord(ruBase)) {
+          return {
+            replacement: ruBase + ".",
+            kind: "switch",
+            fromLayout: "EN",
+            toLayout: "RU",
+            badge: "EN→RU · local",
+          };
+        }
+      }
+      if (/[[{}\];:'",.`~<>]/.test(rawToken)) {
+        const ruFull = mapEnToRu(rawToken);
+        if (ruFull && isLowerOrTitleRussian(ruFull) && isKnownRussianWord(ruFull)) {
+          return {
+            replacement: ruFull,
+            kind: "switch",
+            fromLayout: "EN",
+            toLayout: "RU",
+            badge: "EN→RU · local",
+          };
+        }
+      }
+    }
+
+    if (isProtectedCodeOrSymbol(rawToken)) return null;
+
     // 1. Check whole-token EN->HE first (handles layout-key punctuation like t,v -> אתה, ,usv/ -> תודה.)
-    if (!HAS_HEBREW.test(rawToken) && HAS_LATIN.test(rawToken)) {
+    if (!HAS_HEBREW.test(rawToken) && !HAS_CYRILLIC.test(rawToken) && HAS_LATIN.test(rawToken)) {
       const lowerRaw = rawToken.toLowerCase();
       // If whole token has trailing slash (Hebrew period) like ",usv/"
       if (lowerRaw.endsWith("/") && lowerRaw.length >= 3) {
@@ -614,6 +839,32 @@
             fromLayout: "EN",
             toLayout: "HE",
             badge: "EN→HE · local",
+          };
+        }
+      }
+    }
+
+    // 2. Check whole-token RU->EN (handles руддщ -> hello, цщкдв -> world, вщтэе -> don't)
+    if (HAS_CYRILLIC.test(rawToken) && !isKnownRussianWord(rawToken)) {
+      const enFull = mapRuToEn(rawToken);
+      if (enFull && /^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(enFull)) {
+        const enLower = enFull.toLowerCase();
+        if (EN_WORDS.has(enLower)) {
+          return {
+            replacement: preserveCase(enFull, enLower),
+            kind: "switch",
+            fromLayout: "RU",
+            toLayout: "EN",
+            badge: "RU→EN · local",
+          };
+        }
+        if (Object.prototype.hasOwnProperty.call(EN_TYPOS, enLower)) {
+          return {
+            replacement: preserveCase(enFull, EN_TYPOS[enLower]),
+            kind: "switch",
+            fromLayout: "RU",
+            toLayout: "EN",
+            badge: "RU→EN · local",
           };
         }
       }
@@ -692,7 +943,7 @@
         return null;
       }
 
-      // Wrong-layout EN->HE check (only when lowercase or normal sentence start)
+      // Wrong-layout EN->HE or EN->RU check (only when lowercase or normal sentence start)
       if (core === lower || core === core[0].toUpperCase() + lower.slice(1)) {
         const heMapped = mapEnToHe(lower);
         if (heMapped && isKnownHebrewWord(heMapped)) {
@@ -702,6 +953,44 @@
             fromLayout: "EN",
             toLayout: "HE",
             badge: "EN→HE · local",
+          };
+        }
+        const ruMapped = mapEnToRu(core);
+        if (ruMapped && isLowerOrTitleRussian(ruMapped) && isKnownRussianWord(ruMapped)) {
+          return {
+            replacement: lead + ruMapped + trail,
+            kind: "switch",
+            fromLayout: "EN",
+            toLayout: "RU",
+            badge: "EN→RU · local",
+          };
+        }
+      }
+      return null;
+    }
+
+    // 3b. Cyrillic-containing core word: RU->EN wrong-layout
+    if (HAS_CYRILLIC.test(core)) {
+      if (isKnownRussianWord(core)) return null;
+      const enMapped = mapRuToEn(core);
+      if (enMapped && /^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(enMapped)) {
+        const enLower = enMapped.toLowerCase();
+        if (EN_WORDS.has(enLower)) {
+          return {
+            replacement: lead + preserveCase(enMapped, enLower) + trail,
+            kind: "switch",
+            fromLayout: "RU",
+            toLayout: "EN",
+            badge: "RU→EN · local",
+          };
+        }
+        if (Object.prototype.hasOwnProperty.call(EN_TYPOS, enLower)) {
+          return {
+            replacement: lead + preserveCase(enMapped, EN_TYPOS[enLower]) + trail,
+            kind: "switch",
+            fromLayout: "RU",
+            toLayout: "EN",
+            badge: "RU→EN · local",
           };
         }
       }
@@ -752,7 +1041,36 @@
    * auto-switch live mid-word before Space/Enter/punctuation.
    */
   function convertMidWordToken(rawToken) {
-    if (!rawToken || rawToken.length < 4 || isProtectedCodeOrSymbol(rawToken)) return null;
+    if (!rawToken || rawToken.length < 4) return null;
+
+    // EN -> RU mid-word before bracket protection (handles [jhjij -> хорошо, cgfcb,j -> спасибо, ghbdtn -> привет)
+    if (
+      !HAS_HEBREW.test(rawToken) &&
+      !HAS_CYRILLIC.test(rawToken) &&
+      HAS_LATIN.test(rawToken) &&
+      !/[0-9_@#$%^&*=+()\\|]/.test(rawToken) &&
+      !rawToken.includes("://") &&
+      !rawToken.startsWith("--") &&
+      !rawToken.startsWith("./")
+    ) {
+      const ruDirect = mapEnToRu(rawToken);
+      if (
+        ruDirect &&
+        isLowerOrTitleRussian(ruDirect) &&
+        MID_WORD_RU_TARGETS.has(ruDirect.toLowerCase())
+      ) {
+        return {
+          replacement: ruDirect,
+          kind: "switch",
+          midWord: true,
+          fromLayout: "EN",
+          toLayout: "RU",
+          badge: "mid-word · local",
+        };
+      }
+    }
+
+    if (isProtectedCodeOrSymbol(rawToken)) return null;
 
     // Strip optional leading double-quote (never single-quote/comma, which are layout letters)
     const leadMatch = rawToken.match(/^"+/);
@@ -760,8 +1078,8 @@
     const core = rawToken.slice(lead.length);
     if (core.length < 4) return null;
 
-    // EN -> HE mid-word (e.g. akuo -> שלום, ,usv -> תודה, gcrh, -> עברית)
-    if (!HAS_HEBREW.test(core) && HAS_LATIN.test(core)) {
+    // EN -> HE or EN -> RU mid-word (e.g. akuo -> שלום, ,usv -> תודה, gcrh, -> עברית, ghbdtn -> привет)
+    if (!HAS_HEBREW.test(core) && !HAS_CYRILLIC.test(core) && HAS_LATIN.test(core)) {
       const lower = core.toLowerCase();
       if (core === lower || core === core[0].toUpperCase() + lower.slice(1)) {
         const heMapped = mapEnToHe(lower);
@@ -775,8 +1093,34 @@
             badge: "mid-word · local",
           };
         }
+        const ruMapped = mapEnToRu(core);
+        if (ruMapped && isLowerOrTitleRussian(ruMapped) && MID_WORD_RU_TARGETS.has(ruMapped.toLowerCase())) {
+          return {
+            replacement: lead + ruMapped,
+            kind: "switch",
+            midWord: true,
+            fromLayout: "EN",
+            toLayout: "RU",
+            badge: "mid-word · local",
+          };
+        }
       }
       return null;
+    }
+
+    // RU -> EN mid-word (e.g. руддщ -> hello, цщкдв -> world, куензу -> retype)
+    if (HAS_CYRILLIC.test(core) && !isKnownRussianWord(core)) {
+      const enMapped = mapRuToEn(core);
+      if (enMapped && MID_WORD_EN_TARGETS.has(enMapped.toLowerCase())) {
+        return {
+          replacement: lead + preserveCase(enMapped, enMapped.toLowerCase()),
+          kind: "switch",
+          midWord: true,
+          fromLayout: "RU",
+          toLayout: "EN",
+          badge: "mid-word · local",
+        };
+      }
     }
 
     // HE -> EN mid-word (e.g. יקךךם -> hello, 'םרךג / ׳םרךג -> world)
@@ -834,16 +1178,24 @@
       const rawToken = beforeBoundary.slice(wordStart);
       if (!rawToken) return null;
 
-      // Guard: on EN layout, ',', '.', ';' map to Hebrew letters (ת, ץ, ף).
-      // Don't split a Hebrew word-in-progress like "ch," (בית) or "kv," (prefix of להתראות).
+      // Guard: on EN layout, ',', '.', ';' map to Hebrew letters (ת, ץ, ף) and Russian letters (б, ю, ж).
+      // Don't split a Hebrew or Russian word-in-progress like "ch," (בית), "kv," (להתראות), or "cgfcb," (спасибо).
       if (
-        EN_TO_HE_PUNCT_KEYS.has(boundary) &&
+        (EN_TO_HE_PUNCT_KEYS.has(boundary) || EN_TO_RU_PUNCT_KEYS.has(boundary)) &&
         !HAS_HEBREW.test(rawToken) &&
+        !HAS_CYRILLIC.test(rawToken) &&
         HAS_LATIN.test(rawToken)
       ) {
         const combined = rawToken + boundary;
-        const heCombined = mapEnToHe(combined.toLowerCase());
-        if (heCombined && isKnownHebrewWordOrPrefix(heCombined)) {
+        const heCombined = EN_TO_HE_PUNCT_KEYS.has(boundary)
+          ? mapEnToHe(combined.toLowerCase())
+          : null;
+        const ruCombined = EN_TO_RU_PUNCT_KEYS.has(boundary) ? mapEnToRu(combined) : null;
+        const isHePrefix = Boolean(heCombined && isKnownHebrewWordOrPrefix(heCombined));
+        const isRuPrefix = Boolean(
+          ruCombined && isLowerOrTitleRussian(ruCombined) && isKnownRussianWordOrPrefix(ruCombined)
+        );
+        if (isHePrefix || isRuPrefix) {
           if (
             allowMidWord &&
             (!ignoredToken || combined !== ignoredToken) &&
@@ -957,11 +1309,15 @@
             statusEl.textContent =
               fix.toLayout === "HE"
                 ? copy.midWordHe || copy.switchedHe || "mid-word → HE"
+                : fix.toLayout === "RU"
+                ? copy.midWordRu || copy.switchedRu || "mid-word → RU"
                 : copy.midWordEn || copy.switchedEn || "mid-word → EN";
           } else {
             statusEl.textContent =
               fix.toLayout === "HE"
                 ? copy.switchedHe || "switched → HE"
+                : fix.toLayout === "RU"
+                ? copy.switchedRu || "switched → RU"
                 : copy.switchedEn || "switched → EN";
           }
         }
@@ -1124,12 +1480,17 @@
   const api = {
     EN_TO_HE,
     HE_TO_EN,
+    EN_TO_RU,
+    RU_TO_EN,
     EN_TYPOS,
     BOUNDARY_CHARS,
     MID_WORD_HE_TARGETS,
+    MID_WORD_RU_TARGETS,
     MID_WORD_EN_TARGETS,
     mapEnToHe,
     mapHeToEn,
+    mapEnToRu,
+    mapRuToEn,
     convertToken,
     convertMidWordToken,
     processAtCursor,

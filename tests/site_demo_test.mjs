@@ -148,6 +148,12 @@ test("zero false positives on real English, real Hebrew, code, URLs, and punctua
     "מעולה! ",
     "אנגלית ",
     "עברית ",
+    "привет ",
+    "хорошо! ",
+    "спасибо. ",
+    "как дела? ",
+    "[foo] ",
+    "arr[0] ",
   ];
 
   for (const sample of safeInputs) {
@@ -155,6 +161,37 @@ test("zero false positives on real English, real Hebrew, code, URLs, and punctua
     assert.equal(value, sample, `Unexpected change for ${JSON.stringify(sample)}`);
     assert.equal(events.length, 0, `Unexpected events for ${JSON.stringify(sample)}`);
   }
+});
+
+test("Russian/English wrong-layout switching works mid-word and on boundaries with punctuation keys", () => {
+  const ruMidCases = [
+    ["ghbdtn", "привет", "RU"],
+    ["Ghbdtn", "Привет", "RU"],
+    ["[jhjij", "хорошо", "RU"],
+    ["cgfcb,j", "спасибо", "RU"],
+    ["ghjuhfvvf", "программа", "RU"],
+    ["руддщ", "hello", "EN"],
+    ["цщкдв", "world", "EN"],
+    ["куензу", "retype", "EN"],
+  ];
+
+  for (const [typed, expected, toLayout] of ruMidCases) {
+    const { value, events } = typeSequence(typed);
+    assert.equal(value, expected, `Mid-word RU/EN typing ${JSON.stringify(typed)}`);
+    assert.equal(events.length, 1);
+    assert.equal(events[0].midWord, true);
+    assert.equal(events[0].toLayout, toLayout);
+  }
+
+  // Russian punctuation-key prefix guard: ',' (б) must not split 'cgfcb,' before 'j'
+  assert.equal(engine.processAtCursor("cgfcb,", 6), null);
+
+  // Boundary conversions for short words & trailing slash (Russian period)
+  assert.equal(engine.processAtCursor("rfr ", 4)?.afterValue, "как ");
+  assert.equal(engine.processAtCursor("ltkf ", 5)?.afterValue, "дела ");
+  assert.equal(engine.processAtCursor("ghbdtn/ ", 8)?.afterValue, "привет. ");
+  assert.equal(engine.processAtCursor("еуые ", 5)?.afterValue, "test ");
+  assert.equal(engine.processAtCursor("руддщ!", 6)?.afterValue, "hello!");
 });
 
 test("attachInteractiveDemo preserves Undo across trailing Space after mid-word switch", () => {
@@ -323,6 +360,10 @@ function validateHtmlPage(relPath, opts) {
     assert.ok(html.includes('<html lang="he" dir="rtl">'), `${relPath}: missing Hebrew RTL html attrs`);
     assert.ok(html.includes('<meta property="og:locale" content="he_IL" />'), `${relPath}: missing og:locale=he_IL`);
   }
+  if (opts.isRussian) {
+    assert.ok(html.includes('<html lang="ru">'), `${relPath}: missing Russian html lang attr`);
+    assert.ok(html.includes('<meta property="og:locale" content="ru_RU" />'), `${relPath}: missing og:locale=ru_RU`);
+  }
 
   // 6. Hero secondary CTA is Star on GitHub with inline SVG star
   assert.ok(html.includes(opts.starCtaText), `${relPath}: missing Star CTA "${opts.starCtaText}"`);
@@ -367,11 +408,13 @@ test("site/index.html structure, scripts, metadata, FAQs, CTA, and footer links"
     hreflangs: {
       en: "https://retype.uriv.me/",
       he: "https://retype.uriv.me/he/",
+      ru: "https://retype.uriv.me/ru/",
       "x-default": "https://retype.uriv.me/",
     },
     starCtaText: "<span>Star on GitHub</span>",
     requireMacGatekeeperFaq: true,
   });
+  assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/index.html: missing Russian language switcher link");
   const footerMatch = html.match(/<footer[\s\S]*?<\/footer>/);
   assert.ok(footerMatch, "site/index.html: missing footer");
   assert.ok(footerMatch[0].includes('href="/alternatives/"'), "site/index.html: footer missing /alternatives/ link");
@@ -384,12 +427,14 @@ test("site/he/index.html structure, scripts, metadata, FAQs, Hebrew keywords, an
     hreflangs: {
       en: "https://retype.uriv.me/",
       he: "https://retype.uriv.me/he/",
+      ru: "https://retype.uriv.me/ru/",
       "x-default": "https://retype.uriv.me/",
     },
     isHebrew: true,
     starCtaText: "<span>כוכב ב-GitHub</span>",
     requireMacGatekeeperFaq: true,
   });
+  assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/he/index.html: missing Russian language switcher link");
 
   const metaDescMatch = html.match(/<meta\s+name="description"\s+content="([^"]+)"/i);
   assert.ok(metaDescMatch, "site/he/index.html: missing meta description");
@@ -478,26 +523,54 @@ test("site/linux/index.html structure, Wayland/evdev/uinput copy, SEO metadata, 
   }
 });
 
-test("site/sitemap.xml covers all 5 canonical URLs with lastmod 2026-12-28", () => {
+test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, and language switcher", () => {
+  const { html } = validateHtmlPage("site/ru/index.html", {
+    canonical: "https://retype.uriv.me/ru/",
+    hreflangs: {
+      en: "https://retype.uriv.me/",
+      he: "https://retype.uriv.me/he/",
+      ru: "https://retype.uriv.me/ru/",
+      "x-default": "https://retype.uriv.me/",
+    },
+    isRussian: true,
+    starCtaText: "<span>Звезда на GitHub</span>",
+    requireMacGatekeeperFaq: true,
+  });
+
+  assert.ok(html.includes('href="/" hreflang="en" lang="en">EN</a>'), "site/ru/index.html: missing EN language switcher link");
+  assert.ok(html.includes('href="/he/" hreflang="he" lang="he">עברית</a>'), "site/ru/index.html: missing HE language switcher link");
+
+  const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
+  assert.ok(tableMatch, "site/ru/index.html: missing Punto/Caramba comparison table");
+  for (const tool of ["Retype", "Punto Switcher", "Caramba Switcher"]) {
+    assert.ok(tableMatch[0].includes(tool), `site/ru/index.html comparison table missing ${tool}`);
+  }
+  assert.ok(html.includes("retype update --check"), "site/ru/index.html: missing accurate manual update check info");
+  assert.ok(html.includes("retype updates on"), "site/ru/index.html: missing opt-in update check info");
+});
+
+test("site/sitemap.xml covers all 6 canonical URLs with lastmod 2026-12-28", () => {
   const sitemap = fs.readFileSync(path.join(REPO_ROOT, "site/sitemap.xml"), "utf8");
   const expectedUrls = [
     "https://retype.uriv.me/",
     "https://retype.uriv.me/he/",
+    "https://retype.uriv.me/ru/",
     "https://retype.uriv.me/alternatives/",
     "https://retype.uriv.me/he/alternatives/",
     "https://retype.uriv.me/linux/",
   ];
 
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
-  assert.deepEqual(locs, expectedUrls, "sitemap.xml <loc> list must match all 5 canonical URLs");
+  assert.deepEqual(locs, expectedUrls, "sitemap.xml <loc> list must match all 6 canonical URLs");
 
   const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
-  assert.equal(lastmods.length, 5, "sitemap.xml must include <lastmod> on all 5 URLs");
+  assert.equal(lastmods.length, 6, "sitemap.xml must include <lastmod> on all 6 URLs");
   for (const lm of lastmods) {
     assert.equal(lm, "2026-12-28", `unexpected lastmod ${lm}`);
   }
 
   for (const href of [
+    'hreflang="ru" href="https://retype.uriv.me/ru/"',
     'hreflang="en" href="https://retype.uriv.me/alternatives/"',
     'hreflang="he" href="https://retype.uriv.me/he/alternatives/"',
     'hreflang="x-default" href="https://retype.uriv.me/alternatives/"',
@@ -506,10 +579,11 @@ test("site/sitemap.xml covers all 5 canonical URLs with lastmod 2026-12-28", () 
   }
 });
 
-test("Linux .deb download button wires directly to version.json assets.linuxDeb in all 5 pages", async () => {
+test("Linux .deb download button wires directly to version.json assets.linuxDeb in all 6 pages", async () => {
   const allPages = [
     "site/index.html",
     "site/he/index.html",
+    "site/ru/index.html",
     "site/alternatives/index.html",
     "site/he/alternatives/index.html",
     "site/linux/index.html",
@@ -634,6 +708,8 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     ["site/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
     ["site/he/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true],
     ["site/he/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
+    ["site/ru/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true],
+    ["site/ru/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false],
   ]) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     assert.ok(
