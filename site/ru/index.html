@@ -1,0 +1,3040 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("retype-theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = saved === "dark" || (saved !== "light" && prefersDark);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        } catch (e) {}
+      })();
+    </script>
+    <title>retype: автопереключение раскладки RU/EN и локальное исправление опечаток</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://retype.uriv.me/ru/" />
+    <link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
+    <link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
+    <link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/" />
+    <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
+    <meta
+      name="description"
+      content="Бесплатная, открытая (MIT) и 100% офлайн-альтернатива Punto Switcher и Caramba Switcher на Rust. Автоматически исправляет слова в неправильной раскладке (ghbdtn в привет, руддщ в hello) и опечатки на Linux (Wayland и X11), macOS и Windows."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta property="og:url" content="https://retype.uriv.me/ru/" />
+    <meta property="og:site_name" content="retype" />
+    <meta
+      property="og:title"
+      content="retype: автопереключение раскладки RU/EN и локальное исправление опечаток"
+    />
+    <meta
+      property="og:description"
+      content="Бесплатная, открытая (MIT) и 100% офлайн-альтернатива Punto Switcher и Caramba Switcher на Rust для Linux (Wayland и X11), macOS и Windows."
+    />
+    <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="retype: автоматическое переключение раскладки и локальное исправление опечаток. 100% офлайн и открытый код (MIT) для Linux, macOS и Windows."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="retype: автопереключение раскладки RU/EN и локальное исправление опечаток"
+    />
+    <meta
+      name="twitter:description"
+      content="Бесплатная, открытая (MIT) и 100% офлайн-альтернатива Punto Switcher и Caramba Switcher на Rust для Linux (Wayland и X11), macOS и Windows."
+    />
+    <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta
+      name="twitter:image:alt"
+      content="retype: автоматическое переключение раскладки и локальное исправление опечаток. 100% офлайн и открытый код (MIT) для Linux, macOS и Windows."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "retype",
+        "url": "https://retype.uriv.me/ru/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Linux, macOS, Windows",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "inLanguage": "ru",
+        "description": "Бесплатная, открытая (MIT) и на 100% локальная альтернатива Punto Switcher и Caramba Switcher на Rust для Linux (Wayland и X11), macOS и Windows. Мгновенно исправляет слова в неправильной раскладке RU/EN и английские опечатки без облака и телеметрии.",
+        "downloadUrl": "https://github.com/uriva/retype/releases/latest",
+        "codeRepository": "https://github.com/uriva/retype",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Отправляет ли Retype мой текст в интернет или облако?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Нет. Определение раскладки и исправление опечаток работают на 100% локально на вашем компьютере с нулём фоновых сетевых запросов и без телеметрии. Проверка обновлений по умолчанию отключена — она запускается только вручную (retype update --check) или по явному согласию (retype updates on). Отчёт об ошибке создаётся только по двойному нажатию Right Ctrl после строгой локальной проверки на личные данные и секреты, а команда retype reporting off оставляет отчёты строго локальными."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Чем Retype отличается от Punto Switcher и Caramba Switcher?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Retype полностью бесплатен и открыт под лицензией MIT: каждая строка кода на Rust доступна для проверки на GitHub. В отличие от Punto Switcher (закрытый код, нет Linux) и Caramba Switcher (платная подписка, нет Linux), Retype работает 100% офлайн, не собирает телеметрию, поддерживает Linux (включая GNOME Wayland и X11 через evdev/uinput), macOS (Apple Silicon и Intel) и Windows, а также исправляет английские опечатки, не трогая код."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Как работает автопереключение раскладки RU/EN и не будет ли ложных срабатываний?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Retype использует лёгкие локальные нейросетевые модели CharGRU-LM и частотные словари внутри нативного Rust-бинарника (~3 МБ, меньше 1 мс на слово). Переключение Английский/Русский (QWERTY/ЙЦУКЕН, включая х, ъ, ж, э, б, ю, ё) включается автоматически только если в системе установлена русская раскладка. Оно исправляет ghbdtn в привет, [jhjij в хорошо и руддщ в hello, не трогая код (camelCase, snake_case), флаги CLI, URL и обычные слова."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "На каких операционных системах и раскладках работает Retype?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; GNOME Wayland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Как поставить Retype на паузу, добавить слово в исключения или сообщить об ошибке?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Дважды нажмите Right Shift (или выберите паузу в значке трея / строки меню), чтобы мгновенно приостановить или возобновить работу. Команда retype ignore <слово> навсегда добавит слово в исключения, а retype typos off или retype switching off отключают модули раздельно. Двойное нажатие Right Ctrl сохраняет диагностический снимок для разбора пропущенного исправления."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Почему macOS или Windows показывают предупреждение при первом запуске?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Ранние готовые сборки ещё не подписаны платными сертификатами Apple и Microsoft. В Windows нажмите Подробнее и затем Выполнить в любом случае. В macOS откройте Системные настройки > Конфиденциальность и безопасность и нажмите Всё равно открыть (или выполните xattr -cr /Applications/Retype.app), а затем выдайте разрешение Универсальный доступ (Accessibility). Также вы всегда можете собрать Retype из исходников на GitHub."
+            }
+          }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #ffffff;
+        --surface-subtle: #fafafa;
+        --surface-hover: #fafafa;
+        --pill-subtle-bg: #f5f5f5;
+        --text: #0a0a0a;
+        --heading: #0a0a0a;
+        --text-sub: #525252;
+        --text-muted: #737373;
+        --text-faint: #a3a3a3;
+        --text-code: #404040;
+        --text-cmd: #171717;
+        --border: #e5e5e5;
+        --border-subtle: #f2f2f2;
+        --border-hover: #a3a3a3;
+        --invert-bg: #0a0a0a;
+        --invert-bg-hover: #262626;
+        --invert-text: #ffffff;
+        --toggle-hover-bg: #f5f5f5;
+        --toggle-hover-text: #0a0a0a;
+        --footer-link-hover: #404040;
+        --highlight-ring: rgba(10, 10, 10, 0.08);
+      }
+
+      html.dark {
+        --bg: #0a0a0a;
+        --surface: #111111;
+        --surface-subtle: #141414;
+        --surface-hover: #1c1c1c;
+        --pill-subtle-bg: #1c1c1c;
+        --text: #f5f5f5;
+        --heading: #ffffff;
+        --text-sub: #a3a3a3;
+        --text-muted: #a3a3a3;
+        --text-faint: #737373;
+        --text-code: #d4d4d4;
+        --text-cmd: #e5e5e5;
+        --border: #262626;
+        --border-subtle: rgba(38, 38, 38, 0.85);
+        --border-hover: #525252;
+        --invert-bg: #ffffff;
+        --invert-bg-hover: #e5e5e5;
+        --invert-text: #0a0a0a;
+        --toggle-hover-bg: #171717;
+        --toggle-hover-text: #ffffff;
+        --footer-link-hover: #e5e5e5;
+        --highlight-ring: rgba(255, 255, 255, 0.12);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      html.theme-switching *,
+      html.theme-switching *::before,
+      html.theme-switching *::after {
+        transition: none !important;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--invert-bg);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      }
+
+      .page {
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 38rem;
+        margin: 0 auto;
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+      }
+
+      header.wrap {
+        padding-top: 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+        color: var(--text);
+        flex-shrink: 0;
+      }
+
+      .brand-mark {
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 5px;
+      }
+
+      html.dark .brand-mark {
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+      }
+
+      .brand-name {
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+      }
+
+      .lang-switcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1rem;
+      }
+
+      .lang-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.22rem 0.48rem;
+        border-radius: 9999px;
+        font-size: 0.74rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .lang-link:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .lang-link.active {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .theme-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.375rem;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: #a3a3a3;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .theme-toggle:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .theme-toggle .icon-sun {
+        display: none;
+      }
+
+      .theme-toggle .icon-moon {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-sun {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-moon {
+        display: none;
+      }
+
+      /* Mobile / tablet default: single column in optimal reading order */
+      main.wrap {
+        flex: 1;
+        padding-top: 2rem;
+        padding-bottom: 2rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+
+      .col-left,
+      .col-right {
+        display: contents;
+      }
+
+      .hero {
+        order: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 1.1rem;
+      }
+
+      .card {
+        order: 2;
+      }
+
+      .install-card {
+        order: 3;
+      }
+
+      .highlights {
+        order: 4;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(2rem, 5.6vw, 2.75rem);
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 1.09;
+        color: var(--heading);
+      }
+
+      .sub {
+        margin: 0;
+        font-size: 0.94rem;
+        line-height: 1.58;
+        color: var(--text-sub);
+        max-width: 32rem;
+      }
+
+      .sub code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.84em;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.25rem;
+        border-radius: 4px;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        flex-wrap: wrap;
+        padding-top: 0.2rem;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.68rem 1.35rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        text-decoration: none;
+        font-size: 0.875rem;
+        font-weight: 500;
+        transition: background 0.15s ease;
+      }
+
+      .btn-primary:hover {
+        background: var(--invert-bg-hover);
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.68rem 1.15rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      /* Progressive disclosure: interactive highlights */
+      .highlights {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .feat-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+      }
+
+      @media (max-width: 480px) {
+        .feat-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .feat-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        width: 100%;
+        text-align: left;
+        padding: 0.55rem 0.8rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.78rem;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .feat-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .feat-chip[aria-expanded="true"] {
+        border-color: var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .feat-chip-icon {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .feat-chip:hover .feat-chip-icon {
+        color: var(--text-muted);
+      }
+
+      .feat-chip[aria-expanded="true"] .feat-chip-icon {
+        color: var(--invert-text);
+        transform: rotate(45deg);
+      }
+
+      .collapse {
+        display: grid;
+        grid-template-rows: 0fr;
+        opacity: 0;
+        transition:
+          grid-template-rows 0.22s cubic-bezier(0.22, 1, 0.36, 1),
+          opacity 0.18s ease,
+          margin-top 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+
+      .collapse.open {
+        grid-template-rows: 1fr;
+        opacity: 1;
+      }
+
+      #feat-panel.open {
+        margin-top: 0.6rem;
+      }
+
+      .collapse-inner {
+        overflow: hidden;
+      }
+
+      .feat-panel-box {
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        padding: 0.75rem 0.9rem;
+        background: var(--surface-subtle);
+        font-size: 0.78rem;
+        line-height: 1.56;
+        color: var(--text-sub);
+      }
+
+      .feat-panel-box code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.22rem;
+        border-radius: 4px;
+      }
+
+      /* Demo card */
+      .card {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .card-head {
+        padding: 0.58rem 1rem;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.75rem;
+        color: var(--text-faint);
+      }
+
+      .head-left {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .layout-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.1rem;
+        padding: 0.15rem 0.45rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-size: 0.6875rem;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+      }
+
+      .layout-pill.flash {
+        transform: scale(1.12);
+      }
+
+      .head-status {
+        color: var(--text-muted);
+      }
+
+      .head-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .demo-modes {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0.15rem;
+        border: 1px solid var(--border);
+        border-radius: 7px;
+        background: var(--surface);
+      }
+
+      .demo-mode-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.7rem;
+        font-weight: 500;
+        padding: 0.18rem 0.48rem;
+        border-radius: 5px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .demo-mode-btn:hover {
+        color: var(--heading);
+      }
+
+      .demo-mode-btn.active {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .demo-view-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.15rem;
+        padding: 0.16rem;
+        border: 1px solid var(--border);
+        border-radius: 9999px;
+        background: var(--surface-subtle);
+      }
+
+      .demo-view-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.71rem;
+        font-weight: 500;
+        padding: 0.2rem 0.62rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .demo-view-btn:hover {
+        color: var(--heading);
+      }
+
+      .demo-view-btn.active {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .demo-subbar {
+        padding: 0.4rem 1rem;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .replay-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.3rem;
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.75rem;
+        padding: 0.15rem 0.25rem;
+        cursor: pointer;
+        transition: color 0.15s ease;
+      }
+
+      .replay-btn:hover {
+        color: var(--heading);
+      }
+
+      .demo-body {
+        padding: 1.15rem 1.2rem 1rem;
+        min-height: 9.75rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.9rem;
+      }
+
+      .try-body {
+        padding: 0.95rem 1.15rem 0.95rem;
+        gap: 0.65rem;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .try-input {
+        width: 100%;
+        min-height: 4.1rem;
+        padding: 0.65rem 0.78rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-subtle);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 1.02rem;
+        line-height: 1.55;
+        letter-spacing: -0.01em;
+        resize: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .try-input::placeholder {
+        color: var(--text-faint);
+        font-size: 0.88rem;
+      }
+
+      .try-input:focus {
+        outline: none;
+        border-color: var(--invert-bg);
+        box-shadow: 0 0 0 3px var(--highlight-ring);
+      }
+
+      .try-chips-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.38rem;
+      }
+
+      .try-chip {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        padding: 0.24rem 0.56rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .try-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .try-chip code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        color: var(--text-code);
+      }
+
+      .try-clear-btn {
+        margin-left: auto;
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.71rem;
+        padding: 0.2rem 0.4rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .try-clear-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .trace-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-shrink: 0;
+      }
+
+      .trace-undo-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.68rem;
+        font-weight: 500;
+        padding: 0.1rem 0.45rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .trace-undo-btn:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      .editor-text {
+        font-size: 1.06rem;
+        line-height: 1.6;
+        letter-spacing: -0.01em;
+        color: var(--text);
+        word-break: break-word;
+        min-height: 3.6rem;
+      }
+
+      .caret {
+        display: inline-block;
+        width: 2px;
+        height: 1.15em;
+        background: var(--text);
+        vertical-align: -0.18em;
+        margin-left: 1px;
+        animation: blink 1s step-end infinite;
+      }
+
+      .caret.typing {
+        animation: none;
+        opacity: 1;
+      }
+
+      @keyframes blink {
+        0%,
+        50% {
+          opacity: 1;
+        }
+        50.01%,
+        100% {
+          opacity: 0;
+        }
+      }
+
+      .trace-bar {
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        min-height: 1.65rem;
+      }
+
+      .trace-event {
+        transition: opacity 0.2s ease;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .trace-pill {
+        flex-shrink: 0;
+        color: var(--text);
+        background: var(--pill-subtle-bg);
+        padding: 0.12rem 0.45rem;
+        border-radius: 6px;
+        font-weight: 500;
+      }
+
+      /* Install block */
+      .install-card {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+        transition: border-color 0.25s ease, box-shadow 0.25s ease;
+      }
+
+      .install-card.highlight {
+        border-color: var(--invert-bg);
+        box-shadow: 0 0 0 3px var(--highlight-ring);
+      }
+
+      .os-tabs {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.48rem 0.75rem;
+        border-bottom: 1px solid var(--border-subtle);
+        gap: 0.5rem;
+      }
+
+      .tab-group {
+        display: inline-flex;
+        gap: 0.25rem;
+      }
+
+      .os-tab {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.28rem 0.65rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .os-tab:hover {
+        color: var(--heading);
+      }
+
+      .os-tab.active {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .version-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        background: var(--pill-subtle-bg);
+        padding: 0.2rem 0.52rem;
+        border-radius: 9999px;
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+        flex-shrink: 0;
+      }
+
+      .version-pill:hover {
+        color: var(--heading);
+      }
+
+      .download-body {
+        padding: 0.9rem 1rem 0.85rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.72rem;
+      }
+
+      .dl-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+        gap: 0.55rem;
+      }
+
+      .dl-grid.single {
+        grid-template-columns: 1fr;
+      }
+
+      @media (max-width: 420px) {
+        .dl-grid {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .dl-btn {
+        display: flex;
+        align-items: center;
+        gap: 0.62rem;
+        padding: 0.62rem 0.85rem;
+        border-radius: 11px;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        min-width: 0;
+      }
+
+      .dl-btn-primary {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        border: 1px solid var(--invert-bg);
+      }
+
+      .dl-btn-primary:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .dl-btn-secondary {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      .dl-btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .dl-btn-icon {
+        flex-shrink: 0;
+      }
+
+      .dl-btn-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.12rem;
+        min-width: 0;
+      }
+
+      .dl-btn-title {
+        font-size: 0.82rem;
+        font-weight: 500;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .dl-btn-sub {
+        font-size: 0.68rem;
+        line-height: 1.2;
+        opacity: 0.72;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .quick-cmd-box {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        min-width: 0;
+      }
+
+      .quick-cmd-prompt {
+        color: var(--text-faint);
+        font-size: 0.76rem;
+        user-select: none;
+        flex-shrink: 0;
+      }
+
+      .quick-cmd-code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.76rem;
+        line-height: 1.4;
+        color: var(--text-code);
+        scrollbar-width: none;
+      }
+
+      .quick-cmd-code::-webkit-scrollbar {
+        display: none;
+      }
+
+      .quick-copy-btn {
+        flex-shrink: 0;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.42rem 0.78rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .quick-copy-btn:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .post-dl-banner[hidden],
+      .post-dl-brew[hidden] {
+        display: none;
+      }
+
+      .post-dl-banner {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        padding: 0.7rem 0.82rem;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+      }
+
+      .post-dl-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.6rem;
+      }
+
+      .post-dl-msg {
+        margin: 0;
+        font-size: 0.74rem;
+        line-height: 1.48;
+        color: var(--text-sub);
+      }
+
+      .post-dl-dismiss {
+        flex-shrink: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 1rem;
+        line-height: 1;
+        padding: 0.08rem 0.25rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .post-dl-dismiss:hover {
+        color: var(--heading);
+        background: var(--surface-hover);
+      }
+
+      .post-dl-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .post-dl-star-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        padding: 0.38rem 0.72rem;
+        border-radius: 8px;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .post-dl-star-btn:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .post-dl-brew {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        padding-top: 0.48rem;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .post-dl-brew-label {
+        font-size: 0.69rem;
+        color: var(--text-muted);
+      }
+
+      .post-dl-brew-box {
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.34rem 0.42rem 0.34rem 0.65rem;
+        border-radius: 8px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        min-width: 0;
+      }
+
+      .post-dl-brew-code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.7rem;
+        line-height: 1.4;
+        color: var(--text-code);
+        scrollbar-width: none;
+      }
+
+      .post-dl-brew-code::-webkit-scrollbar {
+        display: none;
+      }
+
+      .dl-disclosure {
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 0.42rem;
+      }
+
+      .first-open-note {
+        margin: 0;
+        font-size: 0.73rem;
+        line-height: 1.5;
+        color: var(--text-sub);
+      }
+
+      .first-open-note strong {
+        font-weight: 500;
+        color: var(--text);
+      }
+
+      .first-open-note code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .trust-line {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+
+      .trust-line a {
+        color: var(--text-sub);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      .trust-line a:hover {
+        color: var(--heading);
+      }
+
+      /* Collapsible source / terminal install */
+      details.source-details {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      details.source-details > summary {
+        list-style: none;
+      }
+
+      details.source-details > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .details-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.56rem 1rem;
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.73rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .details-toggle:hover {
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .details-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .details-toggle:hover .details-chevron {
+        color: var(--heading);
+      }
+
+      details.source-details[open] .details-chevron {
+        transform: rotate(180deg);
+      }
+
+      .source-body {
+        border-top: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+      }
+
+      .source-cmd-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.45rem 0.75rem 0.15rem 1rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+      }
+
+      .copy-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.72rem;
+        cursor: pointer;
+        padding: 0.2rem 0.48rem;
+        border-radius: 6px;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .copy-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .cmd-pre {
+        margin: 0;
+        padding: 0.4rem 1rem 0.75rem;
+        font-size: 0.74rem;
+        line-height: 1.56;
+        color: var(--text-cmd);
+        overflow-x: auto;
+        white-space: pre;
+      }
+
+      .os-note {
+        padding: 0.55rem 1rem 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 0.73rem;
+        color: var(--text-muted);
+        line-height: 1.48;
+        background: var(--surface-subtle);
+      }
+
+      .os-meta-row {
+        padding: 0.5rem 1rem;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 0.71rem;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        background: var(--surface-subtle);
+      }
+
+      .os-meta-row:last-child {
+        padding-bottom: 0.65rem;
+      }
+
+      .os-meta-left {
+        display: flex;
+        align-items: baseline;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .os-meta-label {
+        color: var(--text-muted);
+        min-width: 4.9rem;
+        flex-shrink: 0;
+      }
+
+      .os-meta-row code {
+        color: var(--text-code);
+        word-break: break-word;
+      }
+
+      .mini-copy-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.7rem;
+        cursor: pointer;
+        padding: 0.15rem 0.4rem;
+        border-radius: 5px;
+        flex-shrink: 0;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .mini-copy-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      /* Comparison & Privacy sections */
+      .compare-section {
+        padding-top: 0.5rem;
+        padding-bottom: 1.75rem;
+      }
+
+      .section-heading {
+        margin: 0 0 0.45rem;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.015em;
+      }
+
+      .section-lead {
+        margin: 0 0 0.9rem;
+        font-size: 0.84rem;
+        line-height: 1.56;
+        color: var(--text-sub);
+      }
+
+      .table-card {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .table-scroll {
+        overflow-x: auto;
+        -webkit-overflow-scrolling: touch;
+      }
+
+      .compare-table {
+        width: 100%;
+        border-collapse: collapse;
+        min-width: 38rem;
+        font-size: 0.81rem;
+        line-height: 1.45;
+      }
+
+      .compare-table th,
+      .compare-table td {
+        padding: 0.75rem 0.9rem;
+        text-align: left;
+        vertical-align: top;
+        border-bottom: 1px solid var(--border-subtle);
+        color: var(--text-sub);
+      }
+
+      .compare-table thead th {
+        background: var(--surface-subtle);
+        color: var(--text-muted);
+        font-size: 0.71rem;
+        font-weight: 600;
+        letter-spacing: 0.02em;
+        text-transform: uppercase;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .compare-table tbody tr:last-child td {
+        border-bottom: 0;
+      }
+
+      .compare-table tbody tr.row-retype {
+        background: var(--surface-subtle);
+      }
+
+      .compare-table tbody tr.row-retype td {
+        color: var(--heading);
+      }
+
+      .tool-name {
+        font-weight: 600;
+        color: var(--heading);
+        white-space: nowrap;
+      }
+
+      .privacy-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.65rem;
+        margin-top: 1.25rem;
+      }
+
+      .privacy-card {
+        border: 1px solid var(--border);
+        border-radius: 0.9rem;
+        padding: 0.9rem 1.05rem;
+        background: var(--surface);
+      }
+
+      .privacy-card h3 {
+        margin: 0 0 0.3rem;
+        font-size: 0.86rem;
+        font-weight: 600;
+        color: var(--heading);
+      }
+
+      .privacy-card p {
+        margin: 0;
+        font-size: 0.81rem;
+        line-height: 1.58;
+        color: var(--text-sub);
+      }
+
+      .privacy-card code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      /* FAQ section */
+      .faq-section {
+        padding-top: 0.25rem;
+        padding-bottom: 2.25rem;
+      }
+
+      .faq-heading {
+        margin: 0 0 0.85rem;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.015em;
+      }
+
+      .faq-list {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .faq-item + .faq-item {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .faq-item > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.88rem 1.05rem;
+        font-size: 0.86rem;
+        font-weight: 500;
+        color: var(--heading);
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+
+      .faq-item > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item > summary:hover {
+        background: var(--surface-hover);
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+        color: var(--heading);
+      }
+
+      .faq-answer {
+        margin: 0;
+        padding: 0 1.05rem 0.95rem;
+        font-size: 0.82rem;
+        line-height: 1.62;
+        color: var(--text-sub);
+      }
+
+      .faq-answer code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .faq-answer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      footer.wrap {
+        padding-bottom: 1.5rem;
+        font-size: 0.74rem;
+        color: var(--text-faint);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .footer-links {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.9rem;
+        flex-wrap: wrap;
+      }
+
+      footer a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      footer a:hover {
+        color: var(--footer-link-hover);
+      }
+
+      /* Large desktop screens: balanced 2-column viewport-fit stage */
+      @media (min-width: 960px) {
+        .wrap {
+          max-width: 66rem;
+          padding-left: 2.25rem;
+          padding-right: 2.25rem;
+        }
+
+        header.wrap {
+          padding-top: 1.75rem;
+        }
+
+        main.wrap {
+          padding-top: clamp(2rem, 8vh, 5.5rem);
+          padding-bottom: 2.5rem;
+          display: grid;
+          grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
+          column-gap: clamp(2.25rem, 4.5vw, 4.25rem);
+          align-items: start;
+        }
+
+        .col-left {
+          display: flex;
+          flex-direction: column;
+          gap: 1.65rem;
+        }
+
+        .col-right {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+        }
+
+        .hero,
+        .card,
+        .install-card,
+        .highlights {
+          order: unset;
+        }
+
+        h1 {
+          font-size: clamp(2.25rem, 3.4vw, 2.85rem);
+        }
+
+        .sub {
+          font-size: 0.96rem;
+          max-width: 30.5rem;
+        }
+
+        .privacy-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+
+        .faq-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+
+        .faq-list {
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+          overflow: visible;
+        }
+
+        .faq-item {
+          border: 1px solid var(--border);
+          border-radius: 0.9rem;
+          background: var(--surface);
+          overflow: hidden;
+        }
+
+        .faq-item + .faq-item {
+          border-top: 1px solid var(--border);
+        }
+
+        footer.wrap {
+          padding-bottom: 1.65rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="wrap">
+        <a class="brand" href="/ru/">
+          <img class="brand-mark" src="/favicon.svg" alt="retype" />
+          <span class="brand-name">retype</span>
+        </a>
+        <div class="header-actions">
+          <nav class="lang-switcher" aria-label="Язык">
+            <a class="lang-link" href="/" hreflang="en" lang="en">EN</a>
+            <a class="lang-link" href="/he/" hreflang="he" lang="he">עברית</a>
+            <span class="lang-link active" aria-current="page" lang="ru">Русский</span>
+          </nav>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="Переключить на тёмную тему"
+            title="Переключить на тёмную тему"
+          >
+            <svg
+              class="icon-sun"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg
+              class="icon-moon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="wrap">
+        <div class="col-left">
+          <section class="hero">
+            <h1>Автопереключение раскладки и исправление опечаток.</h1>
+            <p class="sub">
+              Набрали <code>ghbdtn</code> вместо <code>привет</code> или <code>руддщ</code> вместо <code>hello</code>? Открытая (MIT) и 100% офлайн-альтернатива <strong>Punto Switcher</strong> и <strong>Caramba Switcher</strong> на Rust (~3 МБ, &lt;1 мс на слово): мгновенно переключает RU/EN без Alt+Shift и чинит английские опечатки, не трогая код, на Linux (Wayland и X11), macOS и Windows.
+            </p>
+            <div class="actions">
+              <a id="hero-download-btn" class="btn-primary" href="#download">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span id="hero-download-label">Скачать бесплатно</span>
+              </a>
+              <a
+                class="btn-secondary"
+                href="https://github.com/uriva/retype"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+                <span>Звезда на GitHub</span>
+              </a>
+            </div>
+          </section>
+
+          <section class="highlights" aria-label="Ключевые возможности">
+            <div class="feat-grid">
+              <button class="feat-chip" type="button" data-feat="midword" aria-expanded="false" aria-controls="feat-panel">
+                <span>RU ↔ EN без Alt+Shift</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+              <button class="feat-chip" type="button" data-feat="punto" aria-expanded="false" aria-controls="feat-panel">
+                <span>Вместо Punto и Caramba</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+              <button class="feat-chip" type="button" data-feat="privacy" aria-expanded="false" aria-controls="feat-panel">
+                <span>100% офлайн и без сети</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+              <button class="feat-chip" type="button" data-feat="code" aria-expanded="false" aria-controls="feat-panel">
+                <span>Опечатки и защита кода</span>
+                <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 5v14" />
+                  <path d="M5 12h14" />
+                </svg>
+              </button>
+            </div>
+            <div id="feat-panel" class="collapse" aria-live="polite">
+              <div class="collapse-inner">
+                <div id="feat-panel-box" class="feat-panel-box"></div>
+              </div>
+            </div>
+          </section>
+        </div>
+
+        <div class="col-right">
+          <section class="card" aria-label="Живая демонстрация набора">
+            <div class="card-head">
+              <div class="head-left">
+                <span id="layout-pill" class="layout-pill mono">EN</span>
+                <span id="head-status" class="head-status">набор…</span>
+              </div>
+              <div class="head-right">
+                <div class="demo-view-toggle" role="tablist" aria-label="Режим демонстрации">
+                  <button class="demo-view-btn active" data-view="watch" role="tab" aria-selected="true" aria-controls="demo-watch-panel" type="button">Смотреть</button>
+                  <button class="demo-view-btn" data-view="try" role="tab" aria-selected="false" aria-controls="demo-try-panel" type="button">Попробовать</button>
+                </div>
+              </div>
+            </div>
+
+            <div id="demo-watch-panel" role="tabpanel">
+              <div class="demo-subbar">
+                <div class="demo-modes" role="tablist" aria-label="Язык демонстрации">
+                  <button class="demo-mode-btn active" data-demo="ru" role="tab" aria-selected="true" type="button">RU + EN</button>
+                  <button class="demo-mode-btn" data-demo="en" role="tab" aria-selected="false" type="button">English</button>
+                </div>
+                <button id="replay-btn" class="replay-btn" type="button" aria-label="Повторить демонстрацию">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                    <path d="M3 3v5h5" />
+                  </svg>
+                  <span>Повторить</span>
+                </button>
+              </div>
+
+              <div class="demo-body">
+                <div class="editor-text" aria-live="polite">
+                  <span id="demo-text"></span><span id="caret" class="caret"></span>
+                </div>
+
+                <div class="trace-bar mono">
+                  <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% локально</span>
+                  <span id="trace-badge" class="trace-pill" style="display: none"></span>
+                </div>
+              </div>
+            </div>
+
+            <div id="demo-try-panel" role="tabpanel" hidden>
+              <div class="demo-body try-body">
+                <label class="sr-only" for="try-input">Попробуйте набрать слова в неправильной раскладке или опечатки в английском</label>
+                <textarea
+                  id="try-input"
+                  class="try-input"
+                  rows="2"
+                  dir="auto"
+                  spellcheck="false"
+                  autocomplete="off"
+                  autocorrect="off"
+                  autocapitalize="off"
+                  placeholder='Наберите "ghbdtn", "[jhjij", "руддщ" или "becuase." (исправляет на лету или по пробелу/пунктуации)…'
+                ></textarea>
+
+                <div class="try-chips-row" aria-label="Примеры в один клик">
+                  <button class="try-chip" type="button" data-sample="ghbdtn ">Набрать <code>ghbdtn </code></button>
+                  <button class="try-chip" type="button" data-sample="[jhjij ">Набрать <code>[jhjij </code></button>
+                  <button class="try-chip" type="button" data-sample="руддщ ">Набрать <code>руддщ </code></button>
+                  <button class="try-chip" type="button" data-sample="becuase ">Набрать <code>becuase </code></button>
+                  <button id="try-clear-btn" class="try-clear-btn" type="button" hidden>Очистить</button>
+                </div>
+
+                <div class="trace-bar mono">
+                  <span id="try-trace-event" class="trace-event">Работает локально в браузере · без сетевых запросов</span>
+                  <div class="trace-actions">
+                    <button id="try-undo-btn" class="trace-undo-btn" type="button" hidden>Отменить</button>
+                    <span id="try-trace-badge" class="trace-pill" style="display: none"></span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="download" class="install-card" aria-label="Скачать retype">
+            <div class="os-tabs">
+              <div class="tab-group" role="tablist" aria-label="Операционная система">
+                <button class="os-tab active" data-os="mac" role="tab" aria-selected="true" type="button">macOS</button>
+                <button class="os-tab" data-os="windows" role="tab" aria-selected="false" type="button">Windows</button>
+                <button class="os-tab" data-os="linux" role="tab" aria-selected="false" type="button">Linux</button>
+              </div>
+              <a
+                id="release-version-link"
+                class="version-pill mono"
+                href="https://github.com/uriva/retype/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="Смотреть релизы на GitHub"
+              >
+                Releases
+              </a>
+            </div>
+
+            <div class="download-body">
+              <div id="download-buttons" class="dl-grid" role="group" aria-label="Установщики">
+                <a
+                  class="dl-btn dl-btn-primary"
+                  href="https://github.com/uriva/retype/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span class="dl-btn-text">
+                    <span class="dl-btn-title">Apple Silicon</span>
+                    <span class="dl-btn-sub mono">macOS .dmg · M1-M4</span>
+                  </span>
+                </a>
+                <a
+                  class="dl-btn dl-btn-secondary"
+                  href="https://github.com/uriva/retype/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span class="dl-btn-text">
+                    <span class="dl-btn-title">Intel Mac</span>
+                    <span class="dl-btn-sub mono">macOS .dmg · x64</span>
+                  </span>
+                </a>
+              </div>
+
+              <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
+                <div class="post-dl-top">
+                  <p id="post-dl-msg" class="post-dl-msg">
+                    Загрузка началась. Если Retype экономит вам время, звезда на GitHub поможет другим пользователям найти проект.
+                  </p>
+                  <button id="post-dl-dismiss" class="post-dl-dismiss" type="button" aria-label="Скрыть">&times;</button>
+                </div>
+                <div class="post-dl-actions">
+                  <a
+                    id="post-dl-star-link"
+                    class="post-dl-star-btn"
+                    href="https://github.com/uriva/retype"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    <span>Звезда на GitHub</span>
+                  </a>
+                </div>
+                <div id="post-dl-brew" class="post-dl-brew" hidden>
+                  <span class="post-dl-brew-label">Предпочитаете Homebrew?</span>
+                  <div class="post-dl-brew-box">
+                    <code class="post-dl-brew-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+                    <button id="post-dl-brew-copy" class="mini-copy-btn" type="button">Копировать</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="dl-disclosure">
+                <p id="first-open-note" class="first-open-note">
+                  Откройте <code>.dmg</code>, перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> и выдайте разрешение Accessibility.
+                </p>
+                <div class="trust-line">
+                  <span>Открытый код MIT</span>
+                  <span aria-hidden="true">&middot;</span>
+                  <a
+                    href="https://github.com/uriva/retype/blob/main/SECURITY.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Безопасность и приватность
+                  </a>
+                  <span aria-hidden="true">&middot;</span>
+                  <a
+                    href="https://github.com/uriva/retype/blob/main/README.ru.md"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Документация (RU)
+                  </a>
+                </div>
+              </div>
+            </div>
+
+            <details id="source-details" class="source-details">
+              <summary class="details-toggle">
+                <span>Установка из исходников / через терминал</span>
+                <svg class="details-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <div class="source-body">
+                <div class="source-cmd-head">
+                  <span id="source-os-label">macOS (Homebrew или сборка)</span>
+                  <button id="copy-btn" class="copy-btn" type="button">Копировать</button>
+                </div>
+                <pre id="install-cmd" class="cmd-pre mono"></pre>
+                <div id="install-note" class="os-note"></div>
+                <div class="os-meta-row">
+                  <div class="os-meta-left">
+                    <span class="os-meta-label">Обновление</span>
+                    <code id="install-update" class="mono"></code>
+                  </div>
+                  <button id="copy-update-btn" class="mini-copy-btn" type="button">Копировать</button>
+                </div>
+                <div class="os-meta-row">
+                  <div class="os-meta-left">
+                    <span class="os-meta-label">Удаление</span>
+                    <code id="install-uninstall" class="mono"></code>
+                  </div>
+                  <button id="copy-uninstall-btn" class="mini-copy-btn" type="button">Копировать</button>
+                </div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </main>
+
+      <section class="compare-section wrap" aria-labelledby="compare-title">
+        <h2 id="compare-title" class="section-heading">Сравнение с Punto Switcher и Caramba Switcher</h2>
+        <p class="section-lead">
+          Честное сравнение по платформам, открытости кода, работе без интернета и защите от ложных срабатываний в коде.
+        </p>
+
+        <div class="table-card">
+          <div class="table-scroll">
+            <table class="compare-table">
+              <thead>
+                <tr>
+                  <th scope="col">Программа</th>
+                  <th scope="col">Платформы</th>
+                  <th scope="col">Открытый код</th>
+                  <th scope="col">Офлайн и приватность</th>
+                  <th scope="col">Цена</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="row-retype">
+                  <td class="tool-name">Retype</td>
+                  <td>Linux (Wayland и X11), macOS, Windows</td>
+                  <td>Да (MIT, Rust)</td>
+                  <td>100% локально, 0 фоновых запросов по умолчанию</td>
+                  <td>Бесплатно</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">Punto Switcher</td>
+                  <td>Windows, macOS (устаревшие сборки)</td>
+                  <td>Нет (закрытый код)</td>
+                  <td>Непроверяемый бинарник, телеметрия Яндекса</td>
+                  <td>Бесплатно</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">Caramba Switcher</td>
+                  <td>Windows, macOS</td>
+                  <td>Нет (закрытый код)</td>
+                  <td>Закрытый бинарник, нет поддержки Linux</td>
+                  <td>Платная подписка</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div class="privacy-grid" aria-label="Приватность по умолчанию">
+          <div class="privacy-card">
+            <h3>Ноль фоновых запросов по умолчанию</h3>
+            <p>
+              Вся работа нейросетей и словарей идёт локально на CPU. Нет аккаунтов, облака и скрытой телеметрии; даже проверку обновлений вы запускаете сами (<code>retype update --check</code>) или включаете явно (<code>retype updates on</code>).
+            </p>
+          </div>
+          <div class="privacy-card">
+            <h3>Клавиши не пишутся на диск</h3>
+            <p>
+              Обычный набор живёт только в коротком буфере в оперативной памяти. Отчёт об ошибке создаётся только по двойному нажатию <code>Right Ctrl</code> после офлайн-проверки на PII (или остаётся строго локальным с <code>retype reporting off</code>).
+            </p>
+          </div>
+          <div class="privacy-card">
+            <h3>Проверка офлайн до выдачи прав</h3>
+            <p>
+              Любой желающий может проверить код на GitHub и прогнать локальные модели без системных разрешений командой <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <section class="faq-section wrap" aria-labelledby="faq-title">
+        <h2 id="faq-title" class="faq-heading">Частые вопросы</h2>
+        <div class="faq-list faq-grid">
+          <details class="faq-item">
+            <summary>
+              <span>Отправляет ли Retype мой текст в интернет или облако?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Нет. Определение раскладки и исправление опечаток работают на 100% локально на вашем компьютере с нулём фоновых сетевых запросов и без телеметрии. Проверка обновлений по умолчанию отключена — она запускается только вручную (<code>retype update --check</code>) или по явному согласию (<code>retype updates on</code>). Отчёт об ошибке создаётся только по двойному нажатию <code>Right Ctrl</code> после строгой локальной проверки на личные данные и секреты, а <code>retype reporting off</code> оставляет отчёты строго локальными. Подробнее в <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Чем Retype отличается от Punto Switcher и Caramba Switcher?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Retype полностью бесплатен и открыт под лицензией MIT: каждая строка кода на Rust доступна для аудита на GitHub. В отличие от Punto Switcher (закрытый код, нет Linux) и Caramba Switcher (платная подписка, нет Linux), Retype работает 100% офлайн, не собирает телеметрию, нативно поддерживает Linux (GNOME Wayland и X11 через <code>evdev</code> и <code>uinput</code>), macOS (Apple Silicon и Intel) и Windows, а также исправляет английские опечатки, не трогая код.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Как работает автопереключение RU/EN и не будет ли ложных срабатываний?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Retype использует лёгкие локальные модели <code>CharGRU-LM</code> и частотные словари внутри нативного Rust-бинарника (~3 МБ, &lt;1 мс на слово). Переключение Английский/Русский (QWERTY/ЙЦУКЕН, включая <code>х</code>, <code>ъ</code>, <code>ж</code>, <code>э</code>, <code>б</code>, <code>ю</code>, <code>ё</code>) активируется автоматически только если в системе установлена русская раскладка. Оно исправляет <code>ghbdtn</code> &rarr; <code>привет</code>, <code>[jhjij</code> &rarr; <code>хорошо</code> и <code>руддщ</code> &rarr; <code>hello</code>, не трогая код (<code>camelCase</code>, <code>snake_case</code>), флаги CLI, URL и обычные слова.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>На каких системах и раскладках работает Retype?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              На Linux (пакет <code>.deb</code> для Ubuntu/Debian или однострочная установка для любого дистрибутива; GNOME Wayland и X11), macOS (установщик <code>.dmg</code> для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик <code>Setup.exe</code> 64-bit без прав администратора или портативный <code>.zip</code>). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: <strong>Russian</strong> или <strong>Russian - PC</strong>, не фонетическая).
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Как поставить на паузу, добавить исключение или отключить часть функций?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Дважды нажмите <code>Right Shift</code> (или используйте значок в трее / строке меню), чтобы мгновенно поставить Retype на паузу или возобновить работу. Команда <code>retype ignore &lt;слово&gt;</code> навсегда добавит слово в список исключений, а <code>retype typos off</code> и <code>retype switching off</code> позволяют независимо включать или отключать опечатки и смену раскладки.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Почему macOS или Windows показывают предупреждение при первом запуске?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Ранние готовые сборки ещё не подписаны платными сертификатами разработчика Apple и Microsoft. В Windows нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>. В macOS разрешите запуск в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr /Applications/Retype.app</code>) и выдайте разрешение Универсальный доступ (Accessibility). Также вы всегда можете собрать Retype из исходного кода на GitHub.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <footer class="wrap">
+        <span>Открытый код MIT · Rust (&lt;1 мс) · 100% офлайн · Right Shift ×2 для паузы · Linux, macOS и Windows</span>
+        <div class="footer-links">
+          <a href="/alternatives/">Alternatives</a>
+          <a href="/linux/">Linux</a>
+          <a
+            href="https://github.com/uriva/retype/blob/main/README.ru.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            README.ru
+          </a>
+          <a
+            href="https://github.com/uriva/retype/blob/main/SECURITY.md"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Security
+          </a>
+          <a
+            href="https://github.com/uriva/retype"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            github.com/uriva/retype
+          </a>
+        </div>
+      </footer>
+    </div>
+
+    <script src="/demo-engine.js"></script>
+    <script>
+      const THEME_STORAGE_KEY = "retype-theme";
+      const themeToggleBtn = document.getElementById("theme-toggle");
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+
+      function getCurrentTheme() {
+        return document.documentElement.classList.contains("dark") ? "dark" : "light";
+      }
+
+      function applyTheme(theme, disableTransitions = false) {
+        if (disableTransitions) {
+          document.documentElement.classList.add("theme-switching");
+        }
+        const isDark = theme === "dark";
+        document.documentElement.classList.toggle("dark", isDark);
+        document.documentElement.style.colorScheme = theme;
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        }
+        const label = isDark ? "Переключить на светлую тему" : "Переключить на тёмную тему";
+        themeToggleBtn.setAttribute("aria-label", label);
+        themeToggleBtn.setAttribute("title", label);
+        if (disableTransitions) {
+          void document.documentElement.offsetHeight;
+          document.documentElement.classList.remove("theme-switching");
+        }
+      }
+
+      applyTheme(getCurrentTheme());
+
+      themeToggleBtn.addEventListener("click", () => {
+        const next = getCurrentTheme() === "dark" ? "light" : "dark";
+        applyTheme(next, true);
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch {}
+      });
+
+      if (window.matchMedia) {
+        const media = window.matchMedia("(prefers-color-scheme: dark)");
+        media.addEventListener("change", (e) => {
+          try {
+            const saved = localStorage.getItem(THEME_STORAGE_KEY);
+            if (saved === "light" || saved === "dark") return;
+          } catch {}
+          applyTheme(e.matches ? "dark" : "light", true);
+        });
+      }
+
+      // Progressive disclosure: interactive highlights
+      const FEATURE_DETAILS = {
+        midword:
+          'Мгновенно ловит слова в неправильной раскладке прямо по ходу набора и по границе слова (<code>ghbdtn</code> &rarr; <code>привет</code>, <code>[jhjij</code> &rarr; <code>хорошо</code>, <code>руддщ</code> &rarr; <code>hello</code>), поддерживает буквы на клавишах пунктуации (<code>х</code>, <code>ъ</code>, <code>ж</code>, <code>э</code>, <code>б</code>, <code>ю</code>, <code>ё</code>) и включает RU/EN автоматически, только если русская раскладка установлена в системе.',
+        punto:
+          'Бесплатная открытая альтернатива Punto Switcher и Caramba Switcher под лицензией MIT. Написана на Rust (~3 МБ), без подписок и закрытых модулей, работает на Linux (GNOME Wayland и X11 через <code>evdev</code> + <code>uinput</code>), macOS (Apple Silicon и Intel) и Windows без прав администратора.',
+        privacy:
+          'Ноль фоновых сетевых запросов по умолчанию: модели работают локально на CPU. Проверка обновлений запускается только вручную (<code>retype update --check</code>) или по явному согласию (<code>retype updates on</code>). Отчёты отправляются только по двойному нажатию <code>Right Ctrl</code> после офлайн-проверки на PII (или остаются строго локальными с <code>retype reporting off</code>). Подробнее: <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
+        code:
+          'Локальные модели <code>TypoMLP</code> и <code>ContextGRU-LM</code> исправляют английские опечатки (<code>wroks</code> &rarr; <code>works</code>, <code>definately</code> &rarr; <code>definitely</code>, <code>where ware you</code> &rarr; <code>where are you</code>), оставляя нетронутыми код (<code>const user_id = 42</code>), CLI-флаги, пути и URL. Пауза в любой момент — двойной <code>Right Shift</code>.',
+      };
+
+      const featChips = document.querySelectorAll(".feat-chip");
+      const featPanel = document.getElementById("feat-panel");
+      const featPanelBox = document.getElementById("feat-panel-box");
+      let activeFeat = null;
+
+      function setActiveFeat(key) {
+        const next = activeFeat === key ? null : key;
+        activeFeat = next;
+        featChips.forEach((chip) => {
+          chip.setAttribute("aria-expanded", String(chip.dataset.feat === next));
+        });
+        if (next) {
+          featPanelBox.innerHTML = FEATURE_DETAILS[next];
+          featPanel.classList.add("open");
+        } else {
+          featPanel.classList.remove("open");
+        }
+      }
+
+      featChips.forEach((chip) => {
+        chip.addEventListener("click", () => setActiveFeat(chip.dataset.feat));
+      });
+
+      const RELEASES_FALLBACK_URL = "https://github.com/uriva/retype/releases/latest";
+      const VERSION_MANIFEST_URL = "/version.json";
+      const RELEASES_API_URL = "https://api.github.com/repos/uriva/retype/releases/latest";
+      const RELEASE_CACHE_KEY = "retype-latest-release-v2";
+      const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
+
+      const DOWNLOAD_ICON_SVG =
+        '<svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />' +
+        '<polyline points="7 10 12 15 17 10" />' +
+        '<line x1="12" y1="15" x2="12" y2="3" />' +
+        "</svg>";
+
+      const LINUX_DEB_PATTERN = /^retype_.*_amd64\.deb$/i;
+      const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
+
+      const OS_CONFIG = {
+        mac: {
+          heroLabel: "Скачать для macOS",
+          sourceLabel: "macOS (Homebrew или терминал)",
+          buttons: [
+            {
+              key: "macArm64",
+              title: "Apple Silicon",
+              sub: "macOS .dmg · M1-M4",
+              variant: "primary",
+              candidates: [
+                { pattern: /^Retype-.*-macos-arm64\.dmg$/i, sub: "macOS .dmg · M1-M4", kind: "native" },
+                { pattern: /^Retype-.*-macos-arm64\.tar\.gz$/i, sub: "macOS .tar.gz · M1-M4", kind: "archive" },
+              ],
+            },
+            {
+              key: "macX64",
+              title: "Intel Mac",
+              sub: "macOS .dmg · x64",
+              variant: "secondary",
+              candidates: [
+                { pattern: /^Retype-.*-macos-x64\.dmg$/i, sub: "macOS .dmg · x64", kind: "native" },
+                { pattern: /^Retype-.*-macos-x64\.tar\.gz$/i, sub: "macOS .tar.gz · x64", kind: "archive" },
+              ],
+            },
+          ],
+          firstOpenHtml:
+            "Откройте <code>.dmg</code>, перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> и выдайте разрешение Accessibility.",
+          firstOpenFallbackHtml:
+            "Распакуйте архив и запустите <code>./retype run</code>. Если macOS заблокирует первый запуск, разрешите его в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr ./retype</code>) и выдайте разрешение Accessibility.",
+          cmd: "brew tap uriva/retype https://github.com/uriva/retype\nbrew install --cask retype",
+          note: "Нативный бинарник Rust (CoreGraphics + Carbon TIS). Используйте стандартную русскую раскладку (Russian или Russian - PC, не фонетическую). Выдайте разрешение Универсальный доступ (Accessibility).",
+          update: "brew upgrade --cask retype",
+          uninstall: "brew uninstall --cask retype",
+        },
+        windows: {
+          heroLabel: "Скачать для Windows",
+          sourceLabel: "Windows (PowerShell, сборка из исходников)",
+          buttons: [
+            {
+              key: "winX64",
+              title: "Скачать для Windows",
+              sub: "Windows Setup .exe · 64-bit · без прав админа",
+              variant: "primary",
+              candidates: [
+                { pattern: /^Retype-Setup-.*-windows-x64\.exe$/i, sub: "Windows Setup .exe · 64-bit · без прав админа", kind: "native" },
+                { pattern: /^Retype-.*-windows-x64\.zip$/i, sub: "Портативный .zip · 64-bit · без прав админа", kind: "archive" },
+              ],
+            },
+          ],
+          firstOpenHtml:
+            'Запустите установщик двойным кликом — права администратора и терминал не нужны (есть автозапуск с Windows). Если SmartScreen покажет предупреждение для неподписанного релиза, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
+          firstOpenFallbackHtml:
+            'Распакуйте архив и запустите <code>retype.exe run</code> (права администратора не нужны). Если SmartScreen покажет предупреждение, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
+          cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
+          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора.",
+          update: "retype update",
+          uninstall: "rmdir /s /q retype",
+        },
+        linux: {
+          heroLabel: "Установить на Linux",
+          sourceLabel: "Linux (сборка из исходников)",
+          buttons: [
+            {
+              key: "linuxDeb",
+              id: "linux-deb-btn",
+              title: "Ubuntu / Debian (.deb)",
+              sub: "Linux .deb · 64-bit · без терминала",
+              variant: "primary",
+              candidates: [
+                {
+                  assetKey: "linuxDeb",
+                  pattern: LINUX_DEB_PATTERN,
+                  sub: "Linux .deb · 64-bit · без терминала",
+                  kind: "native",
+                },
+              ],
+            },
+          ],
+          quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
+          firstOpenHtml:
+            'Установите пакет <code>.deb</code> в Ubuntu / Debian или выполните команду в одну строку на любом дистрибутиве Linux. Автоматически настроит бинарник, правило udev и пользовательский сервис systemd для GNOME Wayland и X11 без перезагрузки. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Смотреть скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Ручной .tar.gz</a>.',
+          cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
+          note: "Сборка из исходников (требуется Rust / Cargo). Нативный бинарник (evdev + uinput + GNOME/IBus/XKB), работает на Wayland и X11 без перезагрузки.",
+          update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
+          uninstall: "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall",
+        },
+      };
+
+      const downloadButtonsEl = document.getElementById("download-buttons");
+      const firstOpenNoteEl = document.getElementById("first-open-note");
+      const releaseVersionLink = document.getElementById("release-version-link");
+      const sourceDetailsEl = document.getElementById("source-details");
+      const sourceOsLabelEl = document.getElementById("source-os-label");
+      const cmdEl = document.getElementById("install-cmd");
+      const noteEl = document.getElementById("install-note");
+      const updateEl = document.getElementById("install-update");
+      const uninstallEl = document.getElementById("install-uninstall");
+      const copyBtn = document.getElementById("copy-btn");
+      const copyUpdateBtn = document.getElementById("copy-update-btn");
+      const copyUninstallBtn = document.getElementById("copy-uninstall-btn");
+      const heroDownloadBtn = document.getElementById("hero-download-btn");
+      const heroDownloadLabel = document.getElementById("hero-download-label");
+      const installCard = document.getElementById("download");
+      const postDlBannerEl = document.getElementById("post-download-star");
+      const postDlMsgEl = document.getElementById("post-dl-msg");
+      const postDlDismissBtn = document.getElementById("post-dl-dismiss");
+      const postDlBrewEl = document.getElementById("post-dl-brew");
+      const postDlBrewCopyBtn = document.getElementById("post-dl-brew-copy");
+      const BREW_INSTALL_CMD = "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype";
+      const tabs = document.querySelectorAll(".os-tab");
+      let activeOs = "mac";
+      let latestRelease = null;
+      let postDlDismissed = false;
+
+      function syncPostDownloadBrew() {
+        if (postDlBrewEl) {
+          postDlBrewEl.hidden = activeOs !== "mac";
+        }
+      }
+
+      function showPostDownloadBanner(triggerKind) {
+        if (!postDlBannerEl || postDlDismissed) return;
+        if (postDlMsgEl) {
+          postDlMsgEl.textContent =
+            triggerKind === "copy"
+              ? "Команда установки скопирована. Если Retype экономит вам время, звезда на GitHub поможет другим пользователям найти проект."
+              : "Загрузка началась. Если Retype экономит вам время, звезда на GitHub поможет другим пользователям найти проект.";
+        }
+        syncPostDownloadBrew();
+        postDlBannerEl.hidden = false;
+      }
+
+      if (postDlDismissBtn && postDlBannerEl) {
+        postDlDismissBtn.addEventListener("click", () => {
+          postDlDismissed = true;
+          postDlBannerEl.hidden = true;
+        });
+      }
+      if (postDlBrewCopyBtn) {
+        postDlBrewCopyBtn.addEventListener("click", () => copyText(BREW_INSTALL_CMD, postDlBrewCopyBtn));
+      }
+      if (installCard) {
+        installCard.addEventListener("click", (e) => {
+          const hit =
+            e && e.target && typeof e.target.closest === "function"
+              ? e.target.closest(".dl-btn, #linux-deb-link, #linux-tar-link, .quick-copy-btn")
+              : null;
+          if (!hit) return;
+          showPostDownloadBanner(hit.classList.contains("quick-copy-btn") ? "copy" : "download");
+        });
+      }
+
+      document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+          if (activeFeat) setActiveFeat(null);
+          if (sourceDetailsEl && sourceDetailsEl.open) {
+            sourceDetailsEl.open = false;
+          }
+        }
+      });
+
+      function detectDesktopOs() {
+        const ua = navigator.userAgent || "";
+        if (/Android|iPhone|iPad|iPod|Mobile/i.test(ua)) return null;
+        if (/Mac/i.test(ua)) return "mac";
+        if (/Win/i.test(ua)) return "windows";
+        if (/Linux|X11/i.test(ua)) return "linux";
+        return null;
+      }
+
+      function findReleaseAsset(pattern, assetKey) {
+        if (!latestRelease || !Array.isArray(latestRelease.assets)) return null;
+        if (assetKey) {
+          const byKey = latestRelease.assets.find((a) => a.key === assetKey);
+          if (byKey) return byKey;
+        }
+        return latestRelease.assets.find((a) => pattern && pattern.test(a.name)) || null;
+      }
+
+      function resolveButtonAsset(btn) {
+        if (Array.isArray(btn.candidates)) {
+          for (const candidate of btn.candidates) {
+            const asset = findReleaseAsset(candidate.pattern, candidate.assetKey);
+            if (asset) {
+              return { asset, sub: candidate.sub, kind: candidate.kind };
+            }
+          }
+        } else if (btn.match) {
+          const asset = findReleaseAsset(btn.match);
+          if (asset) {
+            return { asset, sub: btn.sub, kind: "default" };
+          }
+        }
+        return { asset: null, sub: btn.sub, kind: "default" };
+      }
+
+      function updateLinuxExtraLinks() {
+        const debLink = document.getElementById("linux-deb-link");
+        if (debLink && !debLink.dataset.starBound) {
+          debLink.dataset.starBound = "1";
+          debLink.addEventListener("click", () => showPostDownloadBanner("download"));
+        }
+        const tarLink = document.getElementById("linux-tar-link");
+        if (tarLink) {
+          if (!tarLink.dataset.starBound) {
+            tarLink.dataset.starBound = "1";
+            tarLink.addEventListener("click", () => showPostDownloadBanner("download"));
+          }
+          const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN, "linuxTar");
+          if (tarAsset && tarAsset.url) {
+            tarLink.href = tarAsset.url;
+            tarLink.setAttribute("download", tarAsset.name);
+            tarLink.removeAttribute("target");
+            tarLink.removeAttribute("rel");
+            tarLink.title = "Скачать " + tarAsset.name;
+          } else {
+            tarLink.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
+            tarLink.removeAttribute("download");
+            tarLink.target = "_blank";
+            tarLink.rel = "noopener noreferrer";
+            tarLink.title = "Смотреть последний релиз на GitHub";
+          }
+        }
+      }
+
+      function renderDownloadButtons(os) {
+        const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
+        downloadButtonsEl.innerHTML = "";
+        const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
+        downloadButtonsEl.className =
+          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+        const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
+        const usedArchiveFallback =
+          resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
+        resolved.forEach(({ btn, match }) => {
+          const asset = match.asset;
+          const a = document.createElement("a");
+          a.className = "dl-btn " + (btn.variant === "primary" ? "dl-btn-primary" : "dl-btn-secondary");
+          if (btn.id) a.id = btn.id;
+          a.dataset.assetKey = btn.key;
+          if (asset && asset.url) {
+            a.href = asset.url;
+            a.setAttribute("download", asset.name);
+            a.title = "Скачать " + asset.name;
+          } else {
+            a.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.title = "Смотреть последний релиз на GitHub";
+          }
+          a.innerHTML =
+            DOWNLOAD_ICON_SVG +
+            '<span class="dl-btn-text">' +
+            '<span class="dl-btn-title"></span>' +
+            '<span class="dl-btn-sub mono"></span>' +
+            "</span>";
+          a.querySelector(".dl-btn-title").textContent = btn.title;
+          a.querySelector(".dl-btn-sub").textContent = match.sub;
+          a.addEventListener("click", () => showPostDownloadBanner("download"));
+          downloadButtonsEl.appendChild(a);
+        });
+        if (cfg.quickCmd) {
+          const box = document.createElement("div");
+          box.className = "quick-cmd-box";
+          const prompt = document.createElement("span");
+          prompt.className = "quick-cmd-prompt mono";
+          prompt.setAttribute("aria-hidden", "true");
+          prompt.textContent = "$";
+          const code = document.createElement("code");
+          code.className = "quick-cmd-code mono";
+          code.textContent = cfg.quickCmd;
+          const btn = document.createElement("button");
+          btn.className = "quick-copy-btn";
+          btn.type = "button";
+          btn.textContent = "Копировать";
+          btn.addEventListener("click", () => {
+            copyText(cfg.quickCmd, btn);
+            showPostDownloadBanner("copy");
+          });
+          box.appendChild(prompt);
+          box.appendChild(code);
+          box.appendChild(btn);
+          downloadButtonsEl.appendChild(box);
+        }
+        firstOpenNoteEl.innerHTML =
+          usedArchiveFallback && cfg.firstOpenFallbackHtml
+            ? cfg.firstOpenFallbackHtml
+            : cfg.firstOpenHtml;
+        if (os === "linux") {
+          updateLinuxExtraLinks();
+        }
+      }
+
+      function updateReleaseBadge() {
+        if (latestRelease && latestRelease.tag) {
+          releaseVersionLink.textContent = latestRelease.tag;
+          releaseVersionLink.href = latestRelease.htmlUrl || RELEASES_FALLBACK_URL;
+          releaseVersionLink.title = "Смотреть релиз " + latestRelease.tag + " на GitHub";
+        } else {
+          releaseVersionLink.textContent = "Releases";
+          releaseVersionLink.href = RELEASES_FALLBACK_URL;
+          releaseVersionLink.title = "Смотреть релизы на GitHub";
+        }
+      }
+
+      function selectOs(os) {
+        activeOs = OS_CONFIG[os] ? os : "mac";
+        const cfg = OS_CONFIG[activeOs];
+        tabs.forEach((t) => {
+          const on = t.dataset.os === activeOs;
+          t.classList.toggle("active", on);
+          t.setAttribute("aria-selected", String(on));
+        });
+        renderDownloadButtons(activeOs);
+        syncPostDownloadBrew();
+        sourceOsLabelEl.textContent = cfg.sourceLabel;
+        cmdEl.textContent = cfg.cmd;
+        noteEl.textContent = cfg.note;
+        updateEl.textContent = cfg.update;
+        uninstallEl.textContent = cfg.uninstall;
+        copyBtn.textContent = "Копировать";
+        copyUpdateBtn.textContent = "Копировать";
+        copyUninstallBtn.textContent = "Копировать";
+      }
+
+      function assetNameFromUrl(url) {
+        try {
+          const seg = new URL(url).pathname.split("/").pop() || "";
+          return decodeURIComponent(seg);
+        } catch {
+          return String(url).split("/").pop().split("?")[0] || "";
+        }
+      }
+
+      function parseReleaseFromManifest(json) {
+        if (!json || typeof json !== "object") return null;
+        const rawAssets = json.assets;
+        let assets = [];
+        if (rawAssets && typeof rawAssets === "object" && !Array.isArray(rawAssets)) {
+          assets = Object.entries(rawAssets)
+            .filter(([, u]) => typeof u === "string" && /^https:\/\//.test(u))
+            .map(([key, u]) => ({ key, name: assetNameFromUrl(u), url: u }))
+            .filter((a) => a.name);
+        } else if (Array.isArray(rawAssets)) {
+          assets = rawAssets
+            .filter((a) => a && typeof a.name === "string" && typeof a.url === "string")
+            .map((a) => ({ name: a.name, url: a.url }));
+        }
+        if (assets.length === 0) return null;
+        const rawVer = typeof json.version === "string" ? json.version.trim() : "";
+        const tag =
+          typeof json.tag === "string" && json.tag.trim()
+            ? json.tag.trim()
+            : rawVer
+            ? rawVer.startsWith("v")
+              ? rawVer
+              : "v" + rawVer
+            : "";
+        if (!tag) return null;
+        const htmlUrl =
+          typeof json.releaseUrl === "string" && /^https:\/\//.test(json.releaseUrl)
+            ? json.releaseUrl
+            : typeof json.url === "string" && /^https:\/\//.test(json.url)
+            ? json.url
+            : RELEASES_FALLBACK_URL;
+        return { tag, htmlUrl, assets };
+      }
+
+      async function loadLatestRelease() {
+        try {
+          const res = await fetch(VERSION_MANIFEST_URL, {
+            headers: { Accept: "application/json" },
+          });
+          if (res.ok) {
+            const manifest = await res.json();
+            const parsed = parseReleaseFromManifest(manifest);
+            if (parsed) {
+              latestRelease = parsed;
+              updateReleaseBadge();
+              renderDownloadButtons(activeOs);
+              return;
+            }
+          }
+        } catch {}
+
+        try {
+          const cachedRaw = sessionStorage.getItem(RELEASE_CACHE_KEY);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached && cached.ts && Date.now() - cached.ts < RELEASE_CACHE_TTL_MS && cached.data) {
+              latestRelease = cached.data;
+              updateReleaseBadge();
+              renderDownloadButtons(activeOs);
+              return;
+            }
+          }
+        } catch {}
+
+        try {
+          const res = await fetch(RELEASES_API_URL, {
+            headers: { Accept: "application/vnd.github+json" },
+          });
+          if (!res.ok) return;
+          const json = await res.json();
+          if (!json || !json.tag_name) return;
+          const parsed = {
+            tag: String(json.tag_name),
+            htmlUrl: typeof json.html_url === "string" ? json.html_url : RELEASES_FALLBACK_URL,
+            assets: Array.isArray(json.assets)
+              ? json.assets
+                  .filter((a) => a && typeof a.name === "string" && typeof a.browser_download_url === "string")
+                  .map((a) => ({ name: a.name, url: a.browser_download_url }))
+              : [],
+          };
+          latestRelease = parsed;
+          try {
+            sessionStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: parsed }));
+          } catch {}
+          updateReleaseBadge();
+          renderDownloadButtons(activeOs);
+        } catch {}
+      }
+
+      async function copyText(text, btn) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {}
+        btn.textContent = "Скопировано";
+        setTimeout(() => {
+          btn.textContent = "Копировать";
+        }, 1400);
+      }
+
+      const detectedOs = detectDesktopOs();
+      if (detectedOs && OS_CONFIG[detectedOs]) {
+        heroDownloadLabel.textContent = OS_CONFIG[detectedOs].heroLabel;
+      } else {
+        heroDownloadLabel.textContent = "Скачать бесплатно";
+      }
+
+      heroDownloadBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        if (detectedOs && activeOs !== detectedOs) {
+          selectOs(detectedOs);
+        }
+        installCard.classList.add("highlight");
+        const rect = installCard.getBoundingClientRect();
+        const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
+        if (!inView) {
+          installCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        const firstBtn = downloadButtonsEl.querySelector("a.dl-btn, button.quick-copy-btn");
+        if (firstBtn) {
+          try {
+            firstBtn.focus({ preventScroll: true });
+          } catch {}
+        }
+        setTimeout(() => {
+          installCard.classList.remove("highlight");
+        }, 1500);
+      });
+
+      tabs.forEach((t) => t.addEventListener("click", () => selectOs(t.dataset.os)));
+      copyBtn.addEventListener("click", () => copyText(OS_CONFIG[activeOs].cmd, copyBtn));
+      copyUpdateBtn.addEventListener("click", () => copyText(OS_CONFIG[activeOs].update, copyUpdateBtn));
+      copyUninstallBtn.addEventListener("click", () => copyText(OS_CONFIG[activeOs].uninstall, copyUninstallBtn));
+
+      selectOs(detectedOs || "mac");
+      loadLatestRelease();
+
+      // Animated live typing demo (RU + EN default on /ru/)
+      const textEl = document.getElementById("demo-text");
+      const caretEl = document.getElementById("caret");
+      const pillEl = document.getElementById("layout-pill");
+      const statusEl = document.getElementById("head-status");
+      const traceEl = document.getElementById("trace-event");
+      const badgeEl = document.getElementById("trace-badge");
+      const replayBtn = document.getElementById("replay-btn");
+      const demoModeBtns = document.querySelectorAll(".demo-mode-btn");
+
+      const DEMO_SCRIPTS = {
+        ru: [
+          { type: "layout", to: "EN" },
+          { type: "type", text: "ghbdtn" },
+          { type: "switch", del: 6, to: "RU", retype: "привет", trace: "'ghbdtn' → 'привет'", badge: "на лету · +6.4", status: "на лету → RU" },
+          { type: "type", text: ", руддщ" },
+          { type: "switch", del: 5, to: "EN", retype: "hello", trace: "'руддщ' → 'hello'", badge: "RU→EN · +6.8", status: "переключено → EN" },
+          { type: "type", text: " definately " },
+          { type: "fix", del: 11, retype: "definitely ", trace: "'definately' → 'definitely'", badge: "typo · spell", status: "исправлена опечатка" },
+          { type: "type", text: "wroks " },
+          { type: "fix", del: 6, retype: "works ", trace: "'wroks' → 'works'", badge: "typo · swap", status: "исправлена опечатка" },
+          { type: "type", text: "[jhjij " },
+          { type: "switch", del: 7, to: "RU", retype: "хорошо ", trace: "'[jhjij' → 'хорошо'", badge: "EN→RU · +5.9", status: "переключено → RU" },
+          { type: "type", text: "| const user_id = 42" },
+        ],
+        en: [
+          { type: "layout", to: "EN" },
+          { type: "type", text: "definately " },
+          { type: "fix", del: 11, retype: "definitely ", trace: "'definately' → 'definitely'", badge: "typo · spell", status: "исправлена опечатка" },
+          { type: "type", text: "wroks " },
+          { type: "fix", del: 6, retype: "works ", trace: "'wroks' → 'works'", badge: "typo · swap", status: "исправлена опечатка" },
+          { type: "type", text: "where ware you " },
+          { type: "fix", del: 9, retype: "are you ", trace: "'where ware you' → 'where are you'", badge: "ContextGRU-LM · +12.4", status: "исправлено по контексту" },
+          { type: "type", text: "| const user_id = 42" },
+        ],
+      };
+
+      function detectInitialDemo() {
+        try {
+          const params = new URLSearchParams(window.location.search);
+          const q = (params.get("demo") || "").toLowerCase();
+          if (q === "en" || q === "english") return "en";
+          if (q === "ru" || q === "russian") return "ru";
+        } catch {}
+        return "ru";
+      }
+
+      let activeDemo = detectInitialDemo();
+      let runId = 0;
+
+      function setDemoMode(mode, restart = true) {
+        activeDemo = DEMO_SCRIPTS[mode] ? mode : "ru";
+        demoModeBtns.forEach((btn) => {
+          const on = btn.dataset.demo === activeDemo;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", String(on));
+        });
+        if (restart) playDemo();
+      }
+
+      function wait(ms) {
+        return new Promise((r) => setTimeout(r, ms));
+      }
+
+      async function playDemo() {
+        const myId = ++runId;
+        const script = DEMO_SCRIPTS[activeDemo] || DEMO_SCRIPTS.ru;
+        let buf = "";
+        textEl.textContent = "";
+        badgeEl.style.display = "none";
+        traceEl.textContent = "Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · <1ms · 100% локально";
+        statusEl.textContent = "набор…";
+
+        const setLayout = (lang, flash = false) => {
+          pillEl.textContent = lang;
+          if (flash) {
+            pillEl.classList.add("flash");
+            setTimeout(() => pillEl.classList.remove("flash"), 220);
+          }
+        };
+
+        await wait(350);
+        for (const step of script) {
+          if (myId !== runId) return;
+          if (step.type === "layout") {
+            setLayout(step.to, false);
+          } else if (step.type === "type") {
+            caretEl.classList.add("typing");
+            statusEl.textContent = "набор…";
+            for (const ch of step.text) {
+              if (myId !== runId) return;
+              buf += ch;
+              textEl.textContent = buf;
+              await wait(ch === " " ? 105 : 68 + Math.random() * 26);
+            }
+          } else if (step.type === "switch" || step.type === "fix") {
+            statusEl.textContent = step.status || `переключено → ${step.to}`;
+            traceEl.textContent = step.trace;
+            badgeEl.textContent = step.badge;
+            badgeEl.style.display = "inline-block";
+            await wait(110);
+            for (let i = 0; i < step.del; i++) {
+              if (myId !== runId) return;
+              buf = buf.slice(0, -1);
+              textEl.textContent = buf;
+              await wait(22);
+            }
+            if (step.type === "switch") {
+              setLayout(step.to, true);
+            }
+            await wait(70);
+            for (const ch of step.retype) {
+              if (myId !== runId) return;
+              buf += ch;
+              textEl.textContent = buf;
+              await wait(26);
+            }
+            await wait(260);
+          }
+        }
+
+        if (myId !== runId) return;
+        caretEl.classList.remove("typing");
+        statusEl.textContent = "готово";
+        await wait(4500);
+        if (myId === runId) playDemo();
+      }
+
+      demoModeBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setDemoMode(btn.dataset.demo, true));
+      });
+      replayBtn.addEventListener("click", () => playDemo());
+
+      // Watch vs. Interactive "Try it" mode toggle
+      const demoViewBtns = document.querySelectorAll(".demo-view-btn");
+      const demoWatchPanel = document.getElementById("demo-watch-panel");
+      const demoTryPanel = document.getElementById("demo-try-panel");
+      let activeDemoView = "watch";
+
+      const interactiveDemo =
+        window.RetypeDemoEngine &&
+        window.RetypeDemoEngine.attachInteractiveDemo({
+          input: document.getElementById("try-input"),
+          pillEl,
+          statusEl,
+          traceEl: document.getElementById("try-trace-event"),
+          badgeEl: document.getElementById("try-trace-badge"),
+          undoBtn: document.getElementById("try-undo-btn"),
+          clearBtn: document.getElementById("try-clear-btn"),
+          chipBtns: document.querySelectorAll(".try-chip"),
+          copy: {
+            idleTrace: "Работает локально в браузере · без сетевых запросов",
+            idleStatus: "локальная песочница",
+            midWordRu: "на лету → RU",
+            midWordHe: "на лету → HE",
+            midWordEn: "на лету → EN",
+            switchedRu: "переключено → RU",
+            switchedHe: "переключено → HE",
+            switchedEn: "переключено → EN",
+            fixedTypo: "исправлена опечатка",
+            revertedStatus: "отменено",
+            revertedPrefix: "Отменено",
+          },
+        });
+
+      function setDemoView(view) {
+        const next = view === "try" ? "try" : "watch";
+        activeDemoView = next;
+        demoViewBtns.forEach((btn) => {
+          const on = btn.dataset.view === next;
+          btn.classList.toggle("active", on);
+          btn.setAttribute("aria-selected", String(on));
+        });
+        if (next === "try") {
+          ++runId;
+          demoWatchPanel.hidden = true;
+          demoTryPanel.hidden = false;
+          if (interactiveDemo) {
+            interactiveDemo.reset();
+            interactiveDemo.focus();
+          }
+        } else {
+          if (interactiveDemo) interactiveDemo.stopChip();
+          demoTryPanel.hidden = true;
+          demoWatchPanel.hidden = false;
+          playDemo();
+        }
+      }
+
+      demoViewBtns.forEach((btn) => {
+        btn.addEventListener("click", () => setDemoView(btn.dataset.view));
+      });
+
+      const wantsTryParam = (() => {
+        try {
+          return (new URLSearchParams(window.location.search).get("demo") || "").toLowerCase() === "try";
+        } catch {
+          return false;
+        }
+      })();
+
+      setDemoMode(activeDemo, !wantsTryParam);
+      if (wantsTryParam) {
+        setDemoView("try");
+      }
+    </script>
+  </body>
+</html>

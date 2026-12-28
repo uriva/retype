@@ -11,14 +11,14 @@
 
 Retype следит за набором локально на вашем компьютере и мгновенно исправляет слова, набранные в неправильной раскладке (`ghbdtn` → `привет`, `[jhjij` → `хорошо`, `руддщ` → `hello`, `цщкдв` → `world`), а также опечатки в английском тексте — без облака, без телеметрии и без ложных срабатываний в коде.
 
-**Демо в браузере и сайт:** [retype.uriv.me](https://retype.uriv.me) · **Репозиторий:** [github.com/uriva/retype](https://github.com/uriva/retype) · **Безопасность и приватность:** [SECURITY.md](SECURITY.md)
+**Демо в браузере и сайт:** [retype.uriv.me/ru/](https://retype.uriv.me/ru/) · **Репозиторий:** [github.com/uriva/retype](https://github.com/uriva/retype) · **Безопасность и приватность:** [SECURITY.md](SECURITY.md)
 
 ## Быстрая установка
 
 | Платформа | Установка |
 | --- | --- |
-| **Windows (64-bit, без прав администратора)** | Скачайте `Setup.exe` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или с [retype.uriv.me](https://retype.uriv.me/#download) |
-| **macOS (Apple Silicon и Intel)** | Скачайте `.dmg` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me](https://retype.uriv.me/#download) или установите через Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
+| **Windows (64-bit, без прав администратора)** | Скачайте `Setup.exe` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или с [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) |
+| **macOS (Apple Silicon и Intel)** | Скачайте `.dmg` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) или установите через Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
 | **Linux (Ubuntu / Debian, Wayland и X11)** | Скачайте `.deb` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или выполните:<br>`curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
 ## Почему Retype вместо Punto Switcher / Caramba Switcher
