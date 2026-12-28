@@ -11,6 +11,16 @@
 
 ![retype demo showing instant English-to-Hebrew layout switching (akuo ,usv/ to שלום תודה.), English-only autocorrect (this wroks for yuo to this works for you), and zero false positives on code (const user_id = 42)](docs/demo.gif)
 
+## Quick Install
+
+| Platform | Install |
+| --- | --- |
+| **macOS (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) |
+| **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) |
+| **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
+
+Open-source, cross-platform alternative to Punto Switcher, Kavanati, Unfumble, Boomkey, and הפוך על הפוך / LangOver — see [Comparison & Alternatives](https://retype.uriv.me/alternatives/).
+
 `retype` is a ~3 MB native Rust binary that runs 100% locally in the background with sub-millisecond inference (<1 ms worst-case, ~0.5 ms typical, ~260 ms startup with all indexes pre-warmed). Zero runtime dependencies, no lag spikes, and no cloud calls. It runs small neural models (**`CharGRU-LM` + `TypoMLP` + `ContextGRU-LM` + `wordfreq`**) and works out of the box in two ways:
 
 - **English-only local autocorrect:** If you only have an English keyboard layout installed, `retype` fixes physical keyboard typos, spelling slips, missing spaces, and real-word context errors (`wroks` → `works`, `definately` → `definitely`, `where ware you` → `where are you`) with zero false positives on slang, URLs, and code, without ever switching layouts.
@@ -45,35 +55,27 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
   - **macOS:** Native `CoreGraphics` `CGEventTap` + Carbon `TIS` direct input-source switching (raw FFI, zero extra deps).
   - **Windows:** Native Win32 `WH_KEYBOARD_LL` + `SendInput` + direct `WM_INPUTLANGCHANGEREQUEST` (raw FFI, zero extra deps).
 
-## Install
+## Install Notes & Building from Source
 
-Download the installer for your OS from **[GitHub Releases](https://github.com/uriva/retype/releases/latest)** — no terminal or build tools required:
+Prebuilt installers for every OS are linked in [Quick Install](#quick-install) above (no terminal or build tools required). Platform-specific setup notes and portable archives:
 
 ### macOS (Apple Silicon & Intel)
 
-1. Download **`Retype-v<version>-macos-arm64.dmg`** (Apple Silicon M1–M4) or **`Retype-v<version>-macos-x64.dmg`** (Intel) from [GitHub Releases](https://github.com/uriva/retype/releases/latest).
-2. Open the `.dmg`, drag **Retype** into **Applications**, and double-click **Retype** to launch it directly in the menu bar (no Terminal window needed).
-3. **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Allow Anyway**, then grant **Accessibility** permission when prompted. If you use Hebrew layout switching, make sure your Hebrew input source is standard **Hebrew** or **Hebrew - PC** (not Hebrew - QWERTY).
-
-Portable `.tar.gz` archives (`Retype-<version>-macos-{arm64,x64}.tar.gz`) are also attached to every release for CLI users (`./retype run`).
+- Open **`Retype-v<version>-macos-arm64.dmg`** (Apple Silicon M1–M4) or **`Retype-v<version>-macos-x64.dmg`** (Intel), drag **Retype** into **Applications**, and launch it in the menu bar.
+- **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Allow Anyway**, then grant **Accessibility** permission when prompted. If you use Hebrew layout switching, make sure your Hebrew input source is standard **Hebrew** or **Hebrew - PC** (not Hebrew - QWERTY).
+- **Portable CLI archive:** `Retype-<version>-macos-{arm64,x64}.tar.gz` (`./retype run`).
 
 ### Windows (64-bit, no admin required)
 
-1. Download and run **`Retype-Setup-v<version>-windows-x64.exe`** from [GitHub Releases](https://github.com/uriva/retype/releases/latest).
-2. Installs per-user with a Start Menu shortcut and optional **Start automatically when Windows starts** — no administrator password required.
-3. **First-time opening (unsigned early release):** If Windows SmartScreen says **"Windows protected your PC"**, click **More info** → **Run anyway**.
+- **`Retype-Setup-v<version>-windows-x64.exe`** installs per-user with a Start Menu shortcut and optional **Start automatically when Windows starts** — no administrator password required.
+- **First-time opening (unsigned early release):** If Windows SmartScreen says **"Windows protected your PC"**, click **More info** → **Run anyway**.
+- **Portable archive:** `Retype-<version>-windows-x64.zip` (extract and run `retype.exe run`).
 
-A portable `.zip` archive (`Retype-<version>-windows-x64.zip`) is also available if you prefer extracting and running `retype.exe run` manually.
+### Linux
 
-### Linux (Ubuntu / Debian `.deb` or one-line curl)
-
-- **One-line install (no build tools required):**
-  ```bash
-  curl -fsSL https://retype.uriv.me/install.sh | sh
-  ```
-  Downloads the latest prebuilt `x86_64` binary and models to `~/.local/share/retype`, symlinks `~/.local/bin/retype`, adds the `70-retype.rules` udev rule (no logout needed, daemon runs unprivileged), and enables + starts `retype.service`.
-- **Debian / Ubuntu `.deb` (no terminal required):** Download **`retype_<version>_amd64.deb`** from [GitHub Releases](https://github.com/uriva/retype/releases/latest) and open it in Software Center (or run `sudo apt install ./retype_<version>_amd64.deb`). Installs `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher.
-- **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` is also available on GitHub Releases for Fedora, Arch, and other distros.
+- **One-line `install.sh`:** Downloads the latest prebuilt `x86_64` binary and models to `~/.local/share/retype`, symlinks `~/.local/bin/retype`, adds the `70-retype.rules` udev rule (no logout needed, daemon runs unprivileged), and enables + starts `retype.service`.
+- **Debian / Ubuntu `.deb`:** Open **`retype_<version>_amd64.deb`** in Software Center (or run `sudo apt install ./retype_<version>_amd64.deb`) to install `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher.
+- **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` for Fedora, Arch, and other distros.
 
 ### From source (requires Rust / Cargo)
 
