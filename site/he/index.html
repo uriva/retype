@@ -2370,18 +2370,22 @@
       let activeOs = "mac";
       let latestRelease = null;
       let postDlDismissed = false;
+      let lastPostDlTrigger = "download";
 
       function syncPostDownloadBrew() {
         if (postDlBrewEl) {
-          postDlBrewEl.hidden = activeOs !== "mac";
+          const cfg = OS_CONFIG[activeOs];
+          const hasInlineQuickCmd = Boolean(cfg && cfg.quickCmd);
+          postDlBrewEl.hidden = activeOs !== "mac" || lastPostDlTrigger === "copy" || hasInlineQuickCmd;
         }
       }
 
       function showPostDownloadBanner(triggerKind) {
         if (!postDlBannerEl || postDlDismissed) return;
+        lastPostDlTrigger = triggerKind === "copy" ? "copy" : "download";
         if (postDlMsgEl) {
           postDlMsgEl.textContent =
-            triggerKind === "copy"
+            lastPostDlTrigger === "copy"
               ? "פקודת ההתקנה הועתקה. אם Retype חוסכת לכם הקלדות מחדש, כוכב ב-GitHub עוזר לעוד אנשים למצוא אותה."
               : "ההורדה התחילה. אם Retype חוסכת לכם הקלדות מחדש, כוכב ב-GitHub עוזר לעוד אנשים למצוא אותה.";
         }

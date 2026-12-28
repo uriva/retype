@@ -30,7 +30,7 @@ Open-source, cross-platform alternative to Punto Switcher, Caramba Switcher, Kav
 
 ## Security & Privacy
 
-`retype` is MIT open-source and **runs 100% offline with zero background network calls by default** (network access happens only when you explicitly check or install updates via the tray or `retype update --check` / `retype update`, opt in to periodic anonymous update checks with `retype updates on`, or press the report hotkey to submit an issue report). Recent keystrokes stay strictly in a short in-memory ring buffer and are never written to disk unless you press the report hotkey. Any explicit report snippet is checked offline for personal info before upload, stored **strictly privately in Cloudflare D1** for maintainer triage, and is **never posted to public GitHub issues** (run `retype reporting off` anytime to keep reports 100% local-only). You can test the models completely offline before granting any OS permissions with `retype test "definately wroks teh akuo"`.
+`retype` is MIT open-source and **runs 100% offline with zero background network calls by default** (network access happens only when you explicitly check or install updates via the tray or `retype update --check` / `retype update`, opt in to periodic anonymous update checks with `retype updates on`, or press the report hotkey to submit an issue report). Recent keystrokes stay strictly in a short in-memory ring buffer and are never written to disk unless you press the report hotkey. Any explicit report snippet is checked offline for personal info before upload, stored **strictly privately in Cloudflare D1** for maintainer triage, and is **never posted to public GitHub issues** (run `retype reporting off` anytime to keep reports 100% local-only). You can test the models completely offline before granting any OS permissions with `retype test "definately wroks teh akuo"` (on macOS, `retype` is on `PATH` with Homebrew; if installed from the `.dmg`, run `/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"`).
 
 See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-field behavior.
 
@@ -150,7 +150,7 @@ retype switching on|off   # Turn automatic layout switching (Hebrew/Russian/Engl
 retype typos off|on       # Opt out of (or re-enable) minor single-char typo fixes
 retype hotkey list        # List keyboard-only toggle key options (or set e.g. `retype hotkey double_lshift`)
 retype ignore <word>      # Never auto-switch or typo-fix a specific word
-retype test "akuo ,usv/"  # Dry-run test model scores offline
+retype test "akuo ,usv/"  # Dry-run test model scores offline (on macOS: `retype` is on PATH with Homebrew, or use `/Applications/Retype.app/Contents/MacOS/Retype test ...` from the `.dmg`)
 retype bench              # Benchmark startup, detection, and typo latency
 retype reports            # List saved local issue reports
 retype reporting off|on   # Keep issue reports 100% local-only (or re-enable private upload)
