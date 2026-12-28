@@ -2111,21 +2111,34 @@ fn resolve_oov(
         // relies on strong target contextual log-prob (`lp1 >= -16.0`), clear joint margin
         // (`margin >= 3.5`), severe CharLM collapse (`cur_lm <= -2.75`, `dlm >= 1.15`), and
         // high-frequency target (`z1 >= 4.2`) rather than BPE-fragmented raw `gain1`.
-        let is_7char_lowcost_3op = layout == Layout::Us
+        let is_7char_base_3op = layout == Layout::Us
             && cur_z == 0.0
             && t_len == 7
-            && w1_len >= 6
             && al1.dl_ops == 3
             && al1.cost <= 1.60
             && al1.sub_far == 0
-            && al1.ins_far == 0
-            && t_chars[0] == w1_chars[0]
-            && z1 >= 4.5
-            && cur_lm3 <= -2.95
-            && tgt_lm3 >= -1.80
-            && dlm3 >= 1.30
-            && lp1 >= -11.0
-            && margin >= 4.5;
+            && al1.ins_far == 0;
+        let is_7char_lead_swap =
+            w1_len >= 2 && t_chars[0] == w1_chars[1] && t_chars[1] == w1_chars[0];
+        let is_7char_lowcost_3op = is_7char_base_3op
+            && ((w1_len >= 6
+                && t_chars[0] == w1_chars[0]
+                && z1 >= 4.5
+                && cur_lm3 <= -2.95
+                && tgt_lm3 >= -1.80
+                && dlm3 >= 1.30
+                && lp1 >= -11.0
+                && margin >= 4.5)
+                || (w1_len >= 5
+                    && (t_chars[0] == w1_chars[0] || is_7char_lead_swap)
+                    && al1.cost <= 1.55
+                    && z1 >= 5.2
+                    && cur_lm3 <= -2.75
+                    && tgt_lm3 >= -1.95
+                    && dlm3 >= 1.15
+                    && lp1 >= -8.5
+                    && gain1 >= 18.0
+                    && margin >= 5.5));
         if is_7char_lowcost_3op
             || (layout == Layout::Us
                 && cur_z == 0.0

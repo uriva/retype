@@ -715,3 +715,52 @@ fn timed_oov_contractions_hyphens_split_swap_echo_and_trigram_guards() {
         );
     }
 }
+
+#[test]
+fn resolve_oov_7char_lowcost_3op_5char_and_leading_swap_recovery() {
+    let det = detector();
+
+    // Positive synthetic cases: 7-char strictly-OOV low-cost 3-op typos targeting common 5-char
+    // English words (both matching-first-char and leading-transposition anchors).
+    for (prev, last, typed, expected) in [
+        (&["on"][..], "the", "ohteeer", "other"),
+        (&["pick", "the"][..], "one", "hwihchh", "which"),
+        (&["i", "know"][..], "you", "owulddd", "would"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(last, Layout::Us).unwrap();
+        let ck = string_to_keystrokes(typed, Layout::Us).unwrap();
+        let fix = det.suggest_context_typo_timed(&pk, &ck, Layout::Us, &pv, None, None);
+        assert_eq!(
+            fix.map(|(d, p)| (d.to_text, p)),
+            Some((expected.to_string(), false)),
+            "{last} {typed}"
+        );
+    }
+
+    // Negative 0-FP guards: 7-char OOV technical identifiers, foreign Latin-script words,
+    // and lowercase proper-noun possessives must stay untouched even in strong English context.
+    for (prev, last, safe_tok) in [
+        (&["we", "need"][..], "to", "kubectl"),
+        (&["check", "the"][..], "new", "systemd"),
+        (&["check", "the"][..], "new", "graphql"),
+        (&["i", "think"][..], "that", "trabajo"),
+        (&["he", "told"][..], "me", "bonjour"),
+        (&["they", "want"][..], "to", "braucht"),
+        (&["i", "think"][..], "that", "shlomit"),
+        (&["i", "think"][..], "that", "yonatan"),
+        (&["i'm", "not", "sure"][..], "if", "irit's"),
+        (&["i'm", "not", "sure"][..], "if", "idit's"),
+        (&["i'm", "not", "sure"][..], "if", "amit's"),
+        (&["i'm", "not", "sure"][..], "if", "orit's"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(last, Layout::Us).unwrap();
+        let ck = string_to_keystrokes(safe_tok, Layout::Us).unwrap();
+        assert!(
+            det.suggest_context_typo_timed(&pk, &ck, Layout::Us, &pv, None, None)
+                .is_none(),
+            "safe 7-char / proper-noun token must stay untouched in context: {last} {safe_tok}"
+        );
+    }
+}
