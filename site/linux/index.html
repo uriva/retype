@@ -72,8 +72,8 @@
         "operatingSystem": "Linux (Ubuntu, Debian, Fedora, Arch, Wayland, X11)",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
-        "inLanguage": ["en", "he"],
-        "description": "Free, MIT open-source, 100% offline Linux desktop autocorrect and automatic keyboard layout switcher that works natively on GNOME Wayland and X11 via evdev, uinput, and IBus.",
+        "inLanguage": ["en", "he", "ru"],
+        "description": "Free, MIT open-source, 100% offline Linux desktop autocorrect and automatic English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layout switcher that works natively on GNOME Wayland and X11 via evdev, uinput, and IBus.",
         "downloadUrl": "https://github.com/uriva/retype/releases/latest",
         "codeRepository": "https://github.com/uriva/retype",
         "offers": {
@@ -106,10 +106,10 @@
           },
           {
             "@type": "Question",
-            "name": "Can I use retype as an offline English autocorrect on Linux without Hebrew?",
+            "name": "Can I use retype as an offline English autocorrect on Linux without Hebrew or Russian?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Yes. If you only have an English keyboard layout installed, retype runs out of the box as a 100% offline Linux desktop autocorrect (~3 MB Rust binary, under 1ms per word) that fixes physical key swaps, spelling slips, and context errors across browsers, Electron apps, and editors while leaving terminal code, URLs, and slang untouched."
+              "text": "Yes. If you only have an English keyboard layout installed, retype runs out of the box as a 100% offline Linux desktop autocorrect (~3 MB Rust binary, under 1ms per word) that fixes physical key swaps, spelling slips, and context errors across browsers, Electron apps, and editors while leaving terminal code, URLs, and slang untouched. English/Hebrew and English/Russian (ЙЦУКЕН) automatic switching activate only when those layouts are installed on your OS."
             }
           },
           {
@@ -133,7 +133,7 @@
             "name": "Does retype send my Linux keystrokes over the network?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Normal typing, layout switching, and autocorrect run 100% locally and offline with zero background network calls or telemetry. Keystrokes stay only in a short in-memory buffer. You can also test the models completely offline before enabling permissions with retype test \"definately wroks teh akuo\"."
+              "text": "No. Normal typing, layout switching, and autocorrect run 100% locally and offline with zero background network calls or telemetry by default (update checks are manual via retype update --check or opt-in via retype updates on). Keystrokes stay only in a short in-memory buffer. You can also test the models completely offline before enabling permissions with retype test \"definately wroks teh akuo\"."
             }
           }
         ]
@@ -281,15 +281,23 @@
       .header-actions {
         display: inline-flex;
         align-items: center;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         gap: 0.35rem;
+      }
+
+      .lang-switcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1rem;
       }
 
       .lang-link {
         display: inline-flex;
         align-items: center;
-        padding: 0.25rem 0.55rem;
+        padding: 0.22rem 0.48rem;
         border-radius: 9999px;
-        font-size: 0.76rem;
+        font-size: 0.74rem;
         font-weight: 500;
         color: var(--text-muted);
         text-decoration: none;
@@ -299,6 +307,11 @@
       .lang-link:hover {
         color: var(--toggle-hover-text);
         background: var(--toggle-hover-bg);
+      }
+
+      .lang-link.active {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
       }
 
       .theme-toggle {
@@ -1305,7 +1318,11 @@
         <div class="header-actions">
           <a class="lang-link" href="/">Home</a>
           <a class="lang-link" href="/alternatives/">Alternatives</a>
-          <a class="lang-link" href="/he/" hreflang="he" lang="he">עברית</a>
+          <nav class="lang-switcher" aria-label="Language">
+            <span class="lang-link active" aria-current="page" lang="en">EN</span>
+            <a class="lang-link" href="/he/" hreflang="he" lang="he">עברית</a>
+            <a class="lang-link" href="/ru/" hreflang="ru" lang="ru">Русский</a>
+          </nav>
           <button
             id="theme-toggle"
             class="theme-toggle"
@@ -1359,7 +1376,7 @@
             <span class="eyebrow mono">Linux · Wayland &amp; X11</span>
             <h1>Fix wrong keyboard layouts &amp; typos natively on Linux.</h1>
             <p class="sub">
-              Built for Ubuntu GNOME Wayland and X11 where <code>xdotool</code> scripts break. retype runs a ~3 MB native Rust binary using <code>evdev</code> + <code>uinput</code> pass-through and IBus for automatic English/Hebrew layout switching and 100% offline desktop autocorrect (&lt;1ms per word, MIT open source).
+              Built for Ubuntu GNOME Wayland and X11 where <code>xdotool</code> scripts break. retype runs a ~3 MB native Rust binary using <code>evdev</code> + <code>uinput</code> pass-through and IBus for automatic English/Hebrew and English/Russian (ЙЦУКЕН) layout switching (active only when installed on your OS) and 100% offline desktop autocorrect (&lt;1ms per word, MIT open source).
             </p>
             <div class="actions">
               <a id="hero-download-btn" class="btn-primary" href="#download">
@@ -1425,14 +1442,14 @@
                 autocomplete="off"
                 autocorrect="off"
                 autocapitalize="off"
-                placeholder='Type "akuo", "ךןמוס", or "becuase." (switches mid-word or on Space/punctuation)…'
+                placeholder='Type "akuo", "ghbdtn", "ךןמוס", or "becuase." (switches mid-word or on Space/punctuation)…'
               ></textarea>
 
               <div class="try-chips-row" aria-label="One-click examples">
                 <button class="try-chip" type="button" data-sample="akuo ">Try <code>akuo </code></button>
+                <button class="try-chip" type="button" data-sample="ghbdtn ">Try <code>ghbdtn </code></button>
                 <button class="try-chip" type="button" data-sample="ךןמוס ">Try <code>ךןמוס </code></button>
                 <button class="try-chip" type="button" data-sample="becuase ">Try <code>becuase </code></button>
-                <button class="try-chip" type="button" data-sample="definately wroks ">Try <code>definately wroks </code></button>
                 <button id="try-clear-btn" class="try-clear-btn" type="button" hidden>Clear</button>
               </div>
 
@@ -1556,7 +1573,7 @@ cd retype &amp;&amp; ./install.sh</pre>
           <article class="arch-card">
             <h3>Offline Linux desktop autocorrect without touching code</h3>
             <p>
-              Use retype with English alone or English + Hebrew. Small embedded neural models (<code>CharGRU-LM</code>, <code>TypoMLP</code>, <code>ContextGRU-LM</code>) run 100% locally in a ~3 MB Rust binary, fixing typos like <code>definately</code> and <code>where ware you</code> while ignoring CLI flags, paths, camelCase identifiers, URLs, and slang. Toggle modes anytime with <code>retype typos off</code> or <code>retype switching off</code>.
+              Use retype with English alone, English + Hebrew, or English + Russian (ЙЦУКЕН); each layout pair activates automatically only when installed on your OS. Small embedded neural models (<code>CharGRU-LM</code>, <code>TypoMLP</code>, <code>ContextGRU-LM</code>) run 100% locally in a ~3 MB Rust binary, fixing typos like <code>definately</code> and <code>where ware you</code> while ignoring CLI flags, paths, camelCase identifiers, URLs, and slang. Toggle modes anytime with <code>retype typos off</code> or <code>retype switching off</code>.
             </p>
           </article>
 
@@ -1598,13 +1615,13 @@ cd retype &amp;&amp; ./install.sh</pre>
 
           <details class="faq-item">
             <summary>
-              <span>Can I use retype as an offline English autocorrect on Linux without Hebrew?</span>
+              <span>Can I use retype as an offline English autocorrect on Linux without Hebrew or Russian?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Yes. If you only have an English keyboard layout installed, retype runs out of the box as a 100% offline Linux desktop autocorrect (~3 MB Rust binary, under 1ms per word) that fixes physical key swaps, spelling slips, and context errors across browsers, Electron apps, and editors while leaving terminal code, URLs, and slang untouched.
+              Yes. If you only have an English keyboard layout installed, retype runs out of the box as a 100% offline Linux desktop autocorrect (~3 MB Rust binary, under 1ms per word) that fixes physical key swaps, spelling slips, and context errors across browsers, Electron apps, and editors while leaving terminal code, URLs, and slang untouched. English/Hebrew and English/Russian (ЙЦУКЕН) automatic switching activate only when those layouts are installed on your OS.
             </p>
           </details>
 
@@ -1640,7 +1657,7 @@ cd retype &amp;&amp; ./install.sh</pre>
               </svg>
             </summary>
             <p class="faq-answer">
-              No. Normal typing, layout switching, and autocorrect run 100% locally and offline with zero background network calls or telemetry. Keystrokes stay only in a short in-memory buffer. You can also test the models completely offline before enabling permissions with <code>retype test "definately wroks teh akuo"</code>. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              No. Normal typing, layout switching, and autocorrect run 100% locally and offline with zero background network calls or telemetry by default (update checks are manual via <code>retype update --check</code> or opt-in via <code>retype updates on</code>). Keystrokes stay only in a short in-memory buffer. You can also test the models completely offline before enabling permissions with <code>retype test "definately wroks teh akuo"</code>. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
             </p>
           </details>
         </div>
@@ -1652,6 +1669,7 @@ cd retype &amp;&amp; ./install.sh</pre>
           <a href="/">Home</a>
           <a href="/alternatives/">Alternatives</a>
           <a href="/he/" hreflang="he" lang="he">עברית</a>
+          <a href="/ru/" hreflang="ru" lang="ru">Русский</a>
           <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
           <a href="https://github.com/uriva/retype" target="_blank" rel="noopener noreferrer">github.com/uriva/retype</a>
         </div>
@@ -2007,8 +2025,10 @@ cd retype &amp;&amp; ./install.sh</pre>
             idleTrace: "Runs locally in your browser · zero network calls",
             idleStatus: "local sandbox",
             midWordHe: "mid-word → HE",
+            midWordRu: "mid-word → RU",
             midWordEn: "mid-word → EN",
             switchedHe: "switched → HE",
+            switchedRu: "switched → RU",
             switchedEn: "switched → EN",
             fixedTypo: "fixed typo",
             revertedStatus: "undone",

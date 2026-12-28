@@ -1048,6 +1048,7 @@
       }
 
       .quick-cmd-box {
+        grid-column: 1 / -1;
         display: flex;
         align-items: center;
         gap: 0.55rem;
@@ -1232,13 +1233,21 @@
         color: var(--text);
       }
 
-      .first-open-note code {
+      .first-open-note code,
+      .verify-note code {
         color: var(--text-code);
         font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
         font-size: 0.69rem;
         background: var(--pill-subtle-bg);
         padding: 0.05rem 0.24rem;
         border-radius: 4px;
+      }
+
+      .verify-note {
+        margin: 0;
+        font-size: 0.72rem;
+        line-height: 1.48;
+        color: var(--text-muted);
       }
 
       .trust-line {
@@ -1933,6 +1942,11 @@
                     <span class="dl-btn-sub mono">macOS .dmg · x64</span>
                   </span>
                 </a>
+                <div class="quick-cmd-box">
+                  <span class="quick-cmd-prompt mono" aria-hidden="true">$</span>
+                  <code class="quick-cmd-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+                  <button class="quick-copy-btn" type="button">Copy</button>
+                </div>
               </div>
 
               <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
@@ -1967,7 +1981,10 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Open the <code>.dmg</code>, drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar &mdash; no terminal needed. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong>, then allow Accessibility.
+                  Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>), then allow Accessibility.
+                </p>
+                <p class="verify-note">
+                  Want to verify first? Run <code>retype test "definately wroks teh akuo"</code> completely offline before granting Accessibility permission.
                 </p>
                 <div class="trust-line">
                   <span>MIT open source</span>
@@ -2203,7 +2220,7 @@
         midword:
           'Have Hebrew or Russian installed too? Retype detects your OS keyboard layouts automatically and switches wrong-layout words live (<code>akuo</code> → <code>שלום</code>, <code>ghbdtn</code> → <code>привет</code>, <code>руддщ</code> → <code>hello</code>), handles <code>Enter</code>-sent chat messages, and leaves English-only setups untouched.',
         privacy:
-          'Normal typing and autocorrect run 100% locally with zero background network calls or telemetry. Want to help improve retype? By default, nothing leaves your machine unless you double-tap <code>Right Ctrl</code> after a missed correction (the taskbar icon spins to confirm). You can also opt in to <code>"auto_report_on_edit": true</code> in <code>config.json</code> to auto-capture when you fix text with <code>Left</code>/<code>Right</code> arrow keys + <code>Backspace</code>/<code>Delete</code> (with a 15s cooldown). Either way, offline checks block personal info and secrets before anything uploads (or run <code>retype reporting off</code> to stay local-only). Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
+          'Normal typing and autocorrect run 100% locally with zero background network calls or telemetry (test offline before granting Accessibility permission with <code>retype test</code>). Want to help improve retype? By default, nothing leaves your machine unless you double-tap <code>Right Ctrl</code> after a missed correction (the taskbar icon spins to confirm). You can also opt in to <code>"auto_report_on_edit": true</code> in <code>config.json</code> to auto-capture when you fix text with <code>Left</code>/<code>Right</code> arrow keys + <code>Backspace</code>/<code>Delete</code> (with a 15s cooldown). Either way, offline checks block personal info and secrets before anything uploads (or run <code>retype reporting off</code> to stay local-only). Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
         taskbar:
           'Fixes Hebrew <code>Ctrl+c</code> / <code>Ctrl+v</code> chords automatically on Linux, lives in your taskbar/menu bar on every OS, and pauses anytime with double-tap <code>Right Shift</code>.',
       };
@@ -2273,12 +2290,13 @@
               ],
             },
           ],
+          quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           firstOpenHtml:
-            "Open the <code>.dmg</code>, drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar &mdash; no terminal needed. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong>, then allow Accessibility.",
+            "Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>), then allow Accessibility.",
           firstOpenFallbackHtml:
             "Extract and run <code>./retype run</code>. Because this early release isn&rsquo;t Apple-signed yet, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>), then allow Accessibility.",
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "Native Rust binary (CoreGraphics + Carbon TIS). Works with English alone, English + Hebrew, or English + Russian. Grant Accessibility to Terminal, click Quit & Reopen if prompted, then run retype run again.",
+          note: "Native Rust binary (CoreGraphics + Carbon TIS). Works with English alone, English + Hebrew, or English + Russian. For Homebrew installs, upgrade with brew upgrade --cask retype. For source builds, grant Accessibility to Terminal, click Quit & Reopen if prompted, then run retype run again.",
           update: "retype update",
           uninstall: "cd retype && ./uninstall.sh --purge",
         },
@@ -2478,7 +2496,7 @@
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+          "dl-grid" + (buttons.length <= 1 ? " single" : "");
         const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");

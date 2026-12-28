@@ -17,11 +17,11 @@
 
 | Platform | Install |
 | --- | --- |
-| **macOS (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)), or install via [Homebrew](#macos-apple-silicon--intel) |
+| **macOS (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
 | **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) |
 | **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
-Open-source, cross-platform alternative to Punto Switcher, Kavanati, Unfumble, Boomkey, and הפוך על הפוך / LangOver — see [Comparison & Alternatives](https://retype.uriv.me/alternatives/).
+Open-source, cross-platform alternative to Punto Switcher, Caramba Switcher, Kavanati, Unfumble, Boomkey, and הפוך על הפוך / LangOver — see [Comparison & Alternatives](https://retype.uriv.me/alternatives/).
 
 `retype` is a ~3 MB native Rust binary that runs 100% locally in the background with sub-millisecond inference (<1 ms worst-case, ~0.5 ms typical, ~260 ms startup with all indexes pre-warmed). Zero runtime dependencies, no lag spikes, and no cloud calls. It runs small neural models (**`CharGRU-LM` + `TypoMLP` + `ContextGRU-LM` + `wordfreq`**) and works out of the box in two ways:
 
@@ -37,7 +37,7 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
 ## Features
 
 - **Native Rust, sub-millisecond inference (<1 ms worst-case):**
-  - Single ~3 MB static-style binary with zero runtime dependencies. Pre-warms both English and Hebrew `SkipBigramIndex` tables at startup (~260 ms) so there are no mid-typing stalls or GC pauses.
+  - Single ~3 MB static-style binary with zero runtime dependencies. Pre-warms English/Hebrew `SkipBigramIndex` typo tables and English, Hebrew, and Russian prefix indexes at startup (~260 ms) so there are no mid-typing stalls or GC pauses.
   - Runs pre-trained **Character-level GRU Language Models** (`models/char_lm_{en,he,ru}.npz`), **Physical Keyboard-Aware `TypoMLP`** (`models/typo_mlp_{en,he}.npz`), and **Bilingual BPE `ContextGRU-LM`** (`models/ctx_lm_{en,he}.npz`), paired with compressed `wordfreq` Zipf tables (`models/wordfreq_{en,he,ru}.bin.gz`).
   - Naturally learns slang, capitalization, layout-specific punctuation (Hebrew `,`↔`ת`, `.`↔`ץ`, `/`↔`.`, `'`↔`,`, `q`↔`/`, `w`↔`'`; Russian `,`↔`б`, `.`↔`ю`, `[`↔`х`, `]`↔`ъ`, `;`↔`ж`, `'`↔`э`, `` ` ``↔`ё`, `/`↔`.`), Hebrew final-letter distributions, and typos/OOV names.
 - **Live mid-word, bilingual & `@mention` switching:**
@@ -69,7 +69,7 @@ Prebuilt installers for every OS are linked in [Quick Install](#quick-install) a
   brew install --cask retype
   ```
 - **Direct `.dmg` installer:** Open **`Retype-v<version>-macos-arm64.dmg`** (Apple Silicon M1–M4) or **`Retype-v<version>-macos-x64.dmg`** (Intel), drag **Retype** into **Applications**, and launch it in the menu bar.
-- **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Allow Anyway**, then grant **Accessibility** permission when prompted. If you use Hebrew layout switching, make sure your Hebrew input source is standard **Hebrew** or **Hebrew - PC** (not Hebrew - QWERTY).
+- **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Allow Anyway** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission when prompted. If you use Hebrew or Russian layout switching, make sure your input source is standard **Hebrew** / **Hebrew - PC** (not Hebrew - QWERTY) or **Russian** / **Russian - PC** (not Phonetic).
 - **Portable CLI archive:** `Retype-<version>-macos-{arm64,x64}.tar.gz` (`./retype run`).
 
 ### Windows (64-bit, no admin required)

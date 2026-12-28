@@ -29,7 +29,7 @@
     <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/alternatives/" />
     <meta
       name="description"
-      content="השוואה בין retype לבין הפוך על הפוך (LangOver), כוונתי (Kavanati), Punto Switcher, Unfumble ו-Boomkey. החלפת שפה אוטומטית במק, ווינדוס ולינוקס, חינמית, אופליין ובקוד פתוח MIT."
+      content="השוואה בין retype לבין הפוך על הפוך (LangOver), כוונתי (Kavanati), Punto Switcher, Caramba Switcher, Unfumble ו-Boomkey. החלפת שפה אוטומטית בין עברית/רוסית לאנגלית במק, ווינדוס ולינוקס, חינמית, אופליין ובקוד פתוח MIT."
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="he_IL" />
@@ -41,7 +41,7 @@
     />
     <meta
       property="og:description"
-      content="החלפת שפה אוטומטית במק, ווינדוס ולינוקס בלי Alt+Shift ובלי F10. תחליף חינמי, 100% אופליין ובקוד פתוח לכוונתי (Kavanati), הפוך על הפוך, Punto Switcher, Unfumble ו-Boomkey."
+      content="החלפת שפה אוטומטית בין עברית/רוסית לאנגלית במק, ווינדוס ולינוקס בלי Alt+Shift ובלי F10. תחליף חינמי, 100% אופליין ובקוד פתוח לכוונתי (Kavanati), הפוך על הפוך, Punto Switcher, Caramba Switcher, Unfumble ו-Boomkey."
     />
     <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
     <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
@@ -59,7 +59,7 @@
     />
     <meta
       name="twitter:description"
-      content="החלפת שפה אוטומטית במק, ווינדוס ולינוקס, חינמית, 100% מקומית ובקוד פתוח MIT."
+      content="החלפת שפה אוטומטית בין עברית/רוסית לאנגלית במק, ווינדוס ולינוקס, חינמית, 100% מקומית ובקוד פתוח MIT."
     />
     <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
     <meta
@@ -76,8 +76,8 @@
         "operatingSystem": "Linux, macOS, Windows",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
-        "inLanguage": "he",
-        "description": "הפוך על הפוך אוטומטי ותחליף חינמי בקוד פתוח (MIT) ל-Kavanati (כוונתי), Punto Switcher, Unfumble, Boomkey ו-LangOver. החלפת שפה אוטומטית בין עברית לאנגלית ותיקון שגיאות הקלדה ב-macOS, Windows ו-Linux.",
+        "inLanguage": ["he", "en", "ru"],
+        "description": "הפוך על הפוך אוטומטי ותחליף חינמי בקוד פתוח (MIT) ל-Kavanati (כוונתי), Punto Switcher, Caramba Switcher, Unfumble, Boomkey ו-LangOver. החלפת שפה אוטומטית בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית ותיקון שגיאות הקלדה באנגלית ב-macOS, Windows ו-Linux.",
         "downloadUrl": "https://github.com/uriva/retype/releases/latest",
         "codeRepository": "https://github.com/uriva/retype",
         "offers": {
@@ -110,10 +110,10 @@
           },
           {
             "@type": "Question",
-            "name": "למה לבחור ב-retype כתחליף ל-Punto Switcher, Unfumble או Boomkey?",
+            "name": "למה לבחור ב-retype כתחליף ל-Punto Switcher, Caramba Switcher, Unfumble או Boomkey?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Punto Switcher הוא כלי סגור שלא תומך בלינוקס וזמין במק רק בגרסה ישנה, בעוד Unfumble ו-Boomkey הם כלים סגורים בתשלום למק בלבד. retype פתוח בקוד פתוח MIT, חינמי לגמרי, רץ 100% אופליין על המחשב בקובץ Rust של כ-3 MB, ועובד בצורה זהה על מק, ווינדוס ולינוקס."
+              "text": "Punto Switcher הוא כלי סגור שלא תומך בלינוקס וזמין במק רק בגרסה ישנה, Caramba Switcher דורש מנוי בתשלום בלי לינוקס, ו-Unfumble ו-Boomkey הם כלים סגורים בתשלום למק בלבד. retype פתוח בקוד פתוח MIT, חינמי לגמרי, תומך בהחלפה אוטומטית בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית (פועל אוטומטית רק לשפות שמותקנות במערכת) ורץ 100% אופליין בקובץ Rust של כ-3 MB על מק, ווינדוס ולינוקס."
             }
           },
           {
@@ -121,7 +121,7 @@
             "name": "האם הכלי שולח הקלדות לענן או אוסף מידע?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "לא. כל הזיהוי, החלפת השפה ותיקון השגיאות רצים 100% מקומית ואופליין על המחשב שלכם ללא קריאות רשת ברקע וללא טלמטריה. בגלל שהקוד פתוח ברישיון MIT, כל אחד יכול לבדוק את הקוד ב-GitHub או לקמפל לבד."
+              "text": "לא. כל הזיהוי, החלפת השפה ותיקון השגיאות רצים 100% מקומית ואופליין על המחשב שלכם ללא קריאות רשת ברקע וללא טלמטריה (בדיקת עדכונים כבויה כברירת מחדל: ידנית עם retype update --check או באישור מפורש עם retype updates on). בגלל שהקוד פתוח ברישיון MIT, כל אחד יכול לבדוק את הקוד ב-GitHub או לקמפל לבד."
             }
           },
           {
@@ -129,7 +129,7 @@
             "name": "באילו מערכות הפעלה זה עובד?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "retype עובד במק (Apple Silicon ו-Intel עם קובץ .dmg), בווינדוס (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland ו-X11)."
+              "text": "retype עובד במק (Apple Silicon ו-Intel עם קובץ .dmg או Homebrew Cask: brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype), בווינדוס (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland ו-X11)."
             }
           },
           {
@@ -286,15 +286,23 @@
       .header-actions {
         display: inline-flex;
         align-items: center;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         gap: 0.35rem;
+      }
+
+      .lang-switcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1rem;
       }
 
       .lang-link {
         display: inline-flex;
         align-items: center;
-        padding: 0.25rem 0.55rem;
+        padding: 0.22rem 0.48rem;
         border-radius: 9999px;
-        font-size: 0.78rem;
+        font-size: 0.74rem;
         font-weight: 500;
         color: var(--text-muted);
         text-decoration: none;
@@ -304,6 +312,11 @@
       .lang-link:hover {
         color: var(--toggle-hover-text);
         background: var(--toggle-hover-bg);
+      }
+
+      .lang-link.active {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
       }
 
       .theme-toggle {
@@ -847,6 +860,7 @@
       }
 
       .quick-cmd-box {
+        grid-column: 1 / -1;
         display: flex;
         align-items: center;
         gap: 0.55rem;
@@ -1387,7 +1401,11 @@
         <div class="header-actions">
           <a class="lang-link" href="/he/">דף הבית</a>
           <a class="lang-link" href="/linux/">Linux</a>
-          <a class="lang-link" href="/alternatives/" hreflang="en" lang="en">EN</a>
+          <nav class="lang-switcher" aria-label="שפה">
+            <a class="lang-link" href="/alternatives/" hreflang="en" lang="en">EN</a>
+            <span class="lang-link active" aria-current="page" lang="he">עברית</span>
+            <a class="lang-link" href="/ru/" hreflang="ru" lang="ru">Русский</a>
+          </nav>
           <button
             id="theme-toggle"
             class="theme-toggle"
@@ -1441,7 +1459,7 @@
             <span class="eyebrow">השוואה וחלופות</span>
             <h1>הפוך על הפוך אוטומטי, חינמי ובקוד פתוח.</h1>
             <p class="sub">
-              מחפשים החלפת שפה אוטומטית למק, ווינדוס או לינוקס בלי ללחוץ על F10 או Alt+Shift? retype הוא תחליף חינמי ובקוד פתוח (MIT) לכוונתי (Kavanati), הפוך על הפוך (LangOver), Punto Switcher, Unfumble ו-Boomkey. רץ 100% אופליין בקובץ Rust של כ-3 MB ומתקן גם שגיאות הקלדה באנגלית.
+              מחפשים החלפת שפה אוטומטית למק, ווינדוס או לינוקס בלי ללחוץ על F10 או Alt+Shift? retype הוא תחליף חינמי ובקוד פתוח (MIT) לכוונתי (Kavanati), הפוך על הפוך (LangOver), Punto Switcher, Caramba Switcher, Unfumble ו-Boomkey. רץ 100% אופליין בקובץ Rust של כ-3 MB, מחליף אוטומטית בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית (רק לשפות שמותקנות אצלכם) ומתקן גם שגיאות הקלדה באנגלית.
             </p>
             <div class="actions">
               <a id="hero-download-btn" class="btn-primary" href="#download">
@@ -1581,11 +1599,16 @@
                     <span class="dl-btn-sub mono">macOS .dmg · x64</span>
                   </span>
                 </a>
+                <div class="quick-cmd-box">
+                  <span class="quick-cmd-prompt mono" aria-hidden="true">$</span>
+                  <code class="quick-cmd-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+                  <button class="quick-copy-btn" type="button">העתקה</button>
+                </div>
               </div>
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  פותחים את קובץ ה-<code>.dmg</code>, גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים (בלי טרמינל). בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> ואז מאשרים Accessibility.
+                  פותחים את קובץ ה-<code>.dmg</code> (או מתקינים עם Homebrew למעלה), גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בשורת התפריטים. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr /Applications/Retype.app</code>) ואז מאשרים Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>קוד פתוח MIT</span>
@@ -1641,8 +1664,8 @@
                   <td class="tool-name">retype <span class="badge-pill">MIT</span></td>
                   <td>Linux (Wayland ו-X11), macOS, Windows</td>
                   <td>כן (MIT, קוד Rust פתוח)</td>
-                  <td>100% מקומי ואופליין, ללא טלמטריה ברקע</td>
-                  <td>אוטומטי באמצע מילה + תיקון שגיאות באנגלית</td>
+                  <td>100% מקומי ואופליין, ללא קריאות רשת ברקע</td>
+                  <td>אוטומטי באמצע מילה (עברית/אנגלית ורוסית/אנגלית) + תיקון שגיאות באנגלית</td>
                   <td>חינם (ללא הגבלה)</td>
                 </tr>
                 <tr>
@@ -1670,6 +1693,14 @@
                   <td class="cell-muted">חינם (קוד סגור)</td>
                 </tr>
                 <tr>
+                  <td class="tool-name">Caramba Switcher</td>
+                  <td class="cell-muted">Windows, macOS (ללא Linux)</td>
+                  <td class="cell-muted">לא (קנייני)</td>
+                  <td class="cell-muted">מקומי, קוד סגור</td>
+                  <td class="cell-muted">אוטומטי תוך כדי הקלדה (מיקוד EN/RU)</td>
+                  <td class="cell-muted">מנוי בתשלום</td>
+                </tr>
+                <tr>
                   <td class="tool-name">Unfumble</td>
                   <td class="cell-muted">macOS 13+ בלבד (ללא Windows/Linux)</td>
                   <td class="cell-muted">לא</td>
@@ -1690,7 +1721,7 @@
           </div>
         </div>
         <p class="table-note">
-          הערת שפות: retype מתמקד כיום בהחלפה אוטומטית בין עברית לאנגלית ובתיקון שגיאות הקלדה באנגלית (עם סקריפטים פתוחים להוספת שפות נוספות). אם אתם צריכים מהקופסה רוסית, אוקראינית או ערבית על מק, Unfumble או Boomkey כבר כוללים שפות נוספות מובנות.
+          הערת שפות: retype כולל מהקופסה החלפה אוטומטית אופליין בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית (כל זוג מופעל אוטומטית רק כשהפריסה מותקנת במערכת ההפעלה) ובנוסף תיקון שגיאות הקלדה באנגלית, יחד עם סקריפטים פתוחים להוספת שפות נוספות. אם אתם צריכים מהקופסה אוקראינית או ערבית על מק, Unfumble או Boomkey כוללים שפות נוספות מובנות.
         </p>
 
         <div class="alt-grid">
@@ -1709,9 +1740,9 @@
           </article>
 
           <article class="alt-card">
-            <h3>תחליף ל-Punto Switcher למק וללינוקס</h3>
+            <h3>תחליף ל-Punto Switcher ו-Caramba Switcher למק וללינוקס</h3>
             <p>
-              Punto Switcher אף פעם לא תמך בלינוקס, הגרסה למק התיישנה, והקוד סגור כך שאי אפשר לוודא מה קורה עם ההקלדות שלכם. retype נכתב ב-Rust בקוד פתוח MIT ורץ מקומית על מק (Apple Silicon ו-Intel), ווינדוס ולינוקס.
+              Punto Switcher אף פעם לא תמך בלינוקס והגרסה למק התיישנה, ו-Caramba Switcher הוא כלי סגור בתשלום ללא לינוקס. retype נכתב ב-Rust בקוד פתוח MIT, תומך בהחלפה אוטומטית בין רוסית (ЙЦУКЕН) לאנגלית ובין עברית לאנגלית, ורץ מקומית על מק (קובץ <code>.dmg</code> או Homebrew Cask), ווינדוס ולינוקס. ראו גם את <a href="/ru/" hreflang="ru" lang="ru">העמוד ברוסית</a>.
             </p>
           </article>
 
@@ -1753,13 +1784,13 @@
 
           <details class="faq-item">
             <summary>
-              <span>למה לבחור ב-retype כתחליף ל-Punto Switcher, Unfumble או Boomkey?</span>
+              <span>למה לבחור ב-retype כתחליף ל-Punto Switcher, Caramba Switcher, Unfumble או Boomkey?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Punto Switcher הוא כלי סגור שלא תומך בלינוקס וזמין במק רק בגרסה ישנה, בעוד Unfumble ו-Boomkey הם כלים סגורים בתשלום למק בלבד. retype פתוח בקוד פתוח MIT, חינמי לגמרי, רץ 100% אופליין על המחשב בקובץ Rust של כ-3 MB, ועובד בצורה זהה על מק, ווינדוס ולינוקס.
+              Punto Switcher הוא כלי סגור שלא תומך בלינוקס וזמין במק רק בגרסה ישנה, Caramba Switcher דורש מנוי בתשלום בלי לינוקס, ו-Unfumble ו-Boomkey הם כלים סגורים בתשלום למק בלבד. retype פתוח בקוד פתוח MIT, חינמי לגמרי, תומך בהחלפה אוטומטית בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית (רק לשפות שמותקנות במערכת) ורץ 100% אופליין בקובץ Rust של כ-3 MB על מק, ווינדוס ולינוקס.
             </p>
           </details>
 
@@ -1771,7 +1802,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              לא. כל הזיהוי, החלפת השפה ותיקון השגיאות רצים 100% מקומית ואופליין על המחשב שלכם ללא קריאות רשת ברקע וללא טלמטריה. בגלל שהקוד פתוח ברישיון MIT, כל אחד יכול לבדוק את הקוד ב-GitHub או לקמפל לבד. פרטים מלאים ב-<a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              לא. כל הזיהוי, החלפת השפה ותיקון השגיאות רצים 100% מקומית ואופליין על המחשב שלכם ללא קריאות רשת ברקע וללא טלמטריה (בדיקת עדכונים כבויה כברירת מחדל: ידנית עם <code>retype update --check</code> או באישור מפורש עם <code>retype updates on</code>). בגלל שהקוד פתוח ברישיון MIT, כל אחד יכול לבדוק את הקוד ב-GitHub או לקמפל לבד. פרטים מלאים ב-<a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
             </p>
           </details>
 
@@ -1783,7 +1814,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              retype עובד במק (Apple Silicon ו-Intel עם קובץ <code>.dmg</code>), בווינדוס (קובץ התקנה <code>Setup.exe</code> ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת <code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland ו-X11).
+              retype עובד במק (Apple Silicon ו-Intel עם קובץ <code>.dmg</code> או Homebrew Cask: <code>brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>), בווינדוס (קובץ התקנה <code>Setup.exe</code> ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת <code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland ו-X11).
             </p>
           </details>
 
@@ -1806,6 +1837,7 @@
         <div class="footer-links">
           <a href="/he/">דף הבית</a>
           <a href="/alternatives/" hreflang="en" lang="en">English</a>
+          <a href="/ru/" hreflang="ru" lang="ru">Русский</a>
           <a href="/linux/">Linux</a>
           <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
           <a href="https://github.com/uriva/retype" target="_blank" rel="noopener noreferrer">github.com/uriva/retype</a>
@@ -1905,12 +1937,13 @@
               ],
             },
           ],
+          quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           firstOpenHtml:
-            "פותחים את קובץ ה-<code>.dmg</code>, גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים (בלי טרמינל). בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> ואז מאשרים Accessibility.",
+            "פותחים את קובץ ה-<code>.dmg</code> (או מתקינים עם Homebrew למעלה), גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בשורת התפריטים. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr /Applications/Retype.app</code>) ואז מאשרים Accessibility.",
           firstOpenFallbackHtml:
             "מחלצים ומריצים <code>./retype run</code>. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr /Applications/Retype.app</code>) ואז מאשרים Accessibility.",
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד או בעברית + אנגלית.",
+          note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד, בעברית + אנגלית או ברוסית (ЙЦУКЕН) + אנגלית. למשתמשי Homebrew: עדכון עם brew upgrade --cask retype.",
         },
         windows: {
           heroLabel: "הורדה ל-Windows",
@@ -2040,7 +2073,7 @@
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+          "dl-grid" + (buttons.length <= 1 ? " single" : "");
         const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
@@ -2273,8 +2306,10 @@
             idleTrace: "רץ מקומית בדפדפן · ללא שליחה לרשת",
             idleStatus: "הדגמה מקומית",
             midWordHe: "אמצע מילה → עברית",
+            midWordRu: "אמצע מילה → רוסית",
             midWordEn: "אמצע מילה → אנגלית",
             switchedHe: "הוחלף לעברית",
+            switchedRu: "הוחלף לרוסית",
             switchedEn: "הוחלף לאנגלית",
             fixedTypo: "תוקנה שגיאה",
             revertedStatus: "בוטל",

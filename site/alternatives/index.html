@@ -20,7 +20,7 @@
         } catch (e) {}
       })();
     </script>
-    <title>retype: Punto Switcher, Kavanati &amp; Unfumble alternative for Linux, macOS &amp; Windows</title>
+    <title>retype: Punto Switcher, Caramba Switcher, Kavanati &amp; Unfumble alternative for Linux, macOS &amp; Windows</title>
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="canonical" href="https://retype.uriv.me/alternatives/" />
@@ -29,18 +29,18 @@
     <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/alternatives/" />
     <meta
       name="description"
-      content="Compare retype against Punto Switcher, Kavanati, Unfumble, Boomkey, and LangOver. Free, MIT open-source, 100% offline tool to fix wrong keyboard layouts automatically on Linux, macOS, and Windows."
+      content="Compare retype against Punto Switcher, Caramba Switcher, Kavanati, Unfumble, Boomkey, and LangOver. Free, MIT open-source, 100% offline English/Hebrew and English/Russian keyboard switcher on Linux, macOS, and Windows."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://retype.uriv.me/alternatives/" />
     <meta property="og:site_name" content="retype" />
     <meta
       property="og:title"
-      content="retype: Punto Switcher, Kavanati &amp; Unfumble alternative for Linux, macOS &amp; Windows"
+      content="retype: Punto Switcher, Caramba Switcher, Kavanati &amp; Unfumble alternative for Linux, macOS &amp; Windows"
     />
     <meta
       property="og:description"
-      content="Free, MIT open-source, 100% local alternative to Punto Switcher, Kavanati, Unfumble, Boomkey, and LangOver. Fixes wrong keyboard layouts automatically on Linux, macOS, and Windows."
+      content="Free, MIT open-source, 100% local alternative to Punto Switcher, Caramba Switcher, Kavanati, Unfumble, Boomkey, and LangOver. Fixes wrong English/Hebrew and English/Russian keyboard layouts automatically on Linux, macOS, and Windows."
     />
     <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
     <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
@@ -54,11 +54,11 @@
     <meta name="twitter:card" content="summary_large_image" />
     <meta
       name="twitter:title"
-      content="retype: Punto Switcher, Kavanati &amp; Unfumble alternative for Linux, macOS &amp; Windows"
+      content="retype: Punto Switcher, Caramba Switcher, Kavanati &amp; Unfumble alternative for Linux, macOS &amp; Windows"
     />
     <meta
       name="twitter:description"
-      content="Free, MIT open-source, 100% local alternative to Punto Switcher, Kavanati, Unfumble, Boomkey, and LangOver on Linux, macOS, and Windows."
+      content="Free, MIT open-source, 100% local alternative to Punto Switcher, Caramba Switcher, Kavanati, Unfumble, Boomkey, and LangOver on Linux, macOS, and Windows."
     />
     <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
     <meta
@@ -75,8 +75,8 @@
         "operatingSystem": "Linux, macOS, Windows",
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
-        "inLanguage": ["en", "he"],
-        "description": "Free, MIT open-source, 100% local alternative to Punto Switcher, Kavanati, Unfumble, Boomkey, and LangOver. Fixes wrong English/Hebrew keyboard layouts automatically and corrects English typos on Linux, macOS, and Windows.",
+        "inLanguage": ["en", "he", "ru"],
+        "description": "Free, MIT open-source, 100% local alternative to Punto Switcher, Caramba Switcher, Kavanati, Unfumble, Boomkey, and LangOver. Fixes wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically and corrects English typos on Linux, macOS, and Windows.",
         "downloadUrl": "https://github.com/uriva/retype/releases/latest",
         "codeRepository": "https://github.com/uriva/retype",
         "offers": {
@@ -96,7 +96,7 @@
             "name": "What is the best open-source Punto Switcher alternative for Mac and Linux?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "retype is a free, MIT open-source alternative to Punto Switcher that runs natively on Linux (Wayland and X11), macOS (Apple Silicon and Intel), and Windows. It detects wrong English/Hebrew keyboard layouts automatically mid-word and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry."
+              "text": "retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland and X11), macOS (Apple Silicon and Intel, via .dmg or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry."
             }
           },
           {
@@ -112,7 +112,7 @@
             "name": "How does retype compare to Unfumble and Boomkey?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Unfumble and Boomkey are proprietary macOS-only apps that require a paid license after a trial or daily cap, though they support additional scripts like Cyrillic and Arabic out of the box. retype is free, MIT open source, works across Linux, macOS, and Windows, focuses on English/Hebrew automatic switching plus contextual English typo autocorrect, and lets you audit every line of code on GitHub."
+              "text": "Unfumble and Boomkey are proprietary macOS-only apps that require a paid license after a trial or daily cap, though they support additional scripts like Ukrainian or Arabic out of the box. retype is free, MIT open source, works across Linux, macOS, and Windows, supports automatic English/Hebrew and English/Russian (ЙЦУКЕН) layout switching (automatically active only when installed on your OS) plus contextual English typo autocorrect, and lets you audit every line of code on GitHub."
             }
           },
           {
@@ -128,7 +128,7 @@
             "name": "Why does open source matter for a keyboard layout switcher?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Any tool that fixes wrong keyboard layouts must listen to keystrokes on your system. With closed-source switchers you have to take privacy claims on trust. retype is MIT open source, runs small local neural models completely offline with zero background telemetry, and can be audited or compiled from source on GitHub."
+              "text": "Any tool that fixes wrong keyboard layouts must listen to keystrokes on your system. With closed-source switchers you have to take privacy claims on trust. retype is MIT open source, runs small local neural models completely offline with zero background network calls by default (update checks are manual via retype update --check or opt-in via retype updates on), and can be audited or compiled from source on GitHub."
             }
           },
           {
@@ -284,15 +284,23 @@
       .header-actions {
         display: inline-flex;
         align-items: center;
+        flex-wrap: wrap;
+        justify-content: flex-end;
         gap: 0.35rem;
+      }
+
+      .lang-switcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1rem;
       }
 
       .lang-link {
         display: inline-flex;
         align-items: center;
-        padding: 0.25rem 0.55rem;
+        padding: 0.22rem 0.48rem;
         border-radius: 9999px;
-        font-size: 0.76rem;
+        font-size: 0.74rem;
         font-weight: 500;
         color: var(--text-muted);
         text-decoration: none;
@@ -302,6 +310,11 @@
       .lang-link:hover {
         color: var(--toggle-hover-text);
         background: var(--toggle-hover-bg);
+      }
+
+      .lang-link.active {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
       }
 
       .theme-toggle {
@@ -839,6 +852,7 @@
       }
 
       .quick-cmd-box {
+        grid-column: 1 / -1;
         display: flex;
         align-items: center;
         gap: 0.55rem;
@@ -1372,7 +1386,11 @@
         <div class="header-actions">
           <a class="lang-link" href="/">Home</a>
           <a class="lang-link" href="/linux/">Linux</a>
-          <a class="lang-link" href="/he/alternatives/" hreflang="he" lang="he">עברית</a>
+          <nav class="lang-switcher" aria-label="Language">
+            <span class="lang-link active" aria-current="page" lang="en">EN</span>
+            <a class="lang-link" href="/he/alternatives/" hreflang="he" lang="he">עברית</a>
+            <a class="lang-link" href="/ru/" hreflang="ru" lang="ru">Русский</a>
+          </nav>
           <button
             id="theme-toggle"
             class="theme-toggle"
@@ -1424,9 +1442,9 @@
         <div class="col-left">
           <section class="hero">
             <span class="eyebrow mono">Comparison &amp; Alternatives</span>
-            <h1>Open-source alternative to Punto Switcher, Kavanati, Unfumble &amp; Boomkey.</h1>
+            <h1>Open-source alternative to Punto Switcher, Caramba Switcher, Kavanati &amp; Unfumble.</h1>
             <p class="sub">
-              Fix wrong keyboard layouts automatically as you type on Linux, macOS, and Windows. retype is a free, MIT open-source Rust utility (~3 MB, &lt;1ms per word) that runs 100% locally offline with zero background telemetry, switching English and Hebrew mid-word while also fixing English typos in context.
+              Fix wrong keyboard layouts automatically as you type on Linux, macOS, and Windows. retype is a free, MIT open-source Rust utility (~3 MB, &lt;1ms per word) that runs 100% locally offline with zero background network calls by default, switching English/Hebrew and English/Russian (ЙЦУКЕН) mid-word (automatically active only when each layout is installed on your OS) while also fixing English typos in context.
             </p>
             <div class="actions">
               <a id="hero-download-btn" class="btn-primary" href="#download">
@@ -1492,14 +1510,14 @@
                 autocomplete="off"
                 autocorrect="off"
                 autocapitalize="off"
-                placeholder='Type "akuo", "יקךךם", or "becuase." (switches mid-word or on Space/punctuation)…'
+                placeholder='Type "akuo", "ghbdtn", "יקךךם", or "becuase." (switches mid-word or on Space/punctuation)…'
               ></textarea>
 
               <div class="try-chips-row" aria-label="One-click examples">
                 <button class="try-chip" type="button" data-sample="akuo ">Try <code>akuo </code></button>
+                <button class="try-chip" type="button" data-sample="ghbdtn ">Try <code>ghbdtn </code></button>
                 <button class="try-chip" type="button" data-sample="יקךךם ">Try <code>יקךךם </code></button>
                 <button class="try-chip" type="button" data-sample="becuase ">Try <code>becuase </code></button>
-                <button class="try-chip" type="button" data-sample="definately wroks ">Try <code>definately wroks </code></button>
                 <button id="try-clear-btn" class="try-clear-btn" type="button" hidden>Clear</button>
               </div>
 
@@ -1566,11 +1584,16 @@
                     <span class="dl-btn-sub mono">macOS .dmg · x64</span>
                   </span>
                 </a>
+                <div class="quick-cmd-box">
+                  <span class="quick-cmd-prompt mono" aria-hidden="true">$</span>
+                  <code class="quick-cmd-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+                  <button class="quick-copy-btn" type="button">Copy</button>
+                </div>
               </div>
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Open the <code>.dmg</code>, drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar (no terminal needed). Because this early release is not Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong>, then allow Accessibility.
+                  Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release is not Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>), then allow Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>MIT open source</span>
@@ -1626,8 +1649,8 @@
                   <td class="tool-name">retype <span class="badge-pill">MIT</span></td>
                   <td>Linux (Wayland &amp; X11), macOS, Windows</td>
                   <td>Yes (MIT, auditable Rust)</td>
-                  <td>100% local &amp; offline, zero background telemetry</td>
-                  <td>Automatic live mid-word + contextual English autocorrect</td>
+                  <td>100% local &amp; offline, zero background network calls by default</td>
+                  <td>Automatic live mid-word (EN/HE &amp; EN/RU ЙЦУКЕН) + contextual English autocorrect</td>
                   <td>Free (unlimited)</td>
                 </tr>
                 <tr>
@@ -1637,6 +1660,14 @@
                   <td class="cell-muted">Local, closed source</td>
                   <td class="cell-muted">Automatic as-you-type (EN/RU focus)</td>
                   <td class="cell-muted">Free (proprietary)</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">Caramba Switcher</td>
+                  <td class="cell-muted">Windows, macOS (no Linux)</td>
+                  <td class="cell-muted">No (proprietary)</td>
+                  <td class="cell-muted">Local, closed source</td>
+                  <td class="cell-muted">Automatic as-you-type (EN/RU focus)</td>
+                  <td class="cell-muted">Paid subscription</td>
                 </tr>
                 <tr>
                   <td class="tool-name">Kavanati (כוונתי)</td>
@@ -1675,14 +1706,14 @@
           </div>
         </div>
         <p class="table-note">
-          Language note: retype focuses today on English/Hebrew automatic layout switching plus English-only contextual typo autocorrect (with open-source training scripts for adding more layouts). If you need built-in Russian, Ukrainian, or Arabic out of the box on macOS, tools like Unfumble or Boomkey currently ship those pairs directly.
+          Language note: retype ships built-in offline English/Hebrew and English/Russian (ЙЦУКЕН) automatic layout switching (each activates automatically only when that layout is installed on your OS) plus English-only contextual typo autocorrect, with open-source training scripts for adding more layouts. If you need Ukrainian, Arabic, or Greek out of the box on macOS today, tools like Unfumble or Boomkey currently include those additional scripts.
         </p>
 
         <div class="alt-grid">
           <article class="alt-card">
-            <h3>Punto Switcher alternative for Mac &amp; Linux</h3>
+            <h3>Punto Switcher &amp; Caramba Switcher alternative for Mac &amp; Linux</h3>
             <p>
-              Punto Switcher never shipped a native Linux version, its macOS support has lagged behind Apple Silicon releases, and its binary is closed source. retype gives you automatic as-you-type layout fixing on <a href="/linux/">Linux (Wayland &amp; X11)</a>, Apple Silicon and Intel Macs, and Windows, compiled from open-source Rust you can inspect yourself.
+              Punto Switcher never shipped a native Linux version, its macOS builds have lagged behind Apple Silicon, and Caramba Switcher requires a paid subscription with closed source. retype gives you automatic offline English/Russian (ЙЦУКЕН, e.g. <code>ghbdtn</code> &rarr; <code>привет</code>, <code>руддщ</code> &rarr; <code>hello</code>) and English/Hebrew switching on <a href="/linux/">Linux (Wayland &amp; X11)</a>, macOS (<code>.dmg</code> or Homebrew Cask), and Windows. See also the <a href="/ru/" hreflang="ru" lang="ru">Russian page</a>.
             </p>
           </article>
 
@@ -1720,7 +1751,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              retype is a free, MIT open-source alternative to Punto Switcher that runs natively on Linux (Wayland and X11), macOS (Apple Silicon and Intel), and Windows. It detects wrong English/Hebrew keyboard layouts automatically mid-word and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry.
+              retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland and X11), macOS (Apple Silicon and Intel, via <code>.dmg</code> or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry.
             </p>
           </details>
 
@@ -1744,7 +1775,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Unfumble and Boomkey are proprietary macOS-only apps that require a paid license after a trial or daily cap, though they support additional scripts like Cyrillic and Arabic out of the box. retype is free, MIT open source, works across Linux, macOS, and Windows, focuses on English/Hebrew automatic switching plus contextual English typo autocorrect, and lets you audit every line of code on GitHub.
+              Unfumble and Boomkey are proprietary macOS-only apps that require a paid license after a trial or daily cap, though they support additional scripts like Ukrainian or Arabic out of the box. retype is free, MIT open source, works across Linux, macOS, and Windows, supports automatic English/Hebrew and English/Russian (ЙЦУКЕН) layout switching (automatically active only when installed on your OS) plus contextual English typo autocorrect, and lets you audit every line of code on GitHub.
             </p>
           </details>
 
@@ -1768,7 +1799,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Any tool that fixes wrong keyboard layouts must listen to keystrokes on your system. With closed-source switchers you have to take privacy claims on trust. retype is MIT open source, runs small local neural models completely offline with zero background telemetry, and can be audited or compiled from source on GitHub. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              Any tool that fixes wrong keyboard layouts must listen to keystrokes on your system. With closed-source switchers you have to take privacy claims on trust. retype is MIT open source, runs small local neural models completely offline with zero background network calls by default (update checks are manual via <code>retype update --check</code> or opt-in via <code>retype updates on</code>), and can be audited or compiled from source on GitHub. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
             </p>
           </details>
 
@@ -1792,6 +1823,7 @@
           <a href="/">Home</a>
           <a href="/linux/">Linux</a>
           <a href="/he/alternatives/" hreflang="he" lang="he">עברית</a>
+          <a href="/ru/" hreflang="ru" lang="ru">Русский</a>
           <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
           <a href="https://github.com/uriva/retype" target="_blank" rel="noopener noreferrer">github.com/uriva/retype</a>
         </div>
@@ -1890,12 +1922,13 @@
               ],
             },
           ],
+          quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           firstOpenHtml:
-            "Open the <code>.dmg</code>, drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar (no terminal needed). Because this early release is not Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong>, then allow Accessibility.",
+            "Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release is not Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>), then allow Accessibility.",
           firstOpenFallbackHtml:
             "Extract and run <code>./retype run</code>. Because this early release is not Apple-signed yet, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>), then allow Accessibility.",
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "Native Rust binary (CoreGraphics + Carbon TIS). Works with English alone or English + Hebrew.",
+          note: "Native Rust binary (CoreGraphics + Carbon TIS). Works with English alone, English + Hebrew, or English + Russian (ЙЦУКЕН). Homebrew users can upgrade with brew upgrade --cask retype.",
         },
         windows: {
           heroLabel: "Download for Windows",
@@ -2026,7 +2059,7 @@
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+          "dl-grid" + (buttons.length <= 1 ? " single" : "");
         const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
@@ -2259,8 +2292,10 @@
             idleTrace: "Runs locally in your browser · zero network calls",
             idleStatus: "local sandbox",
             midWordHe: "mid-word → HE",
+            midWordRu: "mid-word → RU",
             midWordEn: "mid-word → EN",
             switchedHe: "switched → HE",
+            switchedRu: "switched → RU",
             switchedEn: "switched → EN",
             fixedTypo: "fixed typo",
             revertedStatus: "undone",
