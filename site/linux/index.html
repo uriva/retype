@@ -1,0 +1,2021 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("retype-theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = saved === "dark" || (saved !== "light" && prefersDark);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        } catch (e) {}
+      })();
+    </script>
+    <title>retype for Linux: Fix wrong keyboard layout &amp; offline autocorrect on Wayland and X11</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://retype.uriv.me/linux/" />
+    <meta
+      name="description"
+      content="Fix wrong keyboard layouts automatically on Ubuntu GNOME Wayland and X11 plus offline desktop autocorrect for Linux. Native Rust evdev/uinput binary, MIT open source, .deb and one-line installer."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://retype.uriv.me/linux/" />
+    <meta property="og:site_name" content="retype" />
+    <meta
+      property="og:title"
+      content="retype for Linux: Fix wrong keyboard layout &amp; offline autocorrect on Wayland and X11"
+    />
+    <meta
+      property="og:description"
+      content="Auto switch keyboard layout on Ubuntu GNOME Wayland and X11 plus 100% offline desktop autocorrect for Linux. Native Rust evdev/uinput binary with .deb package and one-line installer."
+    />
+    <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="retype for Linux: Native Wayland and X11 automatic keyboard switching and offline autocorrect via evdev and uinput."
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="retype for Linux: Fix wrong keyboard layout &amp; offline autocorrect on Wayland and X11"
+    />
+    <meta
+      name="twitter:description"
+      content="Auto switch keyboard layout on Ubuntu GNOME Wayland and X11 plus offline autocorrect for Linux desktop. Free, MIT open-source Rust binary."
+    />
+    <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta
+      name="twitter:image:alt"
+      content="retype for Linux: Native Wayland and X11 automatic keyboard switching and offline autocorrect via evdev and uinput."
+    />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "SoftwareApplication",
+        "name": "retype for Linux",
+        "url": "https://retype.uriv.me/linux/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Linux (Ubuntu, Debian, Fedora, Arch, Wayland, X11)",
+        "license": "https://opensource.org/licenses/MIT",
+        "isAccessibleForFree": true,
+        "inLanguage": ["en", "he"],
+        "description": "Free, MIT open-source, 100% offline Linux desktop autocorrect and automatic keyboard layout switcher that works natively on GNOME Wayland and X11 via evdev, uinput, and IBus.",
+        "downloadUrl": "https://github.com/uriva/retype/releases/latest",
+        "codeRepository": "https://github.com/uriva/retype",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "How does retype work on Ubuntu GNOME Wayland when xdotool fails?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Wayland isolates application windows so X11 tools like xdotool and xkb-switch cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux evdev (EVIOCGRAB) to uinput pass-through paired with live IBus layout switching, so it works consistently on both Wayland and X11 without race conditions."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does retype need root privileges to run on Linux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. During installation, either the .deb package or install.sh adds a scoped udev rule (70-retype.rules) granting your active desktop session access to keyboard evdev devices and /dev/uinput. The retype daemon runs as an unprivileged systemd user service (retype.service) with no root daemon and no logout required."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Can I use retype as an offline English autocorrect on Linux without Hebrew?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. If you only have an English keyboard layout installed, retype runs out of the box as a 100% offline Linux desktop autocorrect (~3 MB Rust binary, under 1ms per word) that fixes physical key swaps, spelling slips, and context errors across browsers, Electron apps, and editors while leaving terminal code, URLs, and slang untouched."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does it fix Ctrl+C and Ctrl+V when my Linux keyboard is in Hebrew?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Yes. In Linux pass-through mode, retype detects Ctrl+c, Ctrl+v, Ctrl+x chord shortcuts, Ctrl+Shift+C, and Alt shortcuts typed on a Hebrew layout and switches to Latin before the application sees the shortcut, leaving Super and navigation shortcuts untouched."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I install or uninstall retype on Ubuntu, Debian, Fedora, or Arch?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "On Ubuntu and Debian, download the .deb package and open it in Software Center or run sudo apt install ./retype_<version>_amd64.deb (remove with sudo apt remove retype). On Fedora, Arch, or any 64-bit Linux distro, run curl -fsSL https://retype.uriv.me/install.sh | sh (uninstall with curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does retype send my Linux keystrokes over the network?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. Normal typing, layout switching, and autocorrect run 100% locally and offline with zero background network calls or telemetry. Keystrokes stay only in a short in-memory buffer. You can also test the models completely offline before enabling permissions with retype test \"definately wroks teh akuo\"."
+            }
+          }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #ffffff;
+        --surface-subtle: #fafafa;
+        --surface-hover: #fafafa;
+        --pill-subtle-bg: #f5f5f5;
+        --text: #0a0a0a;
+        --heading: #0a0a0a;
+        --text-sub: #525252;
+        --text-muted: #737373;
+        --text-faint: #a3a3a3;
+        --text-code: #404040;
+        --text-cmd: #171717;
+        --border: #e5e5e5;
+        --border-subtle: #f2f2f2;
+        --border-hover: #a3a3a3;
+        --invert-bg: #0a0a0a;
+        --invert-bg-hover: #262626;
+        --invert-text: #ffffff;
+        --toggle-hover-bg: #f5f5f5;
+        --toggle-hover-text: #0a0a0a;
+        --footer-link-hover: #404040;
+        --highlight-ring: rgba(10, 10, 10, 0.08);
+      }
+
+      html.dark {
+        --bg: #0a0a0a;
+        --surface: #111111;
+        --surface-subtle: #141414;
+        --surface-hover: #1c1c1c;
+        --pill-subtle-bg: #1c1c1c;
+        --text: #f5f5f5;
+        --heading: #ffffff;
+        --text-sub: #a3a3a3;
+        --text-muted: #a3a3a3;
+        --text-faint: #737373;
+        --text-code: #d4d4d4;
+        --text-cmd: #e5e5e5;
+        --border: #262626;
+        --border-subtle: rgba(38, 38, 38, 0.85);
+        --border-hover: #525252;
+        --invert-bg: #ffffff;
+        --invert-bg-hover: #e5e5e5;
+        --invert-text: #0a0a0a;
+        --toggle-hover-bg: #171717;
+        --toggle-hover-text: #ffffff;
+        --footer-link-hover: #e5e5e5;
+        --highlight-ring: rgba(255, 255, 255, 0.12);
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "DM Sans", -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      html.theme-switching *,
+      html.theme-switching *::before,
+      html.theme-switching *::after {
+        transition: none !important;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      summary:focus-visible {
+        outline: 2px solid var(--invert-bg);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      }
+
+      .page {
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 38rem;
+        margin: 0 auto;
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+      }
+
+      header.wrap {
+        padding-top: 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+        color: var(--text);
+      }
+
+      .brand-mark {
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 5px;
+      }
+
+      html.dark .brand-mark {
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+      }
+
+      .brand-name {
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+      }
+
+      .lang-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.25rem 0.55rem;
+        border-radius: 9999px;
+        font-size: 0.76rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .lang-link:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .theme-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.375rem;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: #a3a3a3;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .theme-toggle:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .theme-toggle .icon-sun {
+        display: none;
+      }
+
+      .theme-toggle .icon-moon {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-sun {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-moon {
+        display: none;
+      }
+
+      main.wrap {
+        flex: 1;
+        padding-top: 2rem;
+        padding-bottom: 1.75rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+
+      .col-left,
+      .col-right {
+        display: contents;
+      }
+
+      .hero {
+        order: 1;
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      .card {
+        order: 2;
+      }
+
+      .install-card {
+        order: 3;
+      }
+
+      .pill-facts {
+        order: 4;
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 0.5rem;
+      }
+
+      @media (max-width: 480px) {
+        .pill-facts {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      .fact-item {
+        padding: 0.58rem 0.8rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        font-size: 0.77rem;
+        line-height: 1.45;
+        color: var(--text-sub);
+      }
+
+      .fact-item strong {
+        display: block;
+        color: var(--heading);
+        font-size: 0.79rem;
+        font-weight: 600;
+        margin-bottom: 0.12rem;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        width: fit-content;
+        padding: 0.22rem 0.62rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        color: var(--text-muted);
+        font-size: 0.71rem;
+        font-weight: 500;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.95rem, 5.5vw, 2.65rem);
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 1.09;
+        color: var(--heading);
+      }
+
+      .sub {
+        margin: 0;
+        font-size: 0.94rem;
+        line-height: 1.58;
+        color: var(--text-sub);
+        max-width: 33rem;
+      }
+
+      .sub code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.82rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .actions {
+        display: flex;
+        align-items: center;
+        gap: 0.7rem;
+        flex-wrap: wrap;
+        padding-top: 0.2rem;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.68rem 1.35rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        text-decoration: none;
+        font-size: 0.875rem;
+        font-weight: 500;
+        transition: background 0.15s ease;
+      }
+
+      .btn-primary:hover {
+        background: var(--invert-bg-hover);
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.68rem 1.15rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+        font-size: 0.875rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      /* Interactive Try-it card */
+      .card {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .card-head {
+        padding: 0.58rem 1rem;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        font-size: 0.75rem;
+        color: var(--text-faint);
+      }
+
+      .head-left {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+      }
+
+      .layout-pill {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        min-width: 2.1rem;
+        padding: 0.15rem 0.45rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-size: 0.6875rem;
+        font-weight: 500;
+        letter-spacing: 0.03em;
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+      }
+
+      .layout-pill.flash {
+        transform: scale(1.12);
+      }
+
+      .head-status {
+        color: var(--text-muted);
+      }
+
+      .head-tag {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        background: var(--pill-subtle-bg);
+        padding: 0.16rem 0.5rem;
+        border-radius: 9999px;
+      }
+
+      .demo-body {
+        padding: 0.95rem 1.15rem 0.95rem;
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.65rem;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      .try-input {
+        width: 100%;
+        min-height: 4.1rem;
+        padding: 0.65rem 0.78rem;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        background: var(--surface-subtle);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 1.02rem;
+        line-height: 1.55;
+        letter-spacing: -0.01em;
+        resize: none;
+        transition: border-color 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .try-input::placeholder {
+        color: var(--text-faint);
+        font-size: 0.9rem;
+      }
+
+      .try-input:focus {
+        outline: none;
+        border-color: var(--invert-bg);
+        box-shadow: 0 0 0 3px var(--highlight-ring);
+      }
+
+      .try-chips-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.38rem;
+      }
+
+      .try-chip {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        padding: 0.24rem 0.56rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .try-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .try-chip code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        color: var(--text-code);
+      }
+
+      .try-clear-btn {
+        margin-left: auto;
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.71rem;
+        padding: 0.2rem 0.4rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .try-clear-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .trace-bar {
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        min-height: 1.65rem;
+      }
+
+      .trace-event {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .trace-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-shrink: 0;
+      }
+
+      .trace-undo-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.68rem;
+        font-weight: 500;
+        padding: 0.1rem 0.45rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .trace-undo-btn:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .trace-pill {
+        flex-shrink: 0;
+        color: var(--text);
+        background: var(--pill-subtle-bg);
+        padding: 0.12rem 0.45rem;
+        border-radius: 6px;
+        font-weight: 500;
+      }
+
+      [hidden] {
+        display: none !important;
+      }
+
+      /* Linux install card */
+      .install-card {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+        transition: border-color 0.25s ease, box-shadow 0.25s ease;
+      }
+
+      .install-card.highlight {
+        border-color: var(--invert-bg);
+        box-shadow: 0 0 0 3px var(--highlight-ring);
+      }
+
+      .os-tabs {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.55rem 0.9rem;
+        border-bottom: 1px solid var(--border-subtle);
+        gap: 0.5rem;
+      }
+
+      .install-card-label {
+        font-size: 0.76rem;
+        font-weight: 600;
+        color: var(--heading);
+      }
+
+      .version-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.25rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        background: var(--pill-subtle-bg);
+        padding: 0.2rem 0.52rem;
+        border-radius: 9999px;
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+        flex-shrink: 0;
+      }
+
+      .version-pill:hover {
+        color: var(--heading);
+      }
+
+      .download-body {
+        padding: 0.9rem 1rem 0.85rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.72rem;
+      }
+
+      .dl-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.55rem;
+      }
+
+      .dl-btn {
+        display: flex;
+        align-items: center;
+        gap: 0.62rem;
+        padding: 0.62rem 0.85rem;
+        border-radius: 11px;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+        min-width: 0;
+      }
+
+      .dl-btn-primary {
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        border: 1px solid var(--invert-bg);
+      }
+
+      .dl-btn-primary:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .dl-btn-icon {
+        flex-shrink: 0;
+      }
+
+      .dl-btn-text {
+        display: flex;
+        flex-direction: column;
+        gap: 0.12rem;
+        min-width: 0;
+      }
+
+      .dl-btn-title {
+        font-size: 0.82rem;
+        font-weight: 500;
+        line-height: 1.2;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .dl-btn-sub {
+        font-size: 0.68rem;
+        line-height: 1.2;
+        opacity: 0.72;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .quick-cmd-box {
+        display: flex;
+        align-items: center;
+        gap: 0.55rem;
+        padding: 0.45rem 0.5rem 0.45rem 0.85rem;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        min-width: 0;
+      }
+
+      .quick-cmd-prompt {
+        color: var(--text-faint);
+        font-size: 0.76rem;
+        user-select: none;
+        flex-shrink: 0;
+      }
+
+      .quick-cmd-code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.76rem;
+        line-height: 1.4;
+        color: var(--text-code);
+        scrollbar-width: none;
+      }
+
+      .quick-cmd-code::-webkit-scrollbar {
+        display: none;
+      }
+
+      .quick-copy-btn {
+        flex-shrink: 0;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.42rem 0.78rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .quick-copy-btn:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .dl-disclosure {
+        padding-top: 0.65rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 0.42rem;
+      }
+
+      .first-open-note {
+        margin: 0;
+        font-size: 0.73rem;
+        line-height: 1.5;
+        color: var(--text-sub);
+      }
+
+      .first-open-note code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .trust-line {
+        font-size: 0.7rem;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+
+      .trust-line a {
+        color: var(--text-sub);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      .trust-line a:hover {
+        color: var(--heading);
+      }
+
+      details.source-details {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      details.source-details > summary {
+        list-style: none;
+      }
+
+      details.source-details > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .details-toggle {
+        width: 100%;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        padding: 0.56rem 1rem;
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.73rem;
+        font-weight: 500;
+        cursor: pointer;
+        transition: background 0.15s ease, color 0.15s ease;
+      }
+
+      .details-toggle:hover {
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .details-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      details.source-details[open] .details-chevron {
+        transform: rotate(180deg);
+      }
+
+      .source-body {
+        border-top: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+      }
+
+      .source-cmd-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0.45rem 0.75rem 0.15rem 1rem;
+        font-size: 0.7rem;
+        color: var(--text-muted);
+      }
+
+      .copy-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.72rem;
+        cursor: pointer;
+        padding: 0.2rem 0.48rem;
+        border-radius: 6px;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .copy-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .cmd-pre {
+        margin: 0;
+        padding: 0.4rem 1rem 0.75rem;
+        font-size: 0.74rem;
+        line-height: 1.56;
+        color: var(--text-cmd);
+        overflow-x: auto;
+        white-space: pre;
+      }
+
+      .os-meta-row {
+        padding: 0.5rem 1rem;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 0.71rem;
+        color: var(--text-muted);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        background: var(--surface-subtle);
+      }
+
+      .os-meta-left {
+        display: flex;
+        align-items: baseline;
+        gap: 0.45rem;
+        flex-wrap: wrap;
+        min-width: 0;
+      }
+
+      .os-meta-label {
+        color: var(--text-muted);
+        min-width: 3.9rem;
+        flex-shrink: 0;
+      }
+
+      .os-meta-row code {
+        color: var(--text-code);
+        word-break: break-word;
+      }
+
+      .mini-copy-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-faint);
+        font-family: inherit;
+        font-size: 0.7rem;
+        cursor: pointer;
+        padding: 0.15rem 0.4rem;
+        border-radius: 5px;
+        flex-shrink: 0;
+      }
+
+      .mini-copy-btn:hover {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      /* Architecture & Linux details section */
+      .arch-section {
+        padding-top: 0.75rem;
+        padding-bottom: 2rem;
+      }
+
+      .section-heading {
+        margin: 0 0 0.4rem;
+        font-size: 1.12rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.015em;
+      }
+
+      .section-sub {
+        margin: 0 0 1rem;
+        font-size: 0.85rem;
+        line-height: 1.55;
+        color: var(--text-sub);
+      }
+
+      .arch-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+      }
+
+      .arch-card {
+        border: 1px solid var(--border);
+        border-radius: 0.9rem;
+        padding: 1.05rem 1.15rem;
+        background: var(--surface);
+      }
+
+      .arch-card h3 {
+        margin: 0 0 0.45rem;
+        font-size: 0.92rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.01em;
+      }
+
+      .arch-card p {
+        margin: 0;
+        font-size: 0.82rem;
+        line-height: 1.6;
+        color: var(--text-sub);
+      }
+
+      .arch-card p + p {
+        margin-top: 0.55rem;
+      }
+
+      .arch-card code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .arch-card a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      .pipeline-box {
+        margin-top: 0.85rem;
+        padding: 0.7rem 0.9rem;
+        border: 1px solid var(--border);
+        border-radius: 0.75rem;
+        background: var(--surface-subtle);
+        font-size: 0.74rem;
+        line-height: 1.55;
+        color: var(--text-code);
+        overflow-x: auto;
+        white-space: nowrap;
+      }
+
+      /* FAQ section */
+      .faq-section {
+        padding-top: 0.25rem;
+        padding-bottom: 2.25rem;
+      }
+
+      .faq-heading {
+        margin: 0 0 0.85rem;
+        font-size: 1.05rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.015em;
+      }
+
+      .faq-list {
+        border: 1px solid var(--border);
+        border-radius: 1rem;
+        overflow: hidden;
+        background: var(--surface);
+      }
+
+      .faq-item + .faq-item {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .faq-item > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.88rem 1.05rem;
+        font-size: 0.86rem;
+        font-weight: 500;
+        color: var(--heading);
+        cursor: pointer;
+        transition: background 0.15s ease;
+      }
+
+      .faq-item > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item > summary:hover {
+        background: var(--surface-hover);
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+        color: var(--heading);
+      }
+
+      .faq-answer {
+        margin: 0;
+        padding: 0 1.05rem 0.95rem;
+        font-size: 0.82rem;
+        line-height: 1.62;
+        color: var(--text-sub);
+      }
+
+      .faq-answer code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .faq-answer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      footer.wrap {
+        padding-bottom: 1.5rem;
+        font-size: 0.74rem;
+        color: var(--text-faint);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .footer-links {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.9rem;
+      }
+
+      footer a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      footer a:hover {
+        color: var(--footer-link-hover);
+      }
+
+      @media (min-width: 960px) {
+        .wrap {
+          max-width: 66rem;
+          padding-left: 2.25rem;
+          padding-right: 2.25rem;
+        }
+
+        header.wrap {
+          padding-top: 1.75rem;
+        }
+
+        main.wrap {
+          padding-top: clamp(2rem, 6vh, 4rem);
+          padding-bottom: 2.25rem;
+          display: grid;
+          grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+          column-gap: clamp(2.25rem, 4.5vw, 4rem);
+          align-items: start;
+        }
+
+        .col-left {
+          display: flex;
+          flex-direction: column;
+          gap: 1.45rem;
+        }
+
+        .col-right {
+          display: flex;
+          flex-direction: column;
+          gap: 1rem;
+        }
+
+        .hero,
+        .card,
+        .install-card,
+        .pill-facts {
+          order: unset;
+        }
+
+        .arch-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .faq-grid {
+          display: grid;
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+          gap: 0.75rem;
+        }
+
+        .faq-list {
+          border: 0;
+          border-radius: 0;
+          background: transparent;
+          overflow: visible;
+        }
+
+        .faq-item {
+          border: 1px solid var(--border);
+          border-radius: 0.9rem;
+          background: var(--surface);
+          overflow: hidden;
+        }
+
+        .faq-item + .faq-item {
+          border-top: 1px solid var(--border);
+        }
+
+        footer.wrap {
+          padding-bottom: 1.65rem;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="wrap">
+        <a class="brand" href="/">
+          <img class="brand-mark" src="/favicon.svg" alt="retype" />
+          <span class="brand-name">retype</span>
+        </a>
+        <div class="header-actions">
+          <a class="lang-link" href="/">Home</a>
+          <a class="lang-link" href="/alternatives/">Alternatives</a>
+          <a class="lang-link" href="/he/" hreflang="he" lang="he">עברית</a>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="Switch to dark mode"
+            title="Switch to dark mode"
+          >
+            <svg
+              class="icon-sun"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg
+              class="icon-moon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="wrap">
+        <div class="col-left">
+          <section class="hero">
+            <span class="eyebrow mono">Linux · Wayland &amp; X11</span>
+            <h1>Fix wrong keyboard layouts &amp; typos natively on Linux.</h1>
+            <p class="sub">
+              Built for Ubuntu GNOME Wayland and X11 where <code>xdotool</code> scripts break. retype runs a ~3 MB native Rust binary using <code>evdev</code> + <code>uinput</code> pass-through and IBus for automatic English/Hebrew layout switching and 100% offline desktop autocorrect (&lt;1ms per word, MIT open source).
+            </p>
+            <div class="actions">
+              <a id="hero-download-btn" class="btn-primary" href="#download">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Install for Linux</span>
+              </a>
+              <a
+                class="btn-secondary"
+                href="https://github.com/uriva/retype"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+                <span>Star on GitHub</span>
+              </a>
+            </div>
+          </section>
+
+          <section class="pill-facts" aria-label="Linux capabilities">
+            <div class="fact-item">
+              <strong>Native Wayland &amp; X11</strong>
+              Single-stream evdev/uinput pass-through works across every desktop app.
+            </div>
+            <div class="fact-item">
+              <strong>Unprivileged systemd Service</strong>
+              Scoped udev rule with no root daemon and no logout required.
+            </div>
+            <div class="fact-item">
+              <strong>Hebrew Ctrl+C / Ctrl+V Fix</strong>
+              Automatically switches shortcut chords to Latin before apps receive them.
+            </div>
+            <div class="fact-item">
+              <strong>100% Offline Autocorrect</strong>
+              Fixes English typos in context while leaving terminal commands and code untouched.
+            </div>
+          </section>
+        </div>
+
+        <div class="col-right">
+          <section class="card" aria-label="Interactive live sandbox">
+            <div class="card-head">
+              <div class="head-left">
+                <span id="layout-pill" class="layout-pill mono">EN</span>
+                <span id="head-status" class="head-status">local sandbox</span>
+              </div>
+              <span class="head-tag">Try it live</span>
+            </div>
+
+            <div class="demo-body">
+              <label class="sr-only" for="try-input">Try typing wrong-layout words or English typos</label>
+              <textarea
+                id="try-input"
+                class="try-input"
+                rows="2"
+                dir="auto"
+                spellcheck="false"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                placeholder='Type "akuo", "ךןמוס", or "becuase." (switches mid-word or on Space/punctuation)…'
+              ></textarea>
+
+              <div class="try-chips-row" aria-label="One-click examples">
+                <button class="try-chip" type="button" data-sample="akuo ">Try <code>akuo </code></button>
+                <button class="try-chip" type="button" data-sample="ךןמוס ">Try <code>ךןמוס </code></button>
+                <button class="try-chip" type="button" data-sample="becuase ">Try <code>becuase </code></button>
+                <button class="try-chip" type="button" data-sample="definately wroks ">Try <code>definately wroks </code></button>
+                <button id="try-clear-btn" class="try-clear-btn" type="button" hidden>Clear</button>
+              </div>
+
+              <div class="trace-bar mono">
+                <span id="try-trace-event" class="trace-event">Runs locally in your browser · zero network calls</span>
+                <div class="trace-actions">
+                  <button id="try-undo-btn" class="trace-undo-btn" type="button" hidden>Undo</button>
+                  <span id="try-trace-badge" class="trace-pill" style="display: none"></span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <section id="download" class="install-card" aria-label="Install retype on Linux">
+            <div class="os-tabs">
+              <span class="install-card-label">Linux Install (x86_64)</span>
+              <a
+                id="release-version-link"
+                class="version-pill mono"
+                href="https://github.com/uriva/retype/releases/latest"
+                target="_blank"
+                rel="noopener noreferrer"
+                title="View releases on GitHub"
+              >
+                Releases
+              </a>
+            </div>
+
+            <div class="download-body">
+              <div id="download-buttons" class="dl-grid" role="group" aria-label="Linux download options">
+                <a
+                  id="linux-deb-btn"
+                  class="dl-btn dl-btn-primary"
+                  data-asset-key="linuxDeb"
+                  href="https://github.com/uriva/retype/releases/latest"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="7 10 12 15 17 10" />
+                    <line x1="12" y1="15" x2="12" y2="3" />
+                  </svg>
+                  <span class="dl-btn-text">
+                    <span class="dl-btn-title">Ubuntu / Debian (.deb)</span>
+                    <span class="dl-btn-sub mono">Linux .deb · 64-bit · no terminal</span>
+                  </span>
+                </a>
+              </div>
+
+              <div class="dl-disclosure">
+                <p id="first-open-note" class="first-open-note">
+                  Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), or run the one-line installer on Fedora, Arch, or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on GNOME Wayland and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.
+                </p>
+                <div class="trust-line">
+                  <span>MIT open source</span>
+                  <span aria-hidden="true">&middot;</span>
+                  <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security &amp; privacy</a>
+                  <span aria-hidden="true">&middot;</span>
+                  <a href="/">macOS &amp; Windows</a>
+                </div>
+              </div>
+            </div>
+
+            <details id="source-details" class="source-details">
+              <summary class="details-toggle">
+                <span>Build from source / CLI management</span>
+                <svg class="details-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </summary>
+              <div class="source-body">
+                <div class="source-cmd-head">
+                  <span>Build from source (Cargo / Rust)</span>
+                  <button id="copy-btn" class="copy-btn" type="button">Copy</button>
+                </div>
+                <pre id="install-cmd" class="cmd-pre mono">git clone https://github.com/uriva/retype.git
+cd retype &amp;&amp; ./install.sh</pre>
+                <div class="os-meta-row">
+                  <div class="os-meta-left">
+                    <span class="os-meta-label">Update</span>
+                    <code id="install-update" class="mono">curl -fsSL https://retype.uriv.me/install.sh | sh</code>
+                  </div>
+                  <button id="copy-update-btn" class="mini-copy-btn" type="button">Copy</button>
+                </div>
+                <div class="os-meta-row">
+                  <div class="os-meta-left">
+                    <span class="os-meta-label">Uninstall</span>
+                    <code id="install-uninstall" class="mono">curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall</code>
+                  </div>
+                  <button id="copy-uninstall-btn" class="mini-copy-btn" type="button">Copy</button>
+                </div>
+              </div>
+            </details>
+          </section>
+        </div>
+      </main>
+
+      <section class="arch-section wrap" aria-labelledby="arch-heading">
+        <h2 id="arch-heading" class="section-heading">Why it works reliably on Wayland &amp; X11</h2>
+        <p class="section-sub">
+          Traditional Linux keyboard switchers depend on X11 APIs like <code>xdotool</code> and <code>xkb-switch</code>, which stop working inside GNOME Wayland sessions. retype takes a clean kernel-input approach instead.
+        </p>
+
+        <div class="arch-grid">
+          <article class="arch-card">
+            <h3>Native evdev + uinput pass-through (no xdotool hacks)</h3>
+            <p>
+              Wayland intentionally isolates windows so one X11 utility cannot inspect or inject keystrokes into native Wayland apps. retype grabs physical keyboard events via Linux <code>evdev</code> (<code>EVIOCGRAB</code>), scores words locally in under 1ms, and forwards keystrokes through a single virtual <code>uinput</code> stream paired with live <code>IBus</code> layout switching.
+            </p>
+            <div class="pipeline-box mono">Keyboard (evdev EVIOCGRAB) &rarr; Rust &lt;1ms models &rarr; uinput + IBus &rarr; Wayland / X11 apps</div>
+          </article>
+
+          <article class="arch-card">
+            <h3>Rollover-safe &amp; hotplug-ready at fast typing speeds</h3>
+            <p>
+              Because every real keystroke and every synthetic backspace/replay passes through one ordered <code>uinput</code> device, fast overlapping key rollovers never interleave or scramble characters, even at 200 WPM. USB and Bluetooth keyboards are detected automatically on hotplug without restarting the daemon.
+            </p>
+          </article>
+
+          <article class="arch-card">
+            <h3>Offline Linux desktop autocorrect without touching code</h3>
+            <p>
+              Use retype with English alone or English + Hebrew. Small embedded neural models (<code>CharGRU-LM</code>, <code>TypoMLP</code>, <code>ContextGRU-LM</code>) run 100% locally in a ~3 MB Rust binary, fixing typos like <code>definately</code> and <code>where ware you</code> while ignoring CLI flags, paths, camelCase identifiers, URLs, and slang. Toggle modes anytime with <code>retype typos off</code> or <code>retype switching off</code>.
+            </p>
+          </article>
+
+          <article class="arch-card">
+            <h3>Hebrew Ctrl+C/V chords, tray icon &amp; unprivileged security</h3>
+            <p>
+              In Linux pass-through mode, pressing <code>Ctrl+c</code>, <code>Ctrl+v</code>, <code>Ctrl+x l</code>, or <code>Ctrl+Shift+C</code> while your layout is Hebrew automatically switches to Latin before the app sees the chord. A native StatusNotifierItem tray icon works on GNOME, KDE, and Waybar, and double-tapping <code>Right Shift</code> pauses anytime. Compare with other tools on the <a href="/alternatives/">alternatives page</a>.
+            </p>
+          </article>
+        </div>
+      </section>
+
+      <section class="faq-section wrap" aria-labelledby="faq-title">
+        <h2 id="faq-title" class="faq-heading">Linux frequently asked questions</h2>
+        <div class="faq-list faq-grid">
+          <details class="faq-item">
+            <summary>
+              <span>How does retype work on Ubuntu GNOME Wayland when xdotool fails?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Wayland isolates application windows so X11 tools like <code>xdotool</code> and <code>xkb-switch</code> cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux <code>evdev</code> (<code>EVIOCGRAB</code>) to <code>uinput</code> pass-through paired with live <code>IBus</code> layout switching, so it works consistently on both Wayland and X11 without race conditions.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Does retype need root privileges to run on Linux?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              No. During installation, either the <code>.deb</code> package or <code>install.sh</code> adds a scoped udev rule (<code>70-retype.rules</code>) granting your active desktop session access to keyboard <code>evdev</code> devices and <code>/dev/uinput</code>. The retype daemon runs as an unprivileged systemd user service (<code>retype.service</code>) with no root daemon and no logout required.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Can I use retype as an offline English autocorrect on Linux without Hebrew?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Yes. If you only have an English keyboard layout installed, retype runs out of the box as a 100% offline Linux desktop autocorrect (~3 MB Rust binary, under 1ms per word) that fixes physical key swaps, spelling slips, and context errors across browsers, Electron apps, and editors while leaving terminal code, URLs, and slang untouched.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Does it fix Ctrl+C and Ctrl+V when my Linux keyboard is in Hebrew?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Yes. In Linux pass-through mode, retype detects <code>Ctrl+c</code>, <code>Ctrl+v</code>, <code>Ctrl+x</code> chord shortcuts, <code>Ctrl+Shift+C</code>, and <code>Alt</code> shortcuts typed on a Hebrew layout and switches to Latin before the application sees the shortcut, leaving <code>Super</code> and navigation shortcuts untouched.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How do I install or uninstall retype on Ubuntu, Debian, Fedora, or Arch?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              On Ubuntu and Debian, download the <code>.deb</code> package and open it in Software Center or run <code>sudo apt install ./retype_&lt;version&gt;_amd64.deb</code> (remove with <code>sudo apt remove retype</code>). On Fedora, Arch, or any 64-bit Linux distro, run <code>curl -fsSL https://retype.uriv.me/install.sh | sh</code> (uninstall with <code>curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall</code>).
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Does retype send my Linux keystrokes over the network?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              No. Normal typing, layout switching, and autocorrect run 100% locally and offline with zero background network calls or telemetry. Keystrokes stay only in a short in-memory buffer. You can also test the models completely offline before enabling permissions with <code>retype test "definately wroks teh akuo"</code>. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+            </p>
+          </details>
+        </div>
+      </section>
+
+      <footer class="wrap">
+        <span>MIT Open Source · Native Rust (&lt;1ms) · evdev + uinput + IBus · 100% local</span>
+        <div class="footer-links">
+          <a href="/">Home</a>
+          <a href="/alternatives/">Alternatives</a>
+          <a href="/he/" hreflang="he" lang="he">עברית</a>
+          <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
+          <a href="https://github.com/uriva/retype" target="_blank" rel="noopener noreferrer">github.com/uriva/retype</a>
+        </div>
+      </footer>
+    </div>
+
+    <script src="/demo-engine.js"></script>
+    <script>
+      const THEME_STORAGE_KEY = "retype-theme";
+      const themeToggleBtn = document.getElementById("theme-toggle");
+      const themeColorMeta = document.querySelector('meta[name="theme-color"]');
+
+      function getCurrentTheme() {
+        return document.documentElement.classList.contains("dark") ? "dark" : "light";
+      }
+
+      function applyTheme(theme, disableTransitions = false) {
+        if (disableTransitions) {
+          document.documentElement.classList.add("theme-switching");
+        }
+        const isDark = theme === "dark";
+        document.documentElement.classList.toggle("dark", isDark);
+        document.documentElement.style.colorScheme = theme;
+        if (themeColorMeta) {
+          themeColorMeta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        }
+        const label = isDark ? "Switch to light mode" : "Switch to dark mode";
+        themeToggleBtn.setAttribute("aria-label", label);
+        themeToggleBtn.setAttribute("title", label);
+        if (disableTransitions) {
+          void document.documentElement.offsetHeight;
+          document.documentElement.classList.remove("theme-switching");
+        }
+      }
+
+      applyTheme(getCurrentTheme());
+
+      themeToggleBtn.addEventListener("click", () => {
+        const next = getCurrentTheme() === "dark" ? "light" : "dark";
+        applyTheme(next, true);
+        try {
+          localStorage.setItem(THEME_STORAGE_KEY, next);
+        } catch {}
+      });
+
+      if (window.matchMedia) {
+        const media = window.matchMedia("(prefers-color-scheme: dark)");
+        media.addEventListener("change", (e) => {
+          try {
+            const saved = localStorage.getItem(THEME_STORAGE_KEY);
+            if (saved === "light" || saved === "dark") return;
+          } catch {}
+          applyTheme(e.matches ? "dark" : "light", true);
+        });
+      }
+
+      const RELEASES_FALLBACK_URL = "https://github.com/uriva/retype/releases/latest";
+      const VERSION_MANIFEST_URL = "/version.json";
+      const RELEASES_API_URL = "https://api.github.com/repos/uriva/retype/releases/latest";
+      const RELEASE_CACHE_KEY = "retype-latest-release-v2";
+      const RELEASE_CACHE_TTL_MS = 15 * 60 * 1000;
+
+      const DOWNLOAD_ICON_SVG =
+        '<svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+        '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />' +
+        '<polyline points="7 10 12 15 17 10" />' +
+        '<line x1="12" y1="15" x2="12" y2="3" />' +
+        "</svg>";
+
+      const LINUX_DEB_PATTERN = /^retype_.*_amd64\.deb$/i;
+      const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
+      const LINUX_QUICK_CMD = "curl -fsSL https://retype.uriv.me/install.sh | sh";
+      const LINUX_SOURCE_CMD = "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh";
+      const LINUX_UNINSTALL_CMD = "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall";
+
+      const LINUX_BUTTONS = [
+        {
+          key: "linuxDeb",
+          id: "linux-deb-btn",
+          title: "Ubuntu / Debian (.deb)",
+          sub: "Linux .deb · 64-bit · no terminal",
+          variant: "primary",
+          candidates: [
+            {
+              assetKey: "linuxDeb",
+              pattern: LINUX_DEB_PATTERN,
+              sub: "Linux .deb · 64-bit · no terminal",
+              kind: "native",
+            },
+          ],
+        },
+      ];
+
+      const downloadButtonsEl = document.getElementById("download-buttons");
+      const releaseVersionLink = document.getElementById("release-version-link");
+      const heroDownloadBtn = document.getElementById("hero-download-btn");
+      const installCard = document.getElementById("download");
+      const copyBtn = document.getElementById("copy-btn");
+      const copyUpdateBtn = document.getElementById("copy-update-btn");
+      const copyUninstallBtn = document.getElementById("copy-uninstall-btn");
+      let latestRelease = null;
+
+      function findReleaseAsset(pattern, assetKey) {
+        if (!latestRelease || !Array.isArray(latestRelease.assets)) return null;
+        if (assetKey) {
+          const byKey = latestRelease.assets.find((a) => a.key === assetKey);
+          if (byKey) return byKey;
+        }
+        return latestRelease.assets.find((a) => pattern && pattern.test(a.name)) || null;
+      }
+
+      function resolveButtonAsset(btn) {
+        if (Array.isArray(btn.candidates)) {
+          for (const candidate of btn.candidates) {
+            const asset = findReleaseAsset(candidate.pattern, candidate.assetKey);
+            if (asset) {
+              return { asset, sub: candidate.sub, kind: candidate.kind };
+            }
+          }
+        }
+        return { asset: null, sub: btn.sub, kind: "default" };
+      }
+
+      async function copyText(text, btn) {
+        try {
+          await navigator.clipboard.writeText(text);
+        } catch {}
+        btn.textContent = "Copied";
+        setTimeout(() => {
+          btn.textContent = "Copy";
+        }, 1400);
+      }
+
+      function updateLinuxExtraLinks() {
+        const tarLink = document.getElementById("linux-tar-link");
+        if (!tarLink) return;
+        const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN, "linuxTar");
+        if (tarAsset && tarAsset.url) {
+          tarLink.href = tarAsset.url;
+          tarLink.setAttribute("download", tarAsset.name);
+          tarLink.removeAttribute("target");
+          tarLink.removeAttribute("rel");
+          tarLink.title = "Download " + tarAsset.name;
+        } else {
+          tarLink.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
+          tarLink.removeAttribute("download");
+          tarLink.target = "_blank";
+          tarLink.rel = "noopener noreferrer";
+          tarLink.title = "View latest release on GitHub";
+        }
+      }
+
+      function renderLinuxDownloads() {
+        downloadButtonsEl.innerHTML = "";
+        downloadButtonsEl.className = "dl-grid single";
+        LINUX_BUTTONS.forEach((btn) => {
+          const match = resolveButtonAsset(btn);
+          const asset = match.asset;
+          const a = document.createElement("a");
+          a.className = "dl-btn dl-btn-primary";
+          if (btn.id) a.id = btn.id;
+          a.dataset.assetKey = btn.key;
+          if (asset && asset.url) {
+            a.href = asset.url;
+            a.setAttribute("download", asset.name);
+            a.title = "Download " + asset.name;
+          } else {
+            a.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
+            a.target = "_blank";
+            a.rel = "noopener noreferrer";
+            a.title = "View latest release on GitHub";
+          }
+          a.innerHTML =
+            DOWNLOAD_ICON_SVG +
+            '<span class="dl-btn-text">' +
+            '<span class="dl-btn-title"></span>' +
+            '<span class="dl-btn-sub mono"></span>' +
+            "</span>";
+          a.querySelector(".dl-btn-title").textContent = btn.title;
+          a.querySelector(".dl-btn-sub").textContent = match.sub;
+          downloadButtonsEl.appendChild(a);
+        });
+
+        const box = document.createElement("div");
+        box.className = "quick-cmd-box";
+        const prompt = document.createElement("span");
+        prompt.className = "quick-cmd-prompt mono";
+        prompt.setAttribute("aria-hidden", "true");
+        prompt.textContent = "$";
+        const code = document.createElement("code");
+        code.className = "quick-cmd-code mono";
+        code.textContent = LINUX_QUICK_CMD;
+        const btn = document.createElement("button");
+        btn.className = "quick-copy-btn";
+        btn.type = "button";
+        btn.textContent = "Copy";
+        btn.addEventListener("click", () => copyText(LINUX_QUICK_CMD, btn));
+        box.appendChild(prompt);
+        box.appendChild(code);
+        box.appendChild(btn);
+        downloadButtonsEl.appendChild(box);
+
+        updateLinuxExtraLinks();
+      }
+
+      function updateReleaseBadge() {
+        if (latestRelease && latestRelease.tag) {
+          releaseVersionLink.textContent = latestRelease.tag;
+          releaseVersionLink.href = latestRelease.htmlUrl || RELEASES_FALLBACK_URL;
+          releaseVersionLink.title = "View " + latestRelease.tag + " release notes on GitHub";
+        } else {
+          releaseVersionLink.textContent = "Releases";
+          releaseVersionLink.href = RELEASES_FALLBACK_URL;
+          releaseVersionLink.title = "View releases on GitHub";
+        }
+      }
+
+      function assetNameFromUrl(url) {
+        try {
+          const seg = new URL(url).pathname.split("/").pop() || "";
+          return decodeURIComponent(seg);
+        } catch {
+          return String(url).split("/").pop().split("?")[0] || "";
+        }
+      }
+
+      function parseReleaseFromManifest(json) {
+        if (!json || typeof json !== "object") return null;
+        const rawAssets = json.assets;
+        let assets = [];
+        if (rawAssets && typeof rawAssets === "object" && !Array.isArray(rawAssets)) {
+          assets = Object.entries(rawAssets)
+            .filter(([, u]) => typeof u === "string" && /^https:\/\//.test(u))
+            .map(([key, u]) => ({ key, name: assetNameFromUrl(u), url: u }))
+            .filter((a) => a.name);
+        } else if (Array.isArray(rawAssets)) {
+          assets = rawAssets
+            .filter((a) => a && typeof a.name === "string" && typeof a.url === "string")
+            .map((a) => ({ name: a.name, url: a.url }));
+        }
+        if (assets.length === 0) return null;
+        const rawVer = typeof json.version === "string" ? json.version.trim() : "";
+        const tag =
+          typeof json.tag === "string" && json.tag.trim()
+            ? json.tag.trim()
+            : rawVer
+            ? rawVer.startsWith("v")
+              ? rawVer
+              : "v" + rawVer
+            : "";
+        if (!tag) return null;
+        const htmlUrl =
+          typeof json.releaseUrl === "string" && /^https:\/\//.test(json.releaseUrl)
+            ? json.releaseUrl
+            : typeof json.url === "string" && /^https:\/\//.test(json.url)
+            ? json.url
+            : RELEASES_FALLBACK_URL;
+        return { tag, htmlUrl, assets };
+      }
+
+      async function loadLatestRelease() {
+        try {
+          const res = await fetch(VERSION_MANIFEST_URL, {
+            headers: { Accept: "application/json" },
+          });
+          if (res.ok) {
+            const manifest = await res.json();
+            const parsed = parseReleaseFromManifest(manifest);
+            if (parsed) {
+              latestRelease = parsed;
+              updateReleaseBadge();
+              renderLinuxDownloads();
+              return;
+            }
+          }
+        } catch {}
+
+        try {
+          const cachedRaw = sessionStorage.getItem(RELEASE_CACHE_KEY);
+          if (cachedRaw) {
+            const cached = JSON.parse(cachedRaw);
+            if (cached && cached.ts && Date.now() - cached.ts < RELEASE_CACHE_TTL_MS && cached.data) {
+              latestRelease = cached.data;
+              updateReleaseBadge();
+              renderLinuxDownloads();
+              return;
+            }
+          }
+        } catch {}
+
+        try {
+          const res = await fetch(RELEASES_API_URL, {
+            headers: { Accept: "application/vnd.github+json" },
+          });
+          if (!res.ok) return;
+          const json = await res.json();
+          if (!json || !json.tag_name) return;
+          const parsed = {
+            tag: String(json.tag_name),
+            htmlUrl: typeof json.html_url === "string" ? json.html_url : RELEASES_FALLBACK_URL,
+            assets: Array.isArray(json.assets)
+              ? json.assets
+                  .filter((a) => a && typeof a.name === "string" && typeof a.browser_download_url === "string")
+                  .map((a) => ({ name: a.name, url: a.browser_download_url }))
+              : [],
+          };
+          latestRelease = parsed;
+          try {
+            sessionStorage.setItem(RELEASE_CACHE_KEY, JSON.stringify({ ts: Date.now(), data: parsed }));
+          } catch {}
+          updateReleaseBadge();
+          renderLinuxDownloads();
+        } catch {}
+      }
+
+      heroDownloadBtn.addEventListener("click", (e) => {
+        e.preventDefault();
+        installCard.classList.add("highlight");
+        const rect = installCard.getBoundingClientRect();
+        const inView = rect.top >= 0 && rect.bottom <= window.innerHeight;
+        if (!inView) {
+          installCard.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        }
+        const firstBtn = downloadButtonsEl.querySelector("a.dl-btn, button.quick-copy-btn");
+        if (firstBtn) {
+          try {
+            firstBtn.focus({ preventScroll: true });
+          } catch {}
+        }
+        setTimeout(() => {
+          installCard.classList.remove("highlight");
+        }, 1500);
+      });
+
+      copyBtn.addEventListener("click", () => copyText(LINUX_SOURCE_CMD, copyBtn));
+      copyUpdateBtn.addEventListener("click", () => copyText(LINUX_QUICK_CMD, copyUpdateBtn));
+      copyUninstallBtn.addEventListener("click", () => copyText(LINUX_UNINSTALL_CMD, copyUninstallBtn));
+
+      renderLinuxDownloads();
+      loadLatestRelease();
+
+      if (window.RetypeDemoEngine) {
+        window.RetypeDemoEngine.attachInteractiveDemo({
+          input: document.getElementById("try-input"),
+          pillEl: document.getElementById("layout-pill"),
+          statusEl: document.getElementById("head-status"),
+          traceEl: document.getElementById("try-trace-event"),
+          badgeEl: document.getElementById("try-trace-badge"),
+          undoBtn: document.getElementById("try-undo-btn"),
+          clearBtn: document.getElementById("try-clear-btn"),
+          chipBtns: document.querySelectorAll(".try-chip"),
+          copy: {
+            idleTrace: "Runs locally in your browser · zero network calls",
+            idleStatus: "local sandbox",
+            midWordHe: "mid-word → HE",
+            midWordEn: "mid-word → EN",
+            switchedHe: "switched → HE",
+            switchedEn: "switched → EN",
+            fixedTypo: "fixed typo",
+            revertedStatus: "undone",
+            revertedPrefix: "Undid",
+          },
+        });
+      }
+    </script>
+  </body>
+</html>

@@ -243,7 +243,7 @@ function validateHtmlPage(relPath, opts) {
     `${relPath}: <body> must load /demo-engine.js once`
   );
 
-  // 2. All JSON-LD scripts parse cleanly
+  // 2. All JSON-LD scripts parse cleanly and include SoftwareApplication + FAQPage
   const jsonLdMatches = [...html.matchAll(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
   assert.ok(jsonLdMatches.length >= 2, `${relPath}: expected SoftwareApplication + FAQPage JSON-LD`);
   const jsonLds = jsonLdMatches.map((m, idx) => {
@@ -253,6 +253,10 @@ function validateHtmlPage(relPath, opts) {
       assert.fail(`${relPath}: invalid JSON-LD #${idx + 1}: ${err.message}`);
     }
   });
+  const appSchema = jsonLds.find((j) => j["@type"] === "SoftwareApplication");
+  const faqSchema = jsonLds.find((j) => j["@type"] === "FAQPage");
+  assert.ok(appSchema, `${relPath}: missing SoftwareApplication JSON-LD`);
+  assert.ok(faqSchema && Array.isArray(faqSchema.mainEntity) && faqSchema.mainEntity.length >= 4, `${relPath}: missing or sparse FAQPage JSON-LD`);
 
   // 3. All inline JS scripts parse cleanly
   const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
@@ -265,29 +269,67 @@ function validateHtmlPage(relPath, opts) {
   });
 
   // 4. Balanced structural HTML tags
-  for (const tag of ["html", "head", "body", "header", "main", "section", "details", "summary", "footer", "script", "style"]) {
+  for (const tag of [
+    "html",
+    "head",
+    "body",
+    "header",
+    "main",
+    "section",
+    "details",
+    "summary",
+    "footer",
+    "script",
+    "style",
+    "table",
+    "thead",
+    "tbody",
+    "tr",
+    "th",
+    "td",
+  ]) {
     const opens = (html.match(new RegExp(`<${tag}(?:\\s|>)`, "gi")) || []).length;
     const closes = (html.match(new RegExp(`</${tag}>`, "gi")) || []).length;
     assert.equal(opens, closes, `${relPath}: unbalanced <${tag}> tags (${opens} open vs ${closes} close)`);
   }
 
-  // 5. Required OG & Twitter metadata preserved
+  // 5. Required canonical, OG & Twitter metadata preserved
+  if (opts.canonical) {
+    assert.ok(
+      html.includes(`<link rel="canonical" href="${opts.canonical}" />`),
+      `${relPath}: missing canonical ${opts.canonical}`
+    );
+    assert.ok(
+      html.includes(`<meta property="og:url" content="${opts.canonical}" />`),
+      `${relPath}: missing og:url ${opts.canonical}`
+    );
+  }
+  assert.ok(
+    html.includes('<meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />'),
+    `${relPath}: missing og:image https://retype.uriv.me/og.png?v=5`
+  );
   for (const prop of ['property="og:title"', 'property="og:description"', 'property="og:image"', 'property="og:url"', 'name="twitter:card"', 'name="twitter:image"']) {
     assert.ok(html.includes(prop), `${relPath}: missing ${prop}`);
+  }
+  if (opts.hreflangs) {
+    for (const [lang, href] of Object.entries(opts.hreflangs)) {
+      assert.ok(
+        html.includes(`<link rel="alternate" hreflang="${lang}" href="${href}" />`),
+        `${relPath}: missing hreflang=${lang} -> ${href}`
+      );
+    }
+  }
+  if (opts.isHebrew) {
+    assert.ok(html.includes('<html lang="he" dir="rtl">'), `${relPath}: missing Hebrew RTL html attrs`);
+    assert.ok(html.includes('<meta property="og:locale" content="he_IL" />'), `${relPath}: missing og:locale=he_IL`);
   }
 
   // 6. Hero secondary CTA is Star on GitHub with inline SVG star
   assert.ok(html.includes(opts.starCtaText), `${relPath}: missing Star CTA "${opts.starCtaText}"`);
   assert.ok(html.includes("<polygon points="), `${relPath}: missing inline SVG star polygon`);
 
-  // 7. macOS Gatekeeper FAQ uses /Applications/Retype.app, not ./retype
-  const faqSchema = jsonLds.find((j) => j["@type"] === "FAQPage");
-  assert.ok(faqSchema, `${relPath}: missing FAQPage JSON-LD`);
+  // 7. FAQ section present & no stale xattr path
   const faqJsonText = JSON.stringify(faqSchema);
-  assert.ok(
-    faqJsonText.includes("xattr -cr /Applications/Retype.app"),
-    `${relPath}: JSON-LD FAQ must reference /Applications/Retype.app`
-  );
   assert.ok(
     !faqJsonText.includes("xattr -cr ./retype"),
     `${relPath}: stale xattr -cr ./retype still in JSON-LD FAQ`
@@ -295,28 +337,58 @@ function validateHtmlPage(relPath, opts) {
   const faqSectionMatch = html.match(/<section class="faq-section[\s\S]*?<\/section>/);
   assert.ok(faqSectionMatch, `${relPath}: missing faq-section`);
   assert.ok(
-    faqSectionMatch[0].includes("xattr -cr /Applications/Retype.app"),
-    `${relPath}: visible FAQ must reference /Applications/Retype.app`
-  );
-  assert.ok(
     !faqSectionMatch[0].includes("xattr -cr ./retype"),
     `${relPath}: stale xattr -cr ./retype still in visible FAQ`
   );
+  if (opts.requireMacGatekeeperFaq) {
+    assert.ok(
+      faqJsonText.includes("xattr -cr /Applications/Retype.app"),
+      `${relPath}: JSON-LD FAQ must reference /Applications/Retype.app`
+    );
+    assert.ok(
+      faqSectionMatch[0].includes("xattr -cr /Applications/Retype.app"),
+      `${relPath}: visible FAQ must reference /Applications/Retype.app`
+    );
+  }
+  if (opts.forbidEmDash) {
+    assert.ok(!html.includes("—") && !html.includes("&mdash;"), `${relPath}: must not contain em dashes`);
+  }
 
   // 8. Linux .deb button & version.json linuxDeb wiring present
   assert.ok(html.includes('id: "linux-deb-btn"'), `${relPath}: missing linux-deb-btn id`);
   assert.ok(html.includes('assetKey: "linuxDeb"'), `${relPath}: missing linuxDeb assetKey wiring`);
 
-  return { html, faqSchema, faqSectionHtml: faqSectionMatch[0] };
+  return { html, appSchema, faqSchema, faqSectionHtml: faqSectionMatch[0] };
 }
 
-test("site/index.html structure, scripts, metadata, FAQs, and CTA", () => {
-  validateHtmlPage("site/index.html", { starCtaText: "<span>Star on GitHub</span>" });
+test("site/index.html structure, scripts, metadata, FAQs, CTA, and footer links", () => {
+  const { html } = validateHtmlPage("site/index.html", {
+    canonical: "https://retype.uriv.me/",
+    hreflangs: {
+      en: "https://retype.uriv.me/",
+      he: "https://retype.uriv.me/he/",
+      "x-default": "https://retype.uriv.me/",
+    },
+    starCtaText: "<span>Star on GitHub</span>",
+    requireMacGatekeeperFaq: true,
+  });
+  const footerMatch = html.match(/<footer[\s\S]*?<\/footer>/);
+  assert.ok(footerMatch, "site/index.html: missing footer");
+  assert.ok(footerMatch[0].includes('href="/alternatives/"'), "site/index.html: footer missing /alternatives/ link");
+  assert.ok(footerMatch[0].includes('href="/linux/"'), "site/index.html: footer missing /linux/ link");
 });
 
-test("site/he/index.html structure, scripts, metadata, FAQs, and Hebrew keywords", () => {
+test("site/he/index.html structure, scripts, metadata, FAQs, Hebrew keywords, and footer links", () => {
   const { html, faqSchema, faqSectionHtml } = validateHtmlPage("site/he/index.html", {
+    canonical: "https://retype.uriv.me/he/",
+    hreflangs: {
+      en: "https://retype.uriv.me/",
+      he: "https://retype.uriv.me/he/",
+      "x-default": "https://retype.uriv.me/",
+    },
+    isHebrew: true,
     starCtaText: "<span>כוכב ב-GitHub</span>",
+    requireMacGatekeeperFaq: true,
   });
 
   const metaDescMatch = html.match(/<meta\s+name="description"\s+content="([^"]+)"/i);
@@ -346,10 +418,103 @@ test("site/he/index.html structure, scripts, metadata, FAQs, and Hebrew keywords
   assert.ok(faq2Schema.includes(".deb"), "HE JSON-LD FAQ #2 missing .deb");
   assert.ok(faqSectionHtml.includes("Setup.exe"), "HE visible FAQ #2 missing Setup.exe");
   assert.ok(faqSectionHtml.includes(".deb"), "HE visible FAQ #2 missing .deb");
+
+  const footerMatch = html.match(/<footer[\s\S]*?<\/footer>/);
+  assert.ok(footerMatch, "site/he/index.html: missing footer");
+  assert.ok(footerMatch[0].includes('href="/he/alternatives/"'), "site/he/index.html: footer missing /he/alternatives/ link");
+  assert.ok(footerMatch[0].includes('href="/linux/"'), "site/he/index.html: footer missing /linux/ link");
 });
 
-test("Linux .deb download button wires directly to version.json assets.linuxDeb in both pages", async () => {
-  for (const relPath of ["site/index.html", "site/he/index.html"]) {
+test("site/alternatives/index.html structure, comparison table, SEO metadata, and zero em dashes", () => {
+  const { html } = validateHtmlPage("site/alternatives/index.html", {
+    canonical: "https://retype.uriv.me/alternatives/",
+    hreflangs: {
+      en: "https://retype.uriv.me/alternatives/",
+      he: "https://retype.uriv.me/he/alternatives/",
+      "x-default": "https://retype.uriv.me/alternatives/",
+    },
+    starCtaText: "<span>Star on GitHub</span>",
+    requireMacGatekeeperFaq: true,
+    forbidEmDash: true,
+  });
+
+  const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
+  assert.ok(tableMatch, "site/alternatives/index.html: missing comparison table");
+  for (const tool of ["Punto Switcher", "Kavanati", "Boomkey", "Unfumble", "LangOver", "הפוך על הפוך"]) {
+    assert.ok(tableMatch[0].includes(tool), `EN alternatives table missing ${tool}`);
+  }
+});
+
+test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SEO metadata, and zero em dashes", () => {
+  const { html } = validateHtmlPage("site/he/alternatives/index.html", {
+    canonical: "https://retype.uriv.me/he/alternatives/",
+    hreflangs: {
+      en: "https://retype.uriv.me/alternatives/",
+      he: "https://retype.uriv.me/he/alternatives/",
+      "x-default": "https://retype.uriv.me/alternatives/",
+    },
+    isHebrew: true,
+    starCtaText: "<span>כוכב ב-GitHub</span>",
+    requireMacGatekeeperFaq: true,
+    forbidEmDash: true,
+  });
+
+  const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
+  assert.ok(tableMatch, "site/he/alternatives/index.html: missing comparison table");
+  for (const tool of ["הפוך על הפוך", "כוונתי (Kavanati)", "Punto Switcher", "Unfumble", "Boomkey"]) {
+    assert.ok(tableMatch[0].includes(tool), `HE alternatives table missing ${tool}`);
+  }
+});
+
+test("site/linux/index.html structure, Wayland/evdev/uinput copy, SEO metadata, and zero em dashes", () => {
+  const { html } = validateHtmlPage("site/linux/index.html", {
+    canonical: "https://retype.uriv.me/linux/",
+    starCtaText: "<span>Star on GitHub</span>",
+    forbidEmDash: true,
+  });
+
+  for (const term of ["Wayland", "X11", "evdev", "uinput", "xdotool", "curl -fsSL https://retype.uriv.me/install.sh | sh"]) {
+    assert.ok(html.includes(term), `site/linux/index.html missing "${term}"`);
+  }
+});
+
+test("site/sitemap.xml covers all 5 canonical URLs with lastmod 2026-12-28", () => {
+  const sitemap = fs.readFileSync(path.join(REPO_ROOT, "site/sitemap.xml"), "utf8");
+  const expectedUrls = [
+    "https://retype.uriv.me/",
+    "https://retype.uriv.me/he/",
+    "https://retype.uriv.me/alternatives/",
+    "https://retype.uriv.me/he/alternatives/",
+    "https://retype.uriv.me/linux/",
+  ];
+
+  const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
+  assert.deepEqual(locs, expectedUrls, "sitemap.xml <loc> list must match all 5 canonical URLs");
+
+  const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
+  assert.equal(lastmods.length, 5, "sitemap.xml must include <lastmod> on all 5 URLs");
+  for (const lm of lastmods) {
+    assert.equal(lm, "2026-12-28", `unexpected lastmod ${lm}`);
+  }
+
+  for (const href of [
+    'hreflang="en" href="https://retype.uriv.me/alternatives/"',
+    'hreflang="he" href="https://retype.uriv.me/he/alternatives/"',
+    'hreflang="x-default" href="https://retype.uriv.me/alternatives/"',
+  ]) {
+    assert.ok(sitemap.includes(href), `sitemap.xml missing ${href}`);
+  }
+});
+
+test("Linux .deb download button wires directly to version.json assets.linuxDeb in all 5 pages", async () => {
+  const allPages = [
+    "site/index.html",
+    "site/he/index.html",
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+    "site/linux/index.html",
+  ];
+  for (const relPath of allPages) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     const mainScript = scripts[scripts.length - 1][1];
