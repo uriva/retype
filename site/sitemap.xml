@@ -5,14 +5,36 @@
 >
   <url>
     <loc>https://retype.uriv.me/</loc>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
     <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
   </url>
   <url>
     <loc>https://retype.uriv.me/he/</loc>
+    <lastmod>2026-12-28</lastmod>
     <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/" />
     <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/" />
     <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/" />
+  </url>
+  <url>
+    <loc>https://retype.uriv.me/alternatives/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/alternatives/" />
+  </url>
+  <url>
+    <loc>https://retype.uriv.me/he/alternatives/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/alternatives/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/alternatives/" />
+  </url>
+  <url>
+    <loc>https://retype.uriv.me/linux/</loc>
+    <lastmod>2026-12-28</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/linux/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/linux/" />
   </url>
 </urlset>

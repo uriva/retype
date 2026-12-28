@@ -327,27 +327,27 @@
   // Common English words (protected from EN->HE false positives & accepted for HE->EN switching)
   const EN_WORDS = new Set(
     (
-      "a about above across act add after again against age ago air all almost alone along already also always am among an and another any anyone anything app apple apply are area around as ask at auto autocorrect away " +
-      "back bad bar base be bear beat because become been before begin behind being believe below best better between big bit black block blog blue board body book both box boy break bring browser build built business but buy by bye " +
-      "call came can car card care cargo case cat catch cause center change check child city class clean clear cli click close cloud code coffee cold color come coming company computer config const control cool copy core could country course cover create css curl current cut " +
+      "a about above accuse acre across act add after again against age ago air all almost alone along already also always am among an and another any anyone anything app apple apply are area around as ask at auto autocorrect away " +
+      "back bad bang bar base be bear beat because become been before begin behind being believe below best better between big bit black block blog blue board body book both box boy break bring browser build built business but buy by bye " +
+      "call came can car card care cargo case cat catch cause center change check child city class clean clear cli click close cloud code coffee cold color come coming company computer config const control cool copy core could country course cover create css cure curl current cut " +
       "dark data date day dead deal deep default demo desk desktop dev did different do does dog done door down download draw drive drop dry during " +
       "each early earth east easy echo edit else email empty end engine english enough enter error even ever every everyone everything example exit expect experience explain export eye " +
-      "face fact fail fair fall false family far fast father feel feet few field file fill final find fine finger finish fire first fish five fix fixed floor flow fly focus follow food foot for force form format forward found four free friend from front full fun function future " +
-      "game gave general get git github give given glass go god goes going good got great green ground group grow guess guy " +
+      "face fact fail fair fall false family far fare fast father feel feet few field file fill final find fine finger finish fire first fish five fix fixed floor flow fly focus follow food foot for force form format forward found four free friend from front full fun function future " +
+      "game gave general get git github give given glass go god goes going good got great green ground group grow guava guess guns guy " +
       "had half hand happen happy hard has have he head hear heart heat heavy hebrew hello help her here hey hi high him his history hit hold home hope hot hour house how however html http https human " +
       "i idea if ignore image import in include index info input inside install instead into is issue it its " +
       "job join json just " +
       "keep key keyboard kind knew know known " +
       "land language large last late later launch law layout lead learn least leave left less let letter level life light like line link linux list listen little live local lock log long look loop lose lost lot love low " +
       "mac macos made mail main make man many map mark market match matter may maybe me mean meet member memory men menu message might mind mine minute miss mit mode model modern moment money month more morning most mother move movie much music must my " +
-      "name near need never new news next nice night no none normal north not note nothing notice now npm null number " +
+      "name near neck need never new news next nice night no none normal north not note nothing notice now npm null number " +
       "of off offer office offline often oh ok okay old on once one only open option or order other our out outside over own " +
       "page paid pair paper part party pass past path pause pay people per perhaps person phone photo pick picture piece place plan play please point poor pop post power press pretty price print privacy private problem process product program project prompt public pull push put python " +
       "question quick quiet quite " +
       "race radio rain raise ran range rate rather reach read readme ready real really reason receive recent record red release remain remember remove repeat replace reply report repo rest result return retype right ring rise road rock role room root round row rule run running rust " +
       "safe said same save saw say school screen script sea search second secret section security see seem seen select self send sense sent sentence separate serve server service set seven several share she ship short should show side sign simple since single sit site six size sleep slow small smart smile snow so social soft software some someone something sometimes soon sorry sort sound source south space speak special speed spell spend spent split spot spring square ssh stand star start state stay step still stop store story straight strange street strong structure study stuff style such sudo suggest summer sun super support sure surface switch system " +
       "table take talk tall tap task team tech tell ten term terminal test text than thank thanks that the their them then there these they thing think third this those though thought three through throw thus time tiny tip title to today together told tomorrow too took tool top total touch toward town track trade train tree trigger trip true trust try turn two type typing " +
-      "ubuntu ui under understand undo unit unix unless until up update upon url us usb use used user using usual usually " +
+      "ubuntu ui uncut under understand undo unit unix unless until unto up update upon url us usb use used user using usual usually " +
       "value var version very via video view visit voice " +
       "wait walk wall want war warm was wash watch water way we wear weather web website week weight well went were west what whatever when where whether which while white who whole whom whose why wide wife will win wind window windows winter wish with within without woman women won wonder wood word words work working works world worry worse worst worth would write writing written wrong wrote " +
       "yeah year years yellow yes yesterday yet you young your yours yourself zero zip"
@@ -388,6 +388,43 @@
   const HE_NON_FINAL_SOFIT = /[ךםןףץ](?=[\u05D0-\u05EA])/;
   const HAS_HEBREW = /[\u05D0-\u05EA]/;
   const HAS_LATIN = /[a-zA-Z]/;
+  const BOUNDARY_CHARS = new Set([" ", "\n", ".", "!", "?", ","]);
+  const MID_WORD_HE_TO_EN_EXTRA = new Set([
+    "retype",
+    "thanks",
+    "friend",
+    "computer",
+    "message",
+    "morning",
+    "coffee",
+    "perfect",
+  ]);
+
+  // Precomputed prefix tables so mid-word switching never fires mid-prefix of a real word
+  const EN_PREFIXES = new Set();
+  const EN_STRICT_PREFIXES = new Set();
+  for (const word of EN_WORDS) {
+    for (let i = 1; i <= word.length; i++) {
+      const p = word.slice(0, i);
+      EN_PREFIXES.add(p);
+      if (i < word.length) EN_STRICT_PREFIXES.add(p);
+    }
+  }
+  for (const typo of Object.keys(EN_TYPOS)) {
+    for (let i = 1; i <= typo.length; i++) {
+      EN_PREFIXES.add(typo.slice(0, i));
+    }
+  }
+
+  const HE_WORD_PREFIXES = new Set();
+  const HE_STRICT_PREFIXES = new Set();
+  for (const word of HE_WORDS) {
+    for (let i = 1; i <= word.length; i++) {
+      const p = word.slice(0, i);
+      HE_WORD_PREFIXES.add(p);
+      if (i < word.length) HE_STRICT_PREFIXES.add(p);
+    }
+  }
 
   function mapEnToHe(str) {
     let out = "";
@@ -638,34 +675,167 @@
   }
 
   /**
-   * Process a textarea/input value right after the user typed a boundary character (space/enter).
-   * Inspects the word immediately before the boundary at `cursorPos`.
+   * Immediately fix unambiguous wrong-layout words mid-word (before Space or punctuation),
+   * while guaranteeing real English/Hebrew words and their prefixes are never touched.
+   */
+  function tryMidWordSwitch(rawToken) {
+    if (!rawToken || rawToken.length < 4 || isProtectedCodeOrSymbol(rawToken)) {
+      return null;
+    }
+
+    // 1. Unambiguous EN->HE mid-word (e.g. akuo -> שלום, ,usv -> תודה, gcrh, -> עברית)
+    if (!HAS_HEBREW.test(rawToken) && HAS_LATIN.test(rawToken)) {
+      const lower = rawToken.toLowerCase();
+      if (rawToken !== lower && rawToken !== rawToken[0].toUpperCase() + lower.slice(1)) {
+        return null;
+      }
+      if (EN_PREFIXES.has(lower)) return null;
+      const heMapped = mapEnToHe(lower);
+      if (heMapped && HE_WORDS.has(heMapped) && !HE_STRICT_PREFIXES.has(heMapped)) {
+        return {
+          replacement: heMapped,
+          kind: "switch",
+          fromLayout: "EN",
+          toLayout: "HE",
+          badge: "mid-word · EN→HE",
+          midWord: true,
+        };
+      }
+      return null;
+    }
+
+    // 2. Unambiguous HE->EN mid-word (e.g. יקךךם -> hello, 'םרךג -> world, ךןמוס -> linux)
+    if (HAS_HEBREW.test(rawToken)) {
+      if (isKnownHebrewWord(rawToken) || HE_WORD_PREFIXES.has(rawToken)) {
+        return null;
+      }
+      const enMapped = mapHeToEn(rawToken);
+      if (!enMapped || !/^[a-z]+$/.test(enMapped) || enMapped.length < 4) {
+        return null;
+      }
+      if (!EN_WORDS.has(enMapped) || EN_STRICT_PREFIXES.has(enMapped)) {
+        return null;
+      }
+      const impossibleHebrew =
+        HE_NON_FINAL_SOFIT.test(rawToken) || /['׳\/,.]/.test(rawToken);
+      if (impossibleHebrew || MID_WORD_HE_TO_EN_EXTRA.has(enMapped)) {
+        return {
+          replacement: enMapped,
+          kind: "switch",
+          fromLayout: "HE",
+          toLayout: "EN",
+          badge: "mid-word · HE→EN",
+          midWord: true,
+        };
+      }
+    }
+
+    return null;
+  }
+
+  /**
+   * Process a textarea/input value after user input at `cursorPos`.
+   * Triggers on whitespace, punctuation (`.`, `!`, `?`, `,`), or unambiguous mid-word wrong-layout words.
    */
   function processAtCursor(value, cursorPos, ignoredToken) {
     if (typeof value !== "string" || cursorPos < 2) return null;
-    const boundary = value[cursorPos - 1];
-    if (boundary !== " " && boundary !== "\n") return null;
+    const lastChar = value[cursorPos - 1];
 
-    const beforeBoundary = value.slice(0, cursorPos - 1);
-    const wordStart = Math.max(
-      beforeBoundary.lastIndexOf(" "),
-      beforeBoundary.lastIndexOf("\n")
-    ) + 1;
-    const rawToken = beforeBoundary.slice(wordStart);
-    if (!rawToken) return null;
-    if (ignoredToken && rawToken === ignoredToken) return null;
+    // 1. Boundary character: space, newline, or sentence punctuation (., !, ?, ,)
+    if (BOUNDARY_CHARS.has(lastChar)) {
+      const beforeBoundary = value.slice(0, cursorPos - 1);
+      const wordStart =
+        Math.max(beforeBoundary.lastIndexOf(" "), beforeBoundary.lastIndexOf("\n")) + 1;
+      const rawToken = beforeBoundary.slice(wordStart);
+      if (!rawToken) return null;
 
-    // Extract previous word for simple contextual checks (e.g. "where ware")
-    const beforePrev = beforeBoundary.slice(0, wordStart).trimEnd();
-    const prevStart = Math.max(beforePrev.lastIndexOf(" "), beforePrev.lastIndexOf("\n")) + 1;
-    const prevWord = beforePrev ? beforePrev.slice(prevStart) : "";
+      // On SI-1452, `,` maps to `ת` and `.` maps to `ץ` (e.g. `tuvc,` -> `אוהבת`, `tr.` -> `ארץ`).
+      // Check if `rawToken + lastChar` is itself a Hebrew word or Hebrew-word prefix before treating
+      // `,`/`.` as English punctuation.
+      if (
+        (lastChar === "," || lastChar === ".") &&
+        !HAS_HEBREW.test(rawToken) &&
+        HAS_LATIN.test(rawToken)
+      ) {
+        const combined = rawToken + lastChar;
+        if (!ignoredToken || combined !== ignoredToken) {
+          const lowerCombined = combined.toLowerCase();
+          if (
+            combined === lowerCombined ||
+            combined === combined[0].toUpperCase() + lowerCombined.slice(1)
+          ) {
+            const heCombined = mapEnToHe(lowerCombined);
+            if (heCombined) {
+              if (HE_WORDS.has(heCombined) && !HE_STRICT_PREFIXES.has(heCombined)) {
+                const nextValue =
+                  value.slice(0, wordStart) + heCombined + value.slice(cursorPos);
+                const nextCursor = wordStart + heCombined.length;
+                return {
+                  beforeValue: value,
+                  afterValue: nextValue,
+                  beforeCursor: cursorPos,
+                  afterCursor: nextCursor,
+                  from: combined,
+                  to: heCombined,
+                  kind: "switch",
+                  fromLayout: "EN",
+                  toLayout: "HE",
+                  badge: "mid-word · EN→HE",
+                  midWord: true,
+                };
+              }
+              if (HE_WORD_PREFIXES.has(heCombined)) {
+                return null;
+              }
+            }
+          }
+        }
+      }
 
-    const result = convertToken(rawToken, prevWord);
-    if (!result || result.replacement === rawToken) return null;
+      if (ignoredToken && rawToken === ignoredToken) return null;
 
-    const nextValue =
-      value.slice(0, wordStart) + result.replacement + boundary + value.slice(cursorPos);
-    const nextCursor = wordStart + result.replacement.length + 1;
+      // Extract previous word for simple contextual checks (e.g. "where ware")
+      const beforePrev = beforeBoundary.slice(0, wordStart).trimEnd();
+      const prevStart =
+        Math.max(beforePrev.lastIndexOf(" "), beforePrev.lastIndexOf("\n")) + 1;
+      const prevWord = beforePrev ? beforePrev.slice(prevStart) : "";
+
+      const result = convertToken(rawToken, prevWord);
+      if (!result || result.replacement === rawToken) return null;
+
+      const nextValue =
+        value.slice(0, wordStart) + result.replacement + lastChar + value.slice(cursorPos);
+      const nextCursor = wordStart + result.replacement.length + 1;
+
+      return {
+        beforeValue: value,
+        afterValue: nextValue,
+        beforeCursor: cursorPos,
+        afterCursor: nextCursor,
+        from: rawToken,
+        to: result.replacement,
+        kind: result.kind,
+        fromLayout: result.fromLayout,
+        toLayout: result.toLayout,
+        badge: result.badge,
+      };
+    }
+
+    // 2. Immediate mid-word switch when cursor is at the end of the current token
+    if (cursorPos < value.length && !/\s/.test(value[cursorPos])) {
+      return null;
+    }
+    const beforeCursor = value.slice(0, cursorPos);
+    const wordStart =
+      Math.max(beforeCursor.lastIndexOf(" "), beforeCursor.lastIndexOf("\n")) + 1;
+    const rawToken = beforeCursor.slice(wordStart);
+    if (!rawToken || (ignoredToken && rawToken === ignoredToken)) return null;
+
+    const mid = tryMidWordSwitch(rawToken);
+    if (!mid || mid.replacement === rawToken) return null;
+
+    const nextValue = value.slice(0, wordStart) + mid.replacement + value.slice(cursorPos);
+    const nextCursor = wordStart + mid.replacement.length;
 
     return {
       beforeValue: value,
@@ -673,11 +843,12 @@
       beforeCursor: cursorPos,
       afterCursor: nextCursor,
       from: rawToken,
-      to: result.replacement,
-      kind: result.kind,
-      fromLayout: result.fromLayout,
-      toLayout: result.toLayout,
-      badge: result.badge,
+      to: mid.replacement,
+      kind: mid.kind,
+      fromLayout: mid.fromLayout,
+      toLayout: mid.toLayout,
+      badge: mid.badge,
+      midWord: true,
     };
   }
 
@@ -759,7 +930,18 @@
     function handleInput() {
       updateClearVisibility();
       if (lastFix && input.value !== lastFix.afterValue) {
-        if (undoBtn) undoBtn.hidden = true;
+        if (lastFix.midWord && input.value === lastFix.afterValue + " ") {
+          lastFix = {
+            ...lastFix,
+            beforeValue: lastFix.beforeValue + " ",
+            afterValue: lastFix.afterValue + " ",
+            beforeCursor: lastFix.beforeCursor + 1,
+            afterCursor: lastFix.afterCursor + 1,
+            midWord: false,
+          };
+        } else if (undoBtn) {
+          undoBtn.hidden = true;
+        }
       }
       const pos = input.selectionStart != null ? input.selectionStart : input.value.length;
       const fix = processAtCursor(input.value, pos, ignoredOnce);
@@ -869,6 +1051,7 @@
     mapEnToHe,
     mapHeToEn,
     convertToken,
+    tryMidWordSwitch,
     processAtCursor,
     attachInteractiveDemo,
   };
