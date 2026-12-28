@@ -8,6 +8,7 @@ use crate::context_lm::ContextGRULM;
 use crate::keyboard_align::key_distance;
 use crate::keycodes::{render_keystrokes, KeyStroke, Layout};
 use crate::neural_lm::NeuralCharLM;
+use crate::timing::WordTiming;
 use crate::typo_model::{
     best_missing_space_split, is_us_uk_spelling_twin, is_valid_morph_form, NoisyChannelTypoEngine,
 };
@@ -238,12 +239,42 @@ impl LanguageDetector {
         layout: Layout,
         prev_words: &[String],
     ) -> Option<TypoDecision> {
-        crate::detector_typo::suggest_minor_typo_extended(self, keys, layout, prev_words)
+        self.suggest_minor_typo_timed(keys, layout, prev_words, None)
+    }
+
+    /// Timing-aware minor typo correction (gracefully falls back when `timing` is `None`).
+    pub fn suggest_minor_typo_timed(
+        &self,
+        keys: &[KeyStroke],
+        layout: Layout,
+        prev_words: &[String],
+        timing: Option<&WordTiming>,
+    ) -> Option<TypoDecision> {
+        crate::detector_typo::suggest_minor_typo_extended_timed(
+            self, keys, layout, prev_words, timing,
+        )
     }
 
     /// Detect missing-space typos (delegates to full `detector_space_ctx`).
-    pub fn suggest_missing_space_typo(&self, keys: &[KeyStroke], layout: Layout) -> Option<TypoDecision> {
-        crate::detector_space_ctx::suggest_missing_space_typo(self, keys, layout)
+    pub fn suggest_missing_space_typo(
+        &self,
+        keys: &[KeyStroke],
+        layout: Layout,
+    ) -> Option<TypoDecision> {
+        self.suggest_missing_space_typo_timed(keys, layout, &[], None)
+    }
+
+    /// Timing- & context-aware missing-space / joint split+edit typo detection.
+    pub fn suggest_missing_space_typo_timed(
+        &self,
+        keys: &[KeyStroke],
+        layout: Layout,
+        prev_words: &[String],
+        timing: Option<&WordTiming>,
+    ) -> Option<TypoDecision> {
+        crate::detector_space_ctx::suggest_missing_space_typo_timed(
+            self, keys, layout, prev_words, timing,
+        )
     }
 
     /// Detect space-shift / accidental-space merge typos across two adjacent tokens.
@@ -254,13 +285,35 @@ impl LanguageDetector {
         layout: Layout,
         prev_context_words: &[String],
     ) -> Option<TypoDecision> {
-        crate::detector_space_ctx::suggest_space_shift_typo(
+        self.suggest_space_shift_typo_timed(
+            prev_keys,
+            cur_keys,
+            layout,
+            prev_context_words,
+            None,
+            None,
+        )
+    }
+
+    /// Timing-aware space-shift, merge & bounded joint cross-space+edit typo detection.
+    pub fn suggest_space_shift_typo_timed(
+        &self,
+        prev_keys: &[KeyStroke],
+        cur_keys: &[KeyStroke],
+        layout: Layout,
+        prev_context_words: &[String],
+        prev_timing: Option<&WordTiming>,
+        cur_timing: Option<&WordTiming>,
+    ) -> Option<TypoDecision> {
+        crate::detector_space_ctx::suggest_space_shift_typo_timed(
             self,
             prev_keys,
             cur_keys,
             layout,
             prev_context_words,
             false,
+            prev_timing,
+            cur_timing,
         )
     }
 
@@ -272,13 +325,39 @@ impl LanguageDetector {
         layout: Layout,
         prev_context_words: &[String],
     ) -> Option<(TypoDecision, bool)> {
-        crate::detector_space_ctx::suggest_context_typo(
+        self.suggest_context_typo_timed(
+            prev_keys,
+            cur_keys,
+            layout,
+            prev_context_words,
+            None,
+            None,
+        )
+    }
+
+    /// Timing-aware contextual real-word / lookahead / trigram typo detection
+    /// (wires real hardware overlap `mash_overlap_pairs` into Mode D!).
+    pub fn suggest_context_typo_timed(
+        &self,
+        prev_keys: &[KeyStroke],
+        cur_keys: &[KeyStroke],
+        layout: Layout,
+        prev_context_words: &[String],
+        prev_timing: Option<&WordTiming>,
+        cur_timing: Option<&WordTiming>,
+    ) -> Option<(TypoDecision, bool)> {
+        let mash_pairs = prev_timing
+            .map(|t| t.mash_overlap_pairs())
+            .unwrap_or_default();
+        crate::detector_space_ctx::suggest_context_typo_timed(
             self,
             prev_keys,
             cur_keys,
             layout,
             prev_context_words,
-            &[],
+            &mash_pairs,
+            prev_timing,
+            cur_timing,
         )
     }
 

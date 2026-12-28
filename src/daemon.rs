@@ -22,6 +22,7 @@ use crate::keycodes::{
 use crate::reports::{
     append_report, prepare_report_upload, submit_report_async, FlightRecorder,
 };
+use crate::timing::{TimedKey, UserSpeedEstimator, WordTiming};
 use crate::tray::{TrayController, TrayHandle, TrayState};
 use crate::update_check::{
     fetch_latest_version, format_update_toast, is_newer_version, is_update_check_disabled_by_env,
@@ -42,6 +43,19 @@ struct RecentSwitch {
 struct KeyEvent {
     code: u16,
     value: i32,
+    timestamp_us: u64,
+}
+
+impl KeyEvent {
+    #[cfg(test)]
+    #[inline]
+    const fn untimed(code: u16, value: i32) -> Self {
+        Self {
+            code,
+            value,
+            timestamp_us: 0,
+        }
+    }
 }
 
 trait PlatformBackend {
@@ -221,6 +235,9 @@ pub struct RetypeDaemon {
     started_at: Instant,
     enabled_layouts: Vec<Layout>,
     word_buf: Vec<KeyStroke>,
+    word_timing_buf: Vec<TimedKey>,
+    user_speed: UserSpeedEstimator,
+    last_trigger_down_us: Option<u64>,
     buf_poisoned: bool,
     /// Remaining backspaces needed to finish erasing `prev_word_entry` after backspacing across its
     /// trailing space, so deleting a just-typed word+space returns cleanly to an unpoisoned boundary.
@@ -233,6 +250,8 @@ pub struct RetypeDaemon {
     prev_words: VecDeque<String>,
     /// Previous completed word `(keys, trigger, layout)` for space-shift & contextual lookahead typos.
     prev_word_entry: Option<(Vec<KeyStroke>, KeyStroke, Layout)>,
+    /// Causal timing snapshot for `prev_word_entry` (with `prev_dt_after_space_ms` populated on next word start).
+    prev_word_timing: Option<WordTiming>,
     /// Up to 2 recent short/ambiguous words `(keys, trigger, layout)` eligible for prefix back-correction
     /// when the following word confirms a layout switch (e.g. `מם ן dstill` -> `no i still`).
     prev_ambig_words: VecDeque<(Vec<KeyStroke>, KeyStroke, Layout)>,
@@ -287,6 +306,9 @@ impl RetypeDaemon {
             started_at: Instant::now(),
             enabled_layouts,
             word_buf: Vec::with_capacity(32),
+            word_timing_buf: Vec::with_capacity(32),
+            user_speed: UserSpeedEstimator::new(),
+            last_trigger_down_us: None,
             buf_poisoned: false,
             poison_undo_rem: None,
             just_selected_all: false,
@@ -296,6 +318,7 @@ impl RetypeDaemon {
             last_key_at: None,
             prev_words: VecDeque::with_capacity(8),
             prev_word_entry: None,
+            prev_word_timing: None,
             prev_ambig_words: VecDeque::with_capacity(3),
             held_shift: false,
             held_non_shift_mod: false,
@@ -319,6 +342,7 @@ impl RetypeDaemon {
 
     fn clear_word(&mut self) {
         self.word_buf.clear();
+        self.word_timing_buf.clear();
         self.buf_poisoned = false;
         self.poison_undo_rem = None;
         self.mid_switched = false;
@@ -326,6 +350,32 @@ impl RetypeDaemon {
         self.last_key_at = None;
     }
 
+    fn build_word_timing(&self, trigger_down_us: Option<u64>) -> Option<WordTiming> {
+        if self.word_timing_buf.is_empty()
+            || self.word_timing_buf.len() != self.word_buf.len()
+            || self.word_timing_buf.iter().any(|k| k.down_us == 0)
+        {
+            return None;
+        }
+        let first_down = self.word_timing_buf[0].down_us;
+        let last_down = self.word_timing_buf.last()?.down_us;
+        let dt_before_word_ms = self
+            .last_trigger_down_us
+            .filter(|&prev| first_down >= prev)
+            .map(|prev| (first_down - prev) as f32 / 1000.0);
+        let dt_before_space_ms = trigger_down_us
+            .filter(|&trig| trig > 0 && trig >= last_down)
+            .map(|trig| (trig - last_down) as f32 / 1000.0);
+        Some(WordTiming::new(
+            self.word_timing_buf.clone(),
+            trigger_down_us.filter(|&t| t > 0),
+            self.user_speed.median_iki_ms(),
+            dt_before_word_ms,
+            dt_before_space_ms,
+        ))
+    }
+
+    #[allow(clippy::too_many_arguments)]
     fn record_switch(
         &mut self,
         kind: &str,
@@ -334,6 +384,7 @@ impl RetypeDaemon {
         from_text: &str,
         to_text: &str,
         reason: &str,
+        timing: Option<serde_json::Value>,
     ) {
         self.switch_count += 1;
         {
@@ -362,7 +413,7 @@ impl RetypeDaemon {
             None,
             None,
             None,
-            None,
+            timing,
             None,
         );
         let secs = SystemTime::now()
@@ -557,6 +608,10 @@ impl RetypeDaemon {
         }
         self.prev_ambig_words.clear();
         self.prev_word_entry = None;
+        self.prev_word_timing = None;
+        let timing_json = self
+            .build_word_timing(None)
+            .and_then(|wt| wt.to_report_timing());
         self.record_switch(
             kind,
             dec.from_layout,
@@ -564,6 +619,7 @@ impl RetypeDaemon {
             &dec.from_text,
             &dec.to_text,
             &dec.reason,
+            timing_json,
         );
         eprintln!(
             "[INFO] {label} [{} -> {}] ({}): {:?} -> {:?} (back_prefix={})",
@@ -595,11 +651,20 @@ impl RetypeDaemon {
         trigger: Option<KeyStroke>,
         label: &str,
         kind: &str,
+        timing: Option<serde_json::Value>,
     ) -> bool {
         if !self.apply_edit(backend, &Edit { backspaces, keys, trigger, switch_to: None }) {
             return false;
         }
-        self.record_switch(kind, td.layout, td.layout, &td.from_text, &td.to_text, &td.reason);
+        self.record_switch(
+            kind,
+            td.layout,
+            td.layout,
+            &td.from_text,
+            &td.to_text,
+            &td.reason,
+            timing,
+        );
         self.last_typo_fix = Some((td.from_text.clone(), td.to_text.clone(), Instant::now()));
         self.typo_bs_count = 0;
         eprintln!(
@@ -617,9 +682,18 @@ impl RetypeDaemon {
         prev_keys: &[KeyStroke],
         cur_layout: Layout,
         prev_ctx: &[String],
+        prev_timing: Option<&WordTiming>,
+        cur_timing: Option<&WordTiming>,
     ) -> Option<TypoDecision> {
         self.detector
-            .suggest_space_shift_typo(prev_keys, &self.word_buf, cur_layout, prev_ctx)
+            .suggest_space_shift_typo_timed(
+                prev_keys,
+                &self.word_buf,
+                cur_layout,
+                prev_ctx,
+                prev_timing,
+                cur_timing,
+            )
             .or_else(|| {
                 let prev_txt = render_keystrokes(prev_keys, cur_layout);
                 let cur_txt = render_keystrokes(&self.word_buf, cur_layout);
@@ -640,6 +714,8 @@ impl RetypeDaemon {
     fn forget_recent_words(&mut self) {
         self.prev_ambig_words.clear();
         self.prev_word_entry = None;
+        self.prev_word_timing = None;
+        self.last_trigger_down_us = None;
         self.clear_word();
     }
 
@@ -715,19 +791,39 @@ impl RetypeDaemon {
             return;
         }
         let prev_vec: Vec<String> = self.prev_words.iter().cloned().collect();
+        let cur_timing = self.build_word_timing(None);
+        let cur_timing_json = cur_timing.as_ref().and_then(|wt| wt.to_report_timing());
+        let prev_timing = self.prev_word_timing.clone();
         if let Some((prev_keys, prev_trig, prev_lay)) = self.prev_word_entry.clone() {
             if prev_lay == cur_layout
                 && prev_trig.code == KEY_SPACE
                 && !self.detector.is_common_prefix(&self.word_buf, cur_layout)
             {
                 let prev_ctx = &prev_vec[..prev_vec.len().saturating_sub(1)];
-                if let Some(td) = self.find_space_pair_fix(&prev_keys, cur_layout, prev_ctx) {
+                if let Some(td) = self.find_space_pair_fix(
+                    &prev_keys,
+                    cur_layout,
+                    prev_ctx,
+                    prev_timing.as_ref(),
+                    cur_timing.as_ref(),
+                ) {
                     if let Some(new_keys) = self.typo_keys(&td) {
                         let del_len = prev_keys.len() + 1 + self.word_buf.len();
-                        if !self.fix_typo(backend, &td, del_len, new_keys.clone(), None, "Idle space-shift fix", "idle_typo_fix") {
+                        if !self.fix_typo(
+                            backend,
+                            &td,
+                            del_len,
+                            new_keys.clone(),
+                            None,
+                            "Idle space-shift fix",
+                            "idle_typo_fix",
+                            cur_timing_json.clone(),
+                        ) {
                             return;
                         }
                         let _ = self.prev_words.pop_back();
+                        self.prev_word_timing = None;
+                        self.word_timing_buf.clear();
                         if let Some((fixed_prev, fixed_cur)) = td.to_text.split_once(' ') {
                             self.prev_word_entry = string_to_keystrokes(fixed_prev, cur_layout)
                                 .map(|pk| (pk, prev_trig, cur_layout));
@@ -745,13 +841,33 @@ impl RetypeDaemon {
                 }
             }
         }
-        if let Some(td) = self.detector.suggest_minor_typo(&self.word_buf, cur_layout, &prev_vec) {
-            if let Some(new_keys) = self.typo_keys(&td) {
-                let old_len = self.word_buf.len();
-                if !self.fix_typo(backend, &td, old_len, new_keys.clone(), None, "Idle typo fix", "idle_typo_fix") {
+        // Guard idle minor-typo fixes against racing with mid-word pauses on short fragments
+        // (`< 4` chars) or valid prefixes of longer words.
+        if self.word_buf.len() >= 4 && !self.detector.is_common_prefix(&self.word_buf, cur_layout) {
+            if let Some(td) = self.detector.suggest_minor_typo_timed(
+                &self.word_buf,
+                cur_layout,
+                &prev_vec,
+                cur_timing.as_ref(),
+            ) {
+                if let Some(new_keys) = self.typo_keys(&td) {
+                    let old_len = self.word_buf.len();
+                    if !self.fix_typo(
+                        backend,
+                        &td,
+                        old_len,
+                        new_keys.clone(),
+                        None,
+                        "Idle typo fix",
+                        "idle_typo_fix",
+                        cur_timing_json.clone(),
+                    ) {
+                        return;
+                    }
+                    self.word_buf = new_keys;
+                    self.word_timing_buf.clear();
                     return;
                 }
-                self.word_buf = new_keys;
             }
         }
 
@@ -762,24 +878,40 @@ impl RetypeDaemon {
             return;
         }
         let prev_ctx = &prev_vec[..prev_vec.len().saturating_sub(1)];
-        let Some((td, replaces_prev)) =
-            self.detector.suggest_context_typo(&prev_keys, &self.word_buf, cur_layout, prev_ctx)
-        else {
+        let Some((td, replaces_prev)) = self.detector.suggest_context_typo_timed(
+            &prev_keys,
+            &self.word_buf,
+            cur_layout,
+            prev_ctx,
+            prev_timing.as_ref(),
+            cur_timing.as_ref(),
+        ) else {
             return;
         };
         let Some(new_keys) = self.typo_keys(&td) else {
             return;
         };
         let del_len = self.word_buf.len() + if replaces_prev { prev_keys.len() + 1 } else { 0 };
-        if !self.fix_typo(backend, &td, del_len, new_keys.clone(), None, "Idle context typo fix", "idle_typo_fix") {
+        if !self.fix_typo(
+            backend,
+            &td,
+            del_len,
+            new_keys.clone(),
+            None,
+            "Idle context typo fix",
+            "idle_typo_fix",
+            cur_timing_json,
+        ) {
             return;
         }
+        self.word_timing_buf.clear();
         if !replaces_prev {
             self.word_buf = new_keys;
         } else if let Some((fixed_prev, fixed_cur)) = td.to_text.split_once(' ') {
             if let Some(pk) = string_to_keystrokes(fixed_prev, cur_layout) {
                 self.prev_word_entry = Some((pk, prev_trig, cur_layout));
             }
+            self.prev_word_timing = None;
             if let Some(ck) = string_to_keystrokes(fixed_cur, cur_layout) {
                 self.word_buf = ck;
             }
@@ -862,18 +994,43 @@ impl RetypeDaemon {
         let code = ev.code;
         let val = ev.value;
 
-        // Record into rolling in-memory flight recorder with active layout so reports capture full sentences
+        // Record into rolling in-memory flight recorder with live active layout & held modifiers
         let cur_layout_for_rec = backend.current_layout();
+        let rec_shift = if is_shift_key(code) {
+            val != 0
+        } else {
+            self.held_shift
+        };
+        let mut rec_mods: Vec<u16> = self.held_mods.iter().copied().collect();
+        if is_non_shift_modifier(code) {
+            if val != 0 {
+                if !rec_mods.contains(&code) {
+                    rec_mods.push(code);
+                }
+            } else {
+                rec_mods.retain(|&m| m != code);
+            }
+        }
         self.flight_recorder.record_event(
             code,
             val,
             Some(cur_layout_for_rec.as_str()),
-            self.held_shift,
-            &[],
+            rec_shift,
+            &rec_mods,
             None,
-            false,
+            crate::keycodes::is_mouse_button(code),
             "",
         );
+
+        // Attach causal keyup timestamps to matching open keys in `word_timing_buf` before early returns.
+        if val == 0 && ev.timestamp_us > 0 {
+            for tk in self.word_timing_buf.iter_mut().rev() {
+                if tk.code == code && tk.up_us.is_none() {
+                    tk.up_us = Some(ev.timestamp_us);
+                    break;
+                }
+            }
+        }
 
         if self.report_hotkey.on_event(&self.config.report_hotkey, code, val) {
             let label = crate::tray::toggle_hotkey_label(&self.config.report_hotkey).to_owned();
@@ -915,7 +1072,7 @@ impl RetypeDaemon {
                                             last.shift = true;
                                         }
                                     }
-                                    self.record_switch("typo_fix", cur_layout, cur_layout, &lo.to_string(), &hi.to_string(), "typo:late-shift");
+                                    self.record_switch("typo_fix", cur_layout, cur_layout, &lo.to_string(), &hi.to_string(), "typo:late-shift", None);
                                     eprintln!("[INFO] Late-shift symbol fix [{}]: {:?} -> {:?}", cur_layout.as_str(), lo, hi);
                                 }
                             }
@@ -1001,6 +1158,8 @@ impl RetypeDaemon {
             }
             self.clear_word();
             self.prev_word_entry = None;
+            self.prev_word_timing = None;
+            self.last_trigger_down_us = None;
             self.prev_ambig_words.clear();
             if is_pure_ctrl_bs {
                 if self.ctrl_had_partial_word {
@@ -1087,6 +1246,7 @@ impl RetypeDaemon {
                     self.typo_bs_count = 0;
                 }
             }
+            self.word_timing_buf.pop();
             if self.word_buf.pop().is_none() {
                 if self.just_selected_all {
                     self.just_selected_all = false;
@@ -1094,6 +1254,7 @@ impl RetypeDaemon {
                     self.poison_undo_rem = None;
                     self.prev_words.clear();
                     self.prev_word_entry = None;
+                    self.prev_word_timing = None;
                     self.prev_ambig_words.clear();
                 } else if let Some(rem) = self.poison_undo_rem {
                     if rem <= 1 {
@@ -1101,6 +1262,7 @@ impl RetypeDaemon {
                         self.poison_undo_rem = None;
                         self.buf_poisoned = false;
                         self.prev_word_entry = None;
+                        self.prev_word_timing = None;
                         self.prev_ambig_words.clear();
                         let _ = self.prev_words.pop_back();
                     } else {
@@ -1150,6 +1312,12 @@ impl RetypeDaemon {
             } else {
                 self.last_space_at = None;
             }
+            let trigger_us = (ev.timestamp_us > 0).then_some(ev.timestamp_us);
+            let cur_timing = self.build_word_timing(trigger_us);
+            let cur_timing_json = cur_timing.as_ref().and_then(|wt| wt.to_report_timing());
+            if let Some(tus) = trigger_us {
+                self.last_trigger_down_us = Some(tus);
+            }
             if !self.word_buf.is_empty()
                 && (!self.buf_poisoned || self.word_buf.len() >= 4)
             {
@@ -1183,6 +1351,7 @@ impl RetypeDaemon {
                 if let Some(dec) = switch_dec {
                     if self.switch_word(backend, &dec, edit_trigger, "Auto-switch", "switch") {
                         self.update_prev_word_entry(&dec.to_text, trigger_ks, dec.to_layout);
+                        self.prev_word_timing = None;
                         self.push_prev_word(dec.to_text);
                         self.clear_word();
                     } else {
@@ -1193,6 +1362,7 @@ impl RetypeDaemon {
 
                 if !self.buf_poisoned && self.config.minor_typo_correction && fixable {
                     let prev_vec: Vec<String> = self.prev_words.iter().cloned().collect();
+                    let prev_timing = self.prev_word_timing.clone();
 
                     // 1) Space-shift & accidental-space merge across (prev_word, cur_word)
                     //    (e.g. `i f -> if`, `t hing -> thing`, `th ecat -> the cat`, `that 's -> that's`, `can t -> can't`)
@@ -1203,10 +1373,25 @@ impl RetypeDaemon {
                             } else {
                                 &[]
                             };
-                            if let Some(td) = self.find_space_pair_fix(&prev_keys, cur_layout, prev_ctx) {
+                            if let Some(td) = self.find_space_pair_fix(
+                                &prev_keys,
+                                cur_layout,
+                                prev_ctx,
+                                prev_timing.as_ref(),
+                                cur_timing.as_ref(),
+                            ) {
                                 if let Some(new_keys) = self.typo_keys(&td) {
                                     let del_len = prev_keys.len() + 1 + self.word_buf.len();
-                                    if self.fix_typo(backend, &td, del_len, new_keys, edit_trigger, "Space-shift fix", "typo_fix") {
+                                    if self.fix_typo(
+                                        backend,
+                                        &td,
+                                        del_len,
+                                        new_keys,
+                                        edit_trigger,
+                                        "Space-shift fix",
+                                        "typo_fix",
+                                        cur_timing_json.clone(),
+                                    ) {
                                         let _ = self.prev_words.pop_back();
                                         for tok in td.to_text.split_whitespace() {
                                             self.push_prev_word(tok.to_string());
@@ -1218,18 +1403,33 @@ impl RetypeDaemon {
                             }
 
                             // 2) Contextual real-word / lookahead / trigram typo fix (e.g. `where ware you -> where are you`)
-                            if let Some((td, replaces_prev)) =
-                                self.detector.suggest_context_typo(&prev_keys, &self.word_buf, cur_layout, prev_ctx)
-                            {
+                            if let Some((td, replaces_prev)) = self.detector.suggest_context_typo_timed(
+                                &prev_keys,
+                                &self.word_buf,
+                                cur_layout,
+                                prev_ctx,
+                                prev_timing.as_ref(),
+                                cur_timing.as_ref(),
+                            ) {
                                 if let Some(new_keys) = self.typo_keys(&td) {
                                     let del_len = self.word_buf.len()
                                         + if replaces_prev { prev_keys.len() + 1 } else { 0 };
-                                    if !self.fix_typo(backend, &td, del_len, new_keys, edit_trigger, "Context typo fix", "typo_fix") {
+                                    if !self.fix_typo(
+                                        backend,
+                                        &td,
+                                        del_len,
+                                        new_keys,
+                                        edit_trigger,
+                                        "Context typo fix",
+                                        "typo_fix",
+                                        cur_timing_json.clone(),
+                                    ) {
                                         self.forget_recent_words();
                                         return;
                                     }
                                     self.prev_ambig_words.clear();
                                     self.update_prev_word_entry(&td.to_text, trigger_ks, cur_layout);
+                                    self.prev_word_timing = None;
                                     if replaces_prev {
                                         let _ = self.prev_words.pop_back();
                                         for tok in td.to_text.split_whitespace() {
@@ -1246,14 +1446,36 @@ impl RetypeDaemon {
                     }
                     let typo = self
                         .detector
-                        .suggest_minor_typo(&self.word_buf, cur_layout, &prev_vec)
-                        .or_else(|| self.detector.suggest_missing_space_typo(&self.word_buf, cur_layout));
+                        .suggest_minor_typo_timed(
+                            &self.word_buf,
+                            cur_layout,
+                            &prev_vec,
+                            cur_timing.as_ref(),
+                        )
+                        .or_else(|| {
+                            self.detector.suggest_missing_space_typo_timed(
+                                &self.word_buf,
+                                cur_layout,
+                                &prev_vec,
+                                cur_timing.as_ref(),
+                            )
+                        });
                     if let Some(td) = typo {
                         if let Some(new_keys) = self.typo_keys(&td) {
                             let old_len = self.word_buf.len();
-                            if self.fix_typo(backend, &td, old_len, new_keys, edit_trigger, "Minor typo fix", "typo_fix") {
+                            if self.fix_typo(
+                                backend,
+                                &td,
+                                old_len,
+                                new_keys,
+                                edit_trigger,
+                                "Minor typo fix",
+                                "typo_fix",
+                                cur_timing_json.clone(),
+                            ) {
                                 self.prev_ambig_words.clear();
                                 self.update_prev_word_entry(&td.to_text, trigger_ks, cur_layout);
+                                self.prev_word_timing = None;
                                 for tok in td.to_text.split_whitespace() {
                                     self.push_prev_word(tok.to_string());
                                 }
@@ -1267,11 +1489,18 @@ impl RetypeDaemon {
                 }
 
                 if !self.buf_poisoned {
+                    // Update rolling user speed baseline on clean completed words.
+                    if let Some(ref wt) = cur_timing {
+                        self.user_speed.observe_word(&wt.keys);
+                    }
+
                     // Track previous word for space-shift & contextual lookahead/trigram fixes
                     if code == KEY_SPACE {
                         self.prev_word_entry = Some((self.word_buf.clone(), trigger_ks, cur_layout));
+                        self.prev_word_timing = cur_timing;
                     } else {
                         self.prev_word_entry = None;
+                        self.prev_word_timing = None;
                     }
 
                     // Track up to 2 recent words (len <= 20) for retroactive prefix back-correction
@@ -1297,7 +1526,7 @@ impl RetypeDaemon {
                             None,
                             Some(trigger_ks),
                             None,
-                            None,
+                            cur_timing_json,
                             None,
                         );
                     }
@@ -1331,6 +1560,8 @@ impl RetypeDaemon {
             self.clear_word();
             self.prev_words.clear();
             self.prev_word_entry = None;
+            self.prev_word_timing = None;
+            self.last_trigger_down_us = None;
             self.prev_ambig_words.clear();
             self.last_space_at = None;
             backend.forward_raw(code, val);
@@ -1352,7 +1583,21 @@ impl RetypeDaemon {
                 self.last_unshifted_sym = None;
             }
             backend.forward_raw(code, val);
+            // Populate `prev_dt_after_space_ms` on the first printable key of the next word
+            // (used strictly for 2-word boundary lookahead, never single-word classification).
+            if self.word_buf.is_empty() && ev.timestamp_us > 0 {
+                if let Some(ref mut prev_wt) = self.prev_word_timing {
+                    if let Some(prev_trig_us) = prev_wt.trigger_down_us {
+                        if ev.timestamp_us >= prev_trig_us {
+                            prev_wt.prev_dt_after_space_ms =
+                                Some((ev.timestamp_us - prev_trig_us) as f32 / 1000.0);
+                        }
+                    }
+                }
+            }
             self.word_buf.push(KeyStroke::new(code, self.held_shift));
+            self.word_timing_buf
+                .push(TimedKey::new(code, self.held_shift, ev.timestamp_us));
             if !self.buf_poisoned {
                 self.last_key_at = Some(Instant::now());
                 self.idle_corrected = false;
@@ -1436,6 +1681,8 @@ impl RetypeDaemon {
                     self.clear_word();
                     self.prev_ambig_words.clear();
                     self.prev_word_entry = None;
+                    self.prev_word_timing = None;
+                    self.last_trigger_down_us = None;
                 }
                 self.toggle_hotkey.reset();
                 self.report_hotkey.reset();
@@ -1567,7 +1814,14 @@ impl RetypeDaemon {
                 self.try_idle_correction(&mut backend);
             } else {
                 for ev in events {
-                    self.handle_event(KeyEvent { code: ev.code, value: ev.value }, &mut backend);
+                    self.handle_event(
+                        KeyEvent {
+                            code: ev.code,
+                            value: ev.value,
+                            timestamp_us: ev.timestamp_us,
+                        },
+                        &mut backend,
+                    );
                 }
             }
             let lay = backend.current_layout();
@@ -1624,7 +1878,11 @@ impl RetypeDaemon {
                 let pending = self.monitor.begin_hold();
                 pending
                     .iter()
-                    .map(|ev| KeyEvent { code: ev.code, value: ev.value })
+                    .map(|ev| KeyEvent {
+                        code: ev.code,
+                        value: ev.value,
+                        timestamp_us: ev.timestamp_us,
+                    })
                     .collect()
             }
             fn end_hold(&mut self) {
@@ -1669,7 +1927,14 @@ impl RetypeDaemon {
             // One at a time, so a correction can tell which events are still waiting.
             let mut next = backend.monitor.poll(Duration::from_millis(50));
             while let Some(ev) = next {
-                self.handle_event(KeyEvent { code: ev.code, value: ev.value }, &mut backend);
+                self.handle_event(
+                    KeyEvent {
+                        code: ev.code,
+                        value: ev.value,
+                        timestamp_us: ev.timestamp_us,
+                    },
+                    &mut backend,
+                );
                 backend.monitor.set_enabled(self.enabled);
                 next = backend.monitor.poll(Duration::ZERO);
             }
@@ -1719,7 +1984,14 @@ impl RetypeDaemon {
             }
             fn begin_hold(&mut self) -> Vec<KeyEvent> {
                 let pending = self.monitor.begin_hold();
-                pending.iter().map(|ev| KeyEvent { code: ev.code, value: ev.value }).collect()
+                pending
+                    .iter()
+                    .map(|ev| KeyEvent {
+                        code: ev.code,
+                        value: ev.value,
+                        timestamp_us: ev.timestamp_us,
+                    })
+                    .collect()
             }
             fn end_hold(&mut self) {
                 self.monitor.end_hold();
@@ -1731,8 +2003,14 @@ impl RetypeDaemon {
                 self.monitor.release_trigger();
             }
             fn replace_batch(&mut self, backspaces: usize, keys: &[KeyStroke], pending: &[KeyEvent]) -> bool {
-                let pending: Vec<_> =
-                    pending.iter().map(|ev| WinKeyEvent { code: ev.code, value: ev.value }).collect();
+                let pending: Vec<_> = pending
+                    .iter()
+                    .map(|ev| WinKeyEvent {
+                        code: ev.code,
+                        value: ev.value,
+                        timestamp_us: ev.timestamp_us,
+                    })
+                    .collect();
                 let sent = self.monitor.hold_intact() && self.vkbd.replace_batch(backspaces, keys, &pending);
                 if sent {
                     self.monitor.discard(pending.len());
@@ -1769,7 +2047,14 @@ impl RetypeDaemon {
             // One at a time, so a correction can tell which events are still waiting.
             let mut next = backend.monitor.poll(Duration::from_millis(50));
             while let Some(ev) = next {
-                self.handle_event(KeyEvent { code: ev.code, value: ev.value }, &mut backend);
+                self.handle_event(
+                    KeyEvent {
+                        code: ev.code,
+                        value: ev.value,
+                        timestamp_us: ev.timestamp_us,
+                    },
+                    &mut backend,
+                );
                 backend.monitor.set_enabled(self.enabled);
                 next = backend.monitor.poll(Duration::ZERO);
             }
@@ -1859,12 +2144,12 @@ mod tests {
         let keys = string_to_keystrokes(text, Layout::Us).unwrap();
         for ks in keys {
             if ks.shift {
-                daemon.handle_event(KeyEvent { code: KEY_LEFTSHIFT, value: 1 }, backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_LEFTSHIFT, 1), backend);
             }
-            daemon.handle_event(KeyEvent { code: ks.code, value: 1 }, backend);
-            daemon.handle_event(KeyEvent { code: ks.code, value: 0 }, backend);
+            daemon.handle_event(KeyEvent::untimed(ks.code, 1), backend);
+            daemon.handle_event(KeyEvent::untimed(ks.code, 0), backend);
             if ks.shift {
-                daemon.handle_event(KeyEvent { code: KEY_LEFTSHIFT, value: 0 }, backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_LEFTSHIFT, 0), backend);
             }
         }
     }
@@ -1888,10 +2173,10 @@ mod tests {
         let mut daemon = make_test_daemon();
         let mut backend = MockBackend::new(Layout::Us);
         // Type `(ak` (only 2 alphabetic chars after `(`)
-        daemon.handle_event(KeyEvent { code: KEY_RIGHTSHIFT, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: 10 /* KEY_9 -> '(' */, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: 10, value: 0 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_RIGHTSHIFT, value: 0 }, &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_RIGHTSHIFT, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(10 /* KEY_9 -> '(' */, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(10, 0), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_RIGHTSHIFT, 0), &mut backend);
         type_text(&mut daemon, &mut backend, "ak");
 
         // Simulate idle timeout expiring
@@ -1915,30 +2200,30 @@ mod tests {
             crate::keycodes::KEY_V,
             crate::keycodes::KEY_Z,
         ] {
-            daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 1 }, &mut backend);
-            daemon.handle_event(KeyEvent { code: key, value: 1 }, &mut backend);
-            daemon.handle_event(KeyEvent { code: key, value: 0 }, &mut backend);
-            daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 0 }, &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(key, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(key, 0), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
         }
         assert_eq!(backend.layout, Layout::Il);
         assert_eq!(backend.layout_switches, 0);
 
         // #187/#188: Ctrl+A followed by Backspace clears selection without poisoning word_buf
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: crate::keycodes::KEY_A, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: crate::keycodes::KEY_A, value: 0 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 0 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 0 }, &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_A, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_A, 0), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend);
         assert_eq!(backend.layout, Layout::Il);
         assert_eq!(backend.layout_switches, 0);
         assert!(!daemon.buf_poisoned);
 
         // Chord shortcut Ctrl+X in Hebrew still switches to US and stays in US for follow-up chord key
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: crate::keycodes::KEY_X, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: crate::keycodes::KEY_X, value: 0 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 0 }, &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_X, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_X, 0), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
         assert_eq!(backend.layout, Layout::Us);
         assert_eq!(backend.layout_switches, 1);
     }
@@ -1959,10 +2244,10 @@ mod tests {
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "a solution fro ");
         // Simulate Ctrl+Backspace deleting `fro ` in the editor
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 0 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 0 }, &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
         // Simulate what the editor actually did on Ctrl+Backspace (deleted `fro `)
         backend.screen = "a solution ".to_string();
         assert!(daemon.prev_word_entry.is_none());
@@ -2027,8 +2312,8 @@ mod tests {
         let mut backend = MockBackend::new(Layout::Il);
         type_text(&mut daemon, &mut backend, "i");
         for _ in 0..2 {
-            daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 1 }, &mut backend);
-            daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 0 }, &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend);
         }
         assert!(daemon.buf_poisoned);
         type_text(&mut daemon, &mut backend, "after ");
@@ -2039,8 +2324,8 @@ mod tests {
         let mut daemon2 = make_test_daemon();
         let mut backend2 = MockBackend::new(Layout::Us);
         type_text(&mut daemon2, &mut backend2, "hello ");
-        daemon2.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 1 }, &mut backend2);
-        daemon2.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 0 }, &mut backend2);
+        daemon2.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend2);
+        daemon2.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend2);
         assert!(daemon2.buf_poisoned);
         type_text(&mut daemon2, &mut backend2, "teh ");
         assert_eq!(backend2.screen, "helloteh ");
@@ -2126,7 +2411,7 @@ mod tests {
             '<' => crate::keycodes::KEY_LEFT,
             c => string_to_keystrokes(&c.to_string(), Layout::Us).unwrap()[0].code,
         });
-        taps.flat_map(|code| [1, 0].map(|value| KeyEvent { code, value })).collect()
+        taps.flat_map(|code| [1, 0].map(|value| KeyEvent::untimed(code, value))).collect()
     }
 
     impl PlatformBackend for FakeBackend {
@@ -2307,7 +2592,7 @@ mod tests {
         }
         let (mut daemon, mut app) = (TestDaemon::new(false), FakeBackend::new(PASSIVE));
         app.press("teh ");
-        app.press_event(KeyEvent { code: crate::keycodes::BTN_LEFT, value: 1 });
+        app.press_event(KeyEvent::untimed(crate::keycodes::BTN_LEFT, 1));
         daemon.run(&mut app);
         assert_eq!((app.text.as_str(), app.batches), ("teh ", 0));
     }
@@ -2372,7 +2657,7 @@ mod tests {
 
         let (mut daemon, mut app) = (TestDaemon::new(false), FakeBackend::new(PASSIVE));
         app.press("/");
-        app.press_event(KeyEvent { code: KEY_LEFTSHIFT, value: 1 });
+        app.press_event(KeyEvent::untimed(KEY_LEFTSHIFT, 1));
         daemon.run(&mut app);
         assert_eq!((app.text.as_str(), app.batches), ("?", 1));
     }
@@ -2387,9 +2672,9 @@ mod tests {
         ] {
             let (mut daemon, mut app) = (TestDaemon::new(false), FakeBackend::new(passive));
             app.layout = Layout::Il;
-            app.queue.push_back(KeyEvent { code: KEY_LEFTCTRL, value: 1 });
+            app.queue.push_back(KeyEvent::untimed(KEY_LEFTCTRL, 1));
             app.queue.extend(presses(key));
-            app.queue.push_back(KeyEvent { code: KEY_LEFTCTRL, value: 0 });
+            app.queue.push_back(KeyEvent::untimed(KEY_LEFTCTRL, 0));
             daemon.run(&mut app);
             assert_eq!(app.switches, expected, "Ctrl+{key} passive={passive}");
         }
@@ -2535,10 +2820,10 @@ mod tests {
         let mut daemon = make_test_daemon();
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "1. were not really using en");
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 1 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 0 }, &mut backend);
-        daemon.handle_event(KeyEvent { code: KEY_LEFTCTRL, value: 0 }, &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
         type_text(&mut daemon, &mut backend, "nmue");
         assert_eq!(backend.layout, Layout::Us);
         assert!(!backend.screen.contains("מצוק"), "got {:?}", backend.screen);
@@ -2564,8 +2849,8 @@ mod tests {
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "i don't understand 0 ");
         for _ in 0..2 {
-            daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 1 }, &mut backend);
-            daemon.handle_event(KeyEvent { code: KEY_BACKSPACE, value: 0 }, &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend);
         }
         assert!(!daemon.buf_poisoned);
         type_text(&mut daemon, &mut backend, "waht ");
@@ -2833,7 +3118,14 @@ mod tests {
 
         fn drain_daemon(&mut self, daemon: &mut RetypeDaemon) {
             while let Some(ev) = self.hook.pop_queued() {
-                daemon.handle_event(KeyEvent { code: ev.code, value: ev.value }, self);
+                daemon.handle_event(
+                    KeyEvent {
+                        code: ev.code,
+                        value: ev.value,
+                        timestamp_us: ev.timestamp_us,
+                    },
+                    self,
+                );
                 self.hook.set_enabled(daemon.enabled);
             }
         }
@@ -2875,7 +3167,11 @@ mod tests {
             self.hook
                 .begin_hold(Instant::now())
                 .into_iter()
-                .map(|ev| KeyEvent { code: ev.code, value: ev.value })
+                .map(|ev| KeyEvent {
+                    code: ev.code,
+                    value: ev.value,
+                    timestamp_us: ev.timestamp_us,
+                })
                 .collect()
         }
         fn end_hold(&mut self) {
@@ -3002,5 +3298,115 @@ mod tests {
         assert_eq!(mac.screen, "akuo");
         assert!(mac.backspace_counts.is_empty());
         assert!(!mac.hook.is_holding(Instant::now()));
+    }
+
+    #[test]
+    fn flight_recorder_logs_live_mods_and_hardware_word_timing() {
+        let mut daemon = make_test_daemon();
+        let mut backend = MockBackend::new(Layout::Us);
+
+        // Type "hello " with real monotonic microsecond timestamps (80ms IKI, 60ms hold).
+        let keys = string_to_keystrokes("hello ", Layout::Us).unwrap();
+        let mut t_us = 1_000_000u64;
+        for ks in keys {
+            daemon.handle_event(
+                KeyEvent {
+                    code: ks.code,
+                    value: 1,
+                    timestamp_us: t_us,
+                },
+                &mut backend,
+            );
+            daemon.handle_event(
+                KeyEvent {
+                    code: ks.code,
+                    value: 0,
+                    timestamp_us: t_us + 60_000,
+                },
+                &mut backend,
+            );
+            t_us += 80_000;
+        }
+        // Start next word 'w' 120ms after Space so `prev_dt_after_space_ms` populates.
+        let w_code = string_to_keystrokes("w", Layout::Us).unwrap()[0].code;
+        daemon.handle_event(
+            KeyEvent {
+                code: w_code,
+                value: 1,
+                timestamp_us: t_us + 40_000,
+            },
+            &mut backend,
+        );
+        let prev_wt = daemon.prev_word_timing.as_ref().expect("prev_word_timing");
+        assert!((prev_wt.prev_dt_after_space_ms.unwrap() - 120.0).abs() < 0.5);
+
+        // Hold LeftCtrl and tap 'c' -> recorded event must carry KEY_LEFTCTRL in `mods`.
+        daemon.handle_event(
+            KeyEvent {
+                code: KEY_LEFTCTRL,
+                value: 1,
+                timestamp_us: t_us + 100_000,
+            },
+            &mut backend,
+        );
+        daemon.handle_event(
+            KeyEvent {
+                code: crate::keycodes::KEY_C,
+                value: 1,
+                timestamp_us: t_us + 120_000,
+            },
+            &mut backend,
+        );
+        daemon.handle_event(
+            KeyEvent {
+                code: crate::keycodes::KEY_C,
+                value: 0,
+                timestamp_us: t_us + 150_000,
+            },
+            &mut backend,
+        );
+        daemon.handle_event(
+            KeyEvent {
+                code: KEY_LEFTCTRL,
+                value: 0,
+                timestamp_us: t_us + 170_000,
+            },
+            &mut backend,
+        );
+
+        let snap = daemon.flight_recorder.build_snapshot(
+            "test",
+            "",
+            Some("us"),
+            daemon.build_report_state(Layout::Us),
+            None,
+            6,
+            None,
+        );
+        let decs = snap["decisions"].as_array().unwrap();
+        assert_eq!(decs[0]["kind"].as_str(), Some("keep"));
+        let timing = &decs[0]["timing"];
+        assert_eq!(timing["n_keys"].as_u64(), Some(5));
+        assert_eq!(timing["iki_ms"], serde_json::json!([80, 80, 80, 80]));
+
+        let evs = snap["events"].as_array().unwrap();
+        let c_down = evs
+            .iter()
+            .find(|e| e["name"].as_str() == Some("KEY_C") && e["val"].as_i64() == Some(1))
+            .expect("KEY_C event");
+        assert_eq!(c_down["mods"], serde_json::json!(["KEY_LEFTCTRL"]));
+    }
+
+    #[test]
+    fn idle_typo_fix_does_not_race_on_short_3char_fragments() {
+        let mut daemon = make_test_daemon();
+        let mut backend = MockBackend::new(Layout::Us);
+        type_text(&mut daemon, &mut backend, "teh");
+        daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));
+        daemon.try_idle_correction(&mut backend);
+        // Short 3-char buffer stays untouched on idle pause; fixes cleanly on Space.
+        assert_eq!(backend.screen, "teh");
+        type_text(&mut daemon, &mut backend, " ");
+        assert_eq!(backend.screen, "the ");
     }
 }

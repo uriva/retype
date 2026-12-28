@@ -89,6 +89,7 @@ impl RetryThrottle {
 pub struct MacKeyEvent {
     pub code: u16,
     pub value: i32, // 0 = up, 1 = down
+    pub timestamp_us: u64,
 }
 
 /// CoreGraphics keyboard event kind captured and re-sent by the macOS tap.
@@ -145,6 +146,11 @@ impl MacRawKey {
 
     /// Convert to a platform-normalized [`MacKeyEvent`] for the daemon queue.
     pub fn to_key_event(&self) -> Option<MacKeyEvent> {
+        self.to_key_event_at(0)
+    }
+
+    /// Convert to a platform-normalized [`MacKeyEvent`] carrying an OS microsecond timestamp.
+    pub fn to_key_event_at(&self, timestamp_us: u64) -> Option<MacKeyEvent> {
         let code = mac_to_evdev(self.mac_code)?;
         let value = match self.kind {
             MacRawEventKind::KeyDown => 1,
@@ -154,7 +160,11 @@ impl MacRawKey {
                 i32::from((self.flags & bit) != 0)
             }
         };
-        Some(MacKeyEvent { code, value })
+        Some(MacKeyEvent {
+            code,
+            value,
+            timestamp_us,
+        })
     }
 }
 
@@ -371,6 +381,18 @@ impl MacHookState {
         drain_token: Option<u32>,
         now: Instant,
     ) -> TapAction {
+        self.on_key_timed(key, source, drain_token, now, 0)
+    }
+
+    /// Process a keyboard event carrying a CoreGraphics microsecond timestamp.
+    pub fn on_key_timed(
+        &mut self,
+        key: MacRawKey,
+        source: MacKeySource,
+        drain_token: Option<u32>,
+        now: Instant,
+        timestamp_us: u64,
+    ) -> TapAction {
         let wake_drain = drain_token.is_some() && self.pending_drain == drain_token;
         if wake_drain {
             self.pending_drain = None;
@@ -409,6 +431,7 @@ impl MacHookState {
                     ev: MacKeyEvent {
                         code: KEY_ENTER,
                         value: 1,
+                        timestamp_us,
                     },
                     raw: Some(key),
                 });
@@ -434,7 +457,7 @@ impl MacHookState {
         }
 
         let mut wake_queue = false;
-        if let Some(ev) = key.to_key_event() {
+        if let Some(ev) = key.to_key_event_at(timestamp_us) {
             let mod_bit = non_shift_mod_bit(ev.code);
             if mod_bit != 0 {
                 if ev.value == 0 {
@@ -469,6 +492,7 @@ impl MacHookState {
             ev: MacKeyEvent {
                 code: btn_code,
                 value: 1,
+                timestamp_us: 0,
             },
             raw: None,
         });
@@ -975,6 +999,7 @@ mod imp {
             user_info: *mut c_void,
         ) -> CFMachPortRef;
         fn CGEventTapEnable(tap: CFMachPortRef, enable: bool);
+        fn CGEventGetTimestamp(event: CGEventRef) -> u64;
         fn CGEventGetIntegerValueField(event: CGEventRef, field: u32) -> i64;
         fn CGEventSetIntegerValueField(event: CGEventRef, field: u32, value: i64);
         fn CGEventGetFlags(event: CGEventRef) -> u64;
@@ -1271,6 +1296,7 @@ mod imp {
         let mac_code =
             unsafe { CGEventGetIntegerValueField(event, K_CG_KEYBOARD_EVENT_KEYCODE) } as u16;
         let flags = unsafe { CGEventGetFlags(event) };
+        let timestamp_us = unsafe { CGEventGetTimestamp(event) } / 1_000;
         let raw = MacRawKey {
             mac_code,
             kind,
@@ -1279,7 +1305,7 @@ mod imp {
 
         let action = {
             let mut state = ctx.state();
-            state.on_key(raw, source, drain_token, Instant::now())
+            state.on_key_timed(raw, source, drain_token, Instant::now(), timestamp_us)
         };
         if action.wake_drain {
             ctx.drain_cv.notify_all();
@@ -1943,7 +1969,8 @@ mod tests {
             hook.pop_queued(),
             Some(MacKeyEvent {
                 code: KEY_A,
-                value: 1
+                value: 1,
+                timestamp_us: 0,
             })
         );
         assert!(hook.begin_hold(now).is_empty());
@@ -2043,7 +2070,8 @@ mod tests {
             hook.begin_hold(now),
             vec![MacKeyEvent {
                 code: KEY_A,
-                value: 1
+                value: 1,
+                timestamp_us: 0,
             }]
         );
         // Releasing 'a' during the hold must wait until after replace_batch re-sends key-down.
@@ -2083,6 +2111,7 @@ mod tests {
             Some(MacKeyEvent {
                 code: KEY_LEFTSHIFT,
                 value: 1,
+                timestamp_us: 0,
             })
         );
         hook.begin_hold(now);
@@ -2203,7 +2232,8 @@ mod tests {
             hook.pop_queued(),
             Some(MacKeyEvent {
                 code: KEY_A,
-                value: 1
+                value: 1,
+                timestamp_us: 0,
             })
         );
         assert_eq!(
@@ -2211,6 +2241,7 @@ mod tests {
             vec![MacKeyEvent {
                 code: KEY_ENTER,
                 value: 1,
+                timestamp_us: 0,
             }]
         );
         assert!(!hook.should_release_hold());
@@ -2221,6 +2252,7 @@ mod tests {
             Some(MacKeyEvent {
                 code: KEY_ENTER,
                 value: 1,
+                timestamp_us: 0,
             })
         );
         assert!(hook.should_release_hold());

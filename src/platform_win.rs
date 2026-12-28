@@ -133,6 +133,10 @@ pub struct HookState {
     /// would otherwise send the word before it could be corrected. The daemon already has
     /// the event, so the re-sent key isn't queued again.
     enter_withheld: bool,
+    /// Last 32-bit Win32 millisecond tick observed from `KBDLLHOOKSTRUCT.time`.
+    last_tick_ms: Option<u32>,
+    /// Monotonic unwrapped 64-bit millisecond counter (handles 49.7-day u32 wraparound).
+    tick_epoch_ms: u64,
 }
 
 fn non_shift_mod_bit(code: u16) -> u8 {
@@ -160,7 +164,22 @@ impl HookState {
             enabled: true,
             word_open: false,
             enter_withheld: false,
+            last_tick_ms: None,
+            tick_epoch_ms: 0,
         }
+    }
+
+    /// Convert a wrapping 32-bit Win32 millisecond tick (`KBDLLHOOKSTRUCT.time`) into a monotonic
+    /// 64-bit microsecond timestamp, cleanly handling the 49.7-day `u32` wraparound.
+    pub fn unwrap_tick_us(&mut self, tick_ms: u32) -> u64 {
+        if let Some(prev) = self.last_tick_ms {
+            let delta = tick_ms.wrapping_sub(prev) as u64;
+            self.tick_epoch_ms = self.tick_epoch_ms.saturating_add(delta);
+        } else {
+            self.tick_epoch_ms = tick_ms as u64;
+        }
+        self.last_tick_ms = Some(tick_ms);
+        self.tick_epoch_ms.saturating_mul(1_000)
     }
 
     pub fn set_enabled(&mut self, enabled: bool) {
@@ -172,6 +191,17 @@ impl HookState {
 
     /// Returns true when the hook must swallow the key.
     pub fn on_key(&mut self, key: RawKey, source: KeySource, now: Instant) -> bool {
+        self.on_key_timed(key, source, now, 0)
+    }
+
+    /// Returns true when the hook must swallow the key, tagging queued events with `timestamp_us`.
+    pub fn on_key_timed(
+        &mut self,
+        key: RawKey,
+        source: KeySource,
+        now: Instant,
+        timestamp_us: u64,
+    ) -> bool {
         match source {
             KeySource::Ignored => return false,
             KeySource::Typing if self.must_wait(key, now) => {
@@ -190,7 +220,11 @@ impl HookState {
                 self.enter_withheld = true;
                 self.hold_until = Some(now + MAX_HOLD);
                 self.held.push(key);
-                self.queue.push_back(WinKeyEvent { code: KEY_ENTER, value: 1 });
+                self.queue.push_back(WinKeyEvent {
+                    code: KEY_ENTER,
+                    value: 1,
+                    timestamp_us,
+                });
                 return true;
             }
             KeySource::Replayed if key.vk == VK_RETURN && !key.up && self.enter_withheld => {
@@ -211,7 +245,11 @@ impl HookState {
             } else if !key.up && !is_shift_key(code) {
                 self.word_open = is_printable_key(code);
             }
-            self.queue.push_back(WinKeyEvent { code, value: i32::from(!key.up) });
+            self.queue.push_back(WinKeyEvent {
+                code,
+                value: i32::from(!key.up),
+                timestamp_us,
+            });
         }
         false
     }
@@ -308,6 +346,7 @@ pub const WINDOWS_SINGLE_INSTANCE_MUTEX: &str = r"Local\RetypeSingleInstanceMute
 pub struct WinKeyEvent {
     pub code: u16,
     pub value: i32, // 0 = up, 1 = down
+    pub timestamp_us: u64,
 }
 
 /// Map a Linux evdev keycode to a Windows Virtual-Key (VK) code.
@@ -874,7 +913,8 @@ mod imp {
         let source = key_source(key.vk, injected, kb.dw_extra_info, shared.accept_injected);
         let now = Instant::now();
         let mut state = shared.state();
-        let swallow = state.on_key(key, source, now);
+        let timestamp_us = state.unwrap_tick_us(kb.time);
+        let swallow = state.on_key_timed(key, source, now, timestamp_us);
         let first_held = swallow && state.held.len() == 1;
         let left = state.hold_until.map_or(Duration::ZERO, |t| t.saturating_duration_since(now));
         drop(state);
@@ -1054,7 +1094,11 @@ mod imp {
                 let down = (state as u16 & 0x8000) != 0;
                 let tapped = (state as u16 & 0x0001) != 0 && !down;
                 if (down && !self.mouse_down[idx]) || tapped {
-                    self.shared.state().queue.push_back(WinKeyEvent { code: btn, value: 1 });
+                    self.shared.state().queue.push_back(WinKeyEvent {
+                        code: btn,
+                        value: 1,
+                        timestamp_us: 0,
+                    });
                     clicked = true;
                 }
                 self.mouse_down[idx] = down;
@@ -1365,8 +1409,14 @@ mod tests {
 
     /// `(vk, is_key_up, is_replayed)` for each key in the batch.
     fn batch(keys: &[KeyStroke], pending: &[(u16, i32)], shifts_down: &[u16]) -> Vec<(u16, bool, bool)> {
-        let pending: Vec<_> =
-            pending.iter().map(|&(code, value)| WinKeyEvent { code, value }).collect();
+        let pending: Vec<_> = pending
+            .iter()
+            .map(|&(code, value)| WinKeyEvent {
+                code,
+                value,
+                timestamp_us: 0,
+            })
+            .collect();
         let batch = build_replace_batch(1, keys, &pending, shifts_down).expect("valid batch");
         batch.iter().map(|(k, mark)| (k.vk, k.up, *mark == REPLAYED_KEY)).collect()
     }
@@ -1442,7 +1492,14 @@ mod tests {
         let (mut hook, now) = (HookState::new(), Instant::now());
         hook.on_key(down(A), KeySource::Typing, now);
         // Daemon already consumed A's key-down, so `replace_batch` will not re-send it.
-        assert_eq!(hook.queue.pop_front(), Some(WinKeyEvent { code: KEY_A, value: 1 }));
+        assert_eq!(
+            hook.queue.pop_front(),
+            Some(WinKeyEvent {
+                code: KEY_A,
+                value: 1,
+                timestamp_us: 0,
+            })
+        );
         assert!(hook.begin_hold(now).is_empty());
 
         // The app has A's key-down, so it gets the key-up too.
@@ -1467,7 +1524,14 @@ mod tests {
         let (mut hook, now) = (HookState::new(), Instant::now());
         hook.on_key(down(A), KeySource::Typing, now);
         // A's key-down is still in `pending` so `replace_batch` will re-send it.
-        assert_eq!(hook.begin_hold(now), [WinKeyEvent { code: KEY_A, value: 1 }]);
+        assert_eq!(
+            hook.begin_hold(now),
+            [WinKeyEvent {
+                code: KEY_A,
+                value: 1,
+                timestamp_us: 0,
+            }]
+        );
         // Releasing A during the hold must wait until after the re-sent key-down,
         // otherwise Windows would be left with A stuck down.
         assert!(hook.on_key(up(A), KeySource::Typing, now));
@@ -1507,13 +1571,34 @@ mod tests {
         hook.on_key(down(A), KeySource::Typing, now);
         assert!(hook.on_key(down(VK_RETURN), KeySource::Typing, now));
         // Daemon pops A and starts a hold while Enter is still queued behind it.
-        assert_eq!(hook.queue.pop_front(), Some(WinKeyEvent { code: KEY_A, value: 1 }));
-        assert_eq!(hook.begin_hold(now), [WinKeyEvent { code: KEY_ENTER, value: 1 }]);
+        assert_eq!(
+            hook.queue.pop_front(),
+            Some(WinKeyEvent {
+                code: KEY_A,
+                value: 1,
+                timestamp_us: 0,
+            })
+        );
+        assert_eq!(
+            hook.begin_hold(now),
+            [WinKeyEvent {
+                code: KEY_ENTER,
+                value: 1,
+                timestamp_us: 0,
+            }]
+        );
         assert!(!hook.should_release_hold());
         assert!(hook.trigger_withheld(now));
 
         // Once the daemon pops Enter, ending the hold releases it.
-        assert_eq!(hook.queue.pop_front(), Some(WinKeyEvent { code: KEY_ENTER, value: 1 }));
+        assert_eq!(
+            hook.queue.pop_front(),
+            Some(WinKeyEvent {
+                code: KEY_ENTER,
+                value: 1,
+                timestamp_us: 0,
+            })
+        );
         assert!(hook.should_release_hold());
         assert_eq!(hook.next_replay(), [down(VK_RETURN)]);
     }
@@ -1579,5 +1664,15 @@ mod tests {
         assert_eq!(hook.next_replay(), [down(A), up(A)]);
         assert!(hook.next_replay().is_empty());
         assert!(!hook.on_key(up(A), KeySource::Typing, late));
+    }
+
+    #[test]
+    fn unwrap_tick_us_handles_u32_wraparound_monotonically() {
+        let mut hook = HookState::new();
+        let t1 = hook.unwrap_tick_us(u32::MAX - 50);
+        let t2 = hook.unwrap_tick_us(u32::MAX);
+        let t3 = hook.unwrap_tick_us(49); // wrapped past u32::MAX by 50ms
+        assert_eq!(t2 - t1, 50_000);
+        assert_eq!(t3 - t2, 50_000);
     }
 }

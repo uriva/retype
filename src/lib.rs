@@ -17,6 +17,7 @@ pub mod pii;
 pub mod platform_mac;
 pub mod platform_win;
 pub mod reports;
+pub mod timing;
 pub mod tray;
 pub mod typo_model;
 pub mod update_check;

@@ -7,20 +7,26 @@ use crate::wordfreq::WordFreqTable;
 
 pub fn modern_en_supplement(word: &str) -> f32 {
     match word {
-        "anthropic" | "chatgpt" | "chromadb" | "clickhouse" | "deepseek" | "dependabot"
-        | "elevenlabs" | "excalidraw" | "fastapi" | "huggingface" | "langchain" | "langgraph"
-        | "llamaindex" | "midjourney" | "nextjs" | "notebooklm" | "ollama" | "openai"
-        | "openrouter" | "posthog" | "supabase" | "sveltekit" | "tailwindcss" | "turborepo"
-        | "vercel" => 3.8,
+        "llm" => 4.4,
+        "llms" => 4.0,
+        "agentic" | "anthropic" | "chatgpt" | "chromadb" | "clickhouse" | "deepseek"
+        | "dependabot" | "elevenlabs" | "excalidraw" | "fastapi" | "gguf" | "huggingface"
+        | "langchain" | "langgraph" | "llamaindex" | "midjourney" | "mistral" | "nextjs"
+        | "notebooklm" | "ollama" | "onnx" | "openai" | "openrouter" | "perplexity"
+        | "pinecone" | "playwright" | "posthog" | "pydantic" | "qdrant" | "ripgrep"
+        | "supabase" | "sveltekit" | "tailwindcss" | "turborepo" | "vercel" | "vitest"
+        | "vllm" | "weaviate" | "whitelabel" | "windsurf" => 3.8,
         _ => 0.0,
     }
 }
 
 const MODERN_EN_WORDS: &[&str] = &[
-    "anthropic", "chatgpt", "chromadb", "clickhouse", "deepseek", "dependabot", "elevenlabs",
-    "excalidraw", "fastapi", "huggingface", "langchain", "langgraph", "llamaindex", "midjourney",
-    "nextjs", "notebooklm", "ollama", "openai", "openrouter", "posthog", "supabase", "sveltekit",
-    "tailwindcss", "turborepo", "vercel",
+    "agentic", "anthropic", "chatgpt", "chromadb", "clickhouse", "deepseek", "dependabot",
+    "elevenlabs", "excalidraw", "fastapi", "gguf", "huggingface", "langchain", "langgraph",
+    "llamaindex", "llm", "llms", "midjourney", "mistral", "nextjs", "notebooklm", "ollama",
+    "onnx", "openai", "openrouter", "perplexity", "pinecone", "playwright", "posthog",
+    "pydantic", "qdrant", "ripgrep", "supabase", "sveltekit", "tailwindcss", "turborepo",
+    "vercel", "vitest", "vllm", "weaviate", "whitelabel", "windsurf",
 ];
 
 fn key_pos(ch: char, layout: Layout) -> Option<(i32, f32)> {
@@ -99,6 +105,30 @@ pub fn alphabet_chars(layout: Layout) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EditKind {
+    Sub { adjacent: bool },
+    Insert { leading: bool, repeat: bool },
+    Delete,
+    Swap,
+    Rot3,
+    Sofit,
+}
+
+#[derive(Debug, Clone, Copy)]
+pub struct EditSite {
+    pub kind: EditKind,
+    /// Index in `typed` (chars):
+    /// - `Sub`/`Sofit`: substituted char index `i`
+    /// - `Insert`: inserted char index `i` (if `repeat`, `typed[i] == typed[i-1]` for `i >= 1`)
+    /// - `Delete`: char index `i` right AFTER the omission (gap between `typed[i-1]` and `typed[i]`)
+    /// - `Swap`: first char index `i` of swapped pair `(i, i+1)`
+    /// - `Rot3`: first char index `i` of rotated triple `(i, i+1, i+2)`
+    pub typed_idx: usize,
+    /// Exact static DP transition cost paid by this edit operation.
+    pub op_cost: f32,
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct AlignResult {
     pub cost: f32,
@@ -132,6 +162,14 @@ const OP_SWAP_SH: u8 = 11;
 const OP_ROT3: u8 = 12;
 
 pub fn keyboard_align(typed_s: &str, target_s: &str, layout: Layout) -> AlignResult {
+    keyboard_align_with_edits(typed_s, target_s, layout).0
+}
+
+pub fn keyboard_align_with_edits(
+    typed_s: &str,
+    target_s: &str,
+    layout: Layout,
+) -> (AlignResult, Vec<EditSite>) {
     let typed: Vec<char> = typed_s.chars().collect();
     let target: Vec<char> = target_s.chars().collect();
     let n = typed.len();
@@ -296,75 +334,150 @@ pub fn keyboard_align(typed_s: &str, target_s: &str, layout: Layout) -> AlignRes
         rot3_cnt: 0,
         sofit_cnt: 0,
     };
+    let mut edits: Vec<EditSite> = Vec::new();
 
     while i > 0 || j > 0 {
+        let cur_dp = dp[i * stride + j];
         match bp[i * stride + j] {
             OP_MATCH => {
                 i -= 1;
                 j -= 1;
             }
             OP_SUB_ADJ => {
+                let op_cost = (cur_dp - dp[(i - 1) * stride + (j - 1)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Sub { adjacent: true },
+                    typed_idx: i - 1,
+                    op_cost,
+                });
                 r.sub_adj += 1;
                 r.dl_ops += 1;
                 i -= 1;
                 j -= 1;
             }
             OP_SUB_FAR => {
+                let op_cost = (cur_dp - dp[(i - 1) * stride + (j - 1)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Sub { adjacent: false },
+                    typed_idx: i - 1,
+                    op_cost,
+                });
                 r.sub_far += 1;
                 r.dl_ops += 1;
                 i -= 1;
                 j -= 1;
             }
             OP_SOFIT => {
+                let op_cost = (cur_dp - dp[(i - 1) * stride + (j - 1)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Sofit,
+                    typed_idx: i - 1,
+                    op_cost,
+                });
                 r.sofit_cnt += 1;
                 r.dl_ops += 1;
                 i -= 1;
                 j -= 1;
             }
             OP_INS_DBL => {
+                let op_cost = (cur_dp - dp[(i - 1) * stride + j]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Insert { leading: j == 0, repeat: false },
+                    typed_idx: i - 1,
+                    op_cost,
+                });
                 r.ins_dbl_adj += 1;
                 r.dl_ops += 1;
                 i -= 1;
             }
             OP_INS_ECHO => {
+                let op_cost = (cur_dp - dp[(i - 1) * stride + j]).max(0.0);
+                let repeat = i >= 2 && typed[i - 1] == typed[i - 2];
+                edits.push(EditSite {
+                    kind: EditKind::Insert { leading: j == 0, repeat },
+                    typed_idx: i - 1,
+                    op_cost,
+                });
                 r.ins_echo += 1;
                 r.dl_ops += 1;
                 i -= 1;
             }
             OP_INS_ADJ => {
+                let op_cost = (cur_dp - dp[(i - 1) * stride + j]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Insert { leading: j == 0, repeat: false },
+                    typed_idx: i - 1,
+                    op_cost,
+                });
                 r.ins_adj += 1;
                 r.dl_ops += 1;
                 i -= 1;
             }
             OP_INS_FAR => {
+                let op_cost = (cur_dp - dp[(i - 1) * stride + j]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Insert { leading: j == 0, repeat: false },
+                    typed_idx: i - 1,
+                    op_cost,
+                });
                 r.ins_far += 1;
                 r.dl_ops += 1;
                 i -= 1;
             }
             OP_DEL_DBL => {
+                let op_cost = (cur_dp - dp[i * stride + (j - 1)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Delete,
+                    typed_idx: i,
+                    op_cost,
+                });
                 r.del_dbl += 1;
                 r.del_cnt += 1;
                 r.dl_ops += 1;
                 j -= 1;
             }
             OP_DEL => {
+                let op_cost = (cur_dp - dp[i * stride + (j - 1)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Delete,
+                    typed_idx: i,
+                    op_cost,
+                });
                 r.del_cnt += 1;
                 r.dl_ops += 1;
                 j -= 1;
             }
             OP_SWAP_XH => {
+                let op_cost = (cur_dp - dp[(i - 2) * stride + (j - 2)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Swap,
+                    typed_idx: i - 2,
+                    op_cost,
+                });
                 r.swap_xhand += 1;
                 r.dl_ops += 1;
                 i -= 2;
                 j -= 2;
             }
             OP_SWAP_SH => {
+                let op_cost = (cur_dp - dp[(i - 2) * stride + (j - 2)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Swap,
+                    typed_idx: i - 2,
+                    op_cost,
+                });
                 r.swap_shand += 1;
                 r.dl_ops += 1;
                 i -= 2;
                 j -= 2;
             }
             OP_ROT3 => {
+                let op_cost = (cur_dp - dp[(i - 3) * stride + (j - 3)]).max(0.0);
+                edits.push(EditSite {
+                    kind: EditKind::Rot3,
+                    typed_idx: i - 3,
+                    op_cost,
+                });
                 r.rot3_cnt += 1;
                 r.dl_ops += 2;
                 i -= 3;
@@ -373,7 +486,8 @@ pub fn keyboard_align(typed_s: &str, target_s: &str, layout: Layout) -> AlignRes
             _ => break,
         }
     }
-    r
+    edits.reverse();
+    (r, edits)
 }
 
 /// Compact 32-bit key for a 2-char skip-gram `(c1, c2)` packed into `u64` (zero heap alloc!).
@@ -503,11 +617,26 @@ impl SkipBigramIndex {
         if n < 2 {
             return Vec::new();
         }
-        let max_len_diff = if n <= 4 { 1 } else if n <= 7 { 2 } else { 3 };
+        let max_len_diff = if n <= 4 {
+            1
+        } else if n <= 7 {
+            2
+        } else if n <= 11 {
+            3
+        } else {
+            4
+        };
 
         let mut counts = vec![0u8; self.words.len()];
-        let mut grams = Vec::with_capacity(48);
+        let mut grams = Vec::with_capacity(64);
         word_skip_grams(&chars, &mut grams);
+        if n >= 11 {
+            for k in 0..n - 3 {
+                grams.push(pack_gram(chars[k], chars[k + 3]));
+            }
+            grams.sort_unstable();
+            grams.dedup();
+        }
         let lo_len = n.saturating_sub(max_len_diff).max(2) as u8;
         let hi_len = (n + max_len_diff).min(22) as u8;
 

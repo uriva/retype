@@ -13,6 +13,7 @@ use crate::context_lm::ContextGRULM;
 use crate::detector::{LanguageDetector, TypoDecision};
 use crate::keyboard_align::{alphabet_chars, key_distance, keyboard_align};
 use crate::keycodes::{render_keystrokes, string_to_keystrokes, KeyStroke, Layout};
+use crate::timing::WordTiming;
 use crate::typo_model::{best_missing_space_split, is_valid_morph_form};
 
 // ============================================================================
@@ -146,6 +147,25 @@ const EN_LEAD_ECHO_ED_PREV: &[&str] = &[
 const EN_TOP2_FUNCS: &[&str] = &[
     "to", "of", "in", "is", "it", "on", "as", "at", "be", "we", "he", "by", "or", "an", "my", "so",
     "up", "if", "no", "do", "go", "me", "us",
+];
+
+/// Non-prefix 2-char English function words safe to split before high-frequency content words
+/// (excludes productive Latin/English prefixes like `in`, `un`, `re`, `de`, `co`, `ex`, `be`).
+const EN_SPLIT_LEFT_2CHAR: &[&str] = &[
+    "to", "an", "of", "at", "by", "or", "if", "is", "we", "he", "my", "so", "do",
+];
+
+/// Common English/tech compound stems that legitimately fuse with `-ing` or content words
+/// (e.g. `backporting`, `keybinding`, `dogfooding`, `lockfile`, `worktree`, `spreadsheet`).
+const EN_COMPOUND_STEMS: &[&str] = &[
+    "auto", "back", "best", "code", "cross", "data", "down", "fast", "fault", "file", "fire",
+    "food", "free", "full", "hand", "hard", "head", "high", "home", "host", "hot", "key", "land",
+    "life", "line", "live", "load", "lock", "long", "low", "mail", "main", "meta", "micro", "mono",
+    "multi", "name", "near", "net", "news", "next", "node", "note", "off", "open", "out", "over",
+    "page", "pass", "path", "play", "poly", "post", "pre", "rate", "read", "real", "re", "road",
+    "roll", "root", "run", "safe", "self", "semi", "side", "soft", "some", "spread", "sub",
+    "super", "tail", "task", "test", "text", "time", "tool", "type", "under", "up", "upper", "web",
+    "white", "wide", "wire", "word", "work",
 ];
 
 pub(crate) fn lookup_en_common_misspelling(word: &str) -> Option<&'static str> {
@@ -900,6 +920,66 @@ fn is_common_prefix(det: &LanguageDetector, layout: Layout, word: &str) -> bool 
     false
 }
 
+fn has_en_plausible_dl1_rival(det: &LanguageDetector, low: &str, min_zipf: f32) -> bool {
+    if !low.is_ascii() {
+        return false;
+    }
+    let wf = det.wf(Layout::Us);
+    let bytes = low.as_bytes();
+    let n = bytes.len();
+    let mut buf = String::with_capacity(n + 1);
+
+    for i in 0..n {
+        buf.clear();
+        buf.push_str(&low[..i]);
+        buf.push_str(&low[i + 1..]);
+        if wf.zipf(&buf) >= min_zipf {
+            return true;
+        }
+    }
+    for i in 0..n.saturating_sub(1) {
+        if bytes[i] != bytes[i + 1] {
+            buf.clear();
+            buf.push_str(&low[..i]);
+            buf.push(bytes[i + 1] as char);
+            buf.push(bytes[i] as char);
+            buf.push_str(&low[i + 2..]);
+            if wf.zipf(&buf) >= min_zipf {
+                return true;
+            }
+        }
+    }
+    // Only keyboard-adjacent substitutions count as plausible physical rivals
+    // (protects `anoption` -> `an option` from far opposite-hand `adoption`).
+    for i in 0..n {
+        let orig = bytes[i] as char;
+        for ch in b'a'..=b'z' {
+            if ch == bytes[i] || key_distance(orig, ch as char, Layout::Us) > 1.45 {
+                continue;
+            }
+            buf.clear();
+            buf.push_str(&low[..i]);
+            buf.push(ch as char);
+            buf.push_str(&low[i + 1..]);
+            if wf.zipf(&buf) >= min_zipf {
+                return true;
+            }
+        }
+    }
+    for i in 0..=n {
+        for ch in b'a'..=b'z' {
+            buf.clear();
+            buf.push_str(&low[..i]);
+            buf.push(ch as char);
+            buf.push_str(&low[i..]);
+            if wf.zipf(&buf) >= min_zipf {
+                return true;
+            }
+        }
+    }
+    false
+}
+
 fn has_en_dl1_rival(det: &LanguageDetector, low: &str, min_zipf: f32) -> bool {
     if !low.is_ascii() {
         return false;
@@ -1212,8 +1292,8 @@ fn resolve_oov(
         return None;
     }
 
-    let mut ranked = engine.retrieve_and_align(typed, 14);
-    ranked.truncate(6);
+    let mut ranked = engine.retrieve_and_align(typed, 16);
+    ranked.truncate(if layout == Layout::Us && cur_z == 0.0 { 8 } else { 6 });
     if t_len == 4 {
         ranked.retain(|(w, _, al)| {
             al.dl_ops == 1 || (layout == Layout::Us && al.rot3_cnt == 1 && w.chars().count() == 4)
@@ -1846,23 +1926,85 @@ fn resolve_oov(
     }
 
     // Multi-edit guard (dl_ops >= 3)
+    let mut long_multiedit_deconf_ok = false;
     if al1.dl_ops >= 3 {
-        if t_len < 8 || w1_len < 6 || (al1.cost > 1.70 && t_len < 9) || gain1 < 8.0 {
+        // Guard against hijacking a 1-swap or 3-char cyclic rotation of a real low-freq word
+        // (e.g. `currinyg` -> `currying` via rot3 `iny->yin`, never distant 3-edit `during`).
+        let has_closer_anagram_real = (0..t_len.saturating_sub(1)).any(|i| {
+            if t_chars[i] == t_chars[i + 1] {
+                return false;
+            }
+            let mut s = t_chars.clone();
+            s.swap(i, i + 1);
+            let cand: String = s.into_iter().collect();
+            wf.zipf(&cand) >= 1.5
+        }) || (0..t_len.saturating_sub(2)).any(|i| {
+            let mut s1 = t_chars.clone();
+            let a = s1[i];
+            let b = s1[i + 1];
+            let c = s1[i + 2];
+            s1[i] = b;
+            s1[i + 1] = c;
+            s1[i + 2] = a;
+            let c1: String = s1.iter().collect();
+            if c1 != typed && wf.zipf(&c1) >= 1.5 {
+                return true;
+            }
+            s1[i] = c;
+            s1[i + 1] = a;
+            s1[i + 2] = b;
+            let c2: String = s1.into_iter().collect();
+            c2 != typed && wf.zipf(&c2) >= 1.5
+        });
+        if has_closer_anagram_real {
             return None;
         }
         let cur_lm3 = lm.mean_log_prob(typed);
-        let dlm3 = lm.mean_log_prob(w1) - cur_lm3;
-        let min_dlm3 = if t_len >= 11 && cur_lm3 <= -2.85 && lp1 >= -15.0 && gain1 >= 25.0 && margin >= 8.0 {
-            0.65
+        let tgt_lm3 = lm.mean_log_prob(w1);
+        let dlm3 = tgt_lm3 - cur_lm3;
+        // Tokenization-deconfounded long OOV multi-edit recovery (dl_ops 3..=6, cost <= 3.85):
+        // relies on strong target contextual log-prob (`lp1 >= -16.0`), clear joint margin
+        // (`margin >= 3.5`), severe CharLM collapse (`cur_lm <= -2.75`, `dlm >= 1.15`), and
+        // high-frequency target (`z1 >= 4.2`) rather than BPE-fragmented raw `gain1`.
+        if layout == Layout::Us
+            && cur_z == 0.0
+            && t_len >= 8
+            && w1_len >= 6
+            && al1.dl_ops <= 6
+            && al1.cost <= 3.85
+            && z1 >= 4.2
+            && cur_lm3 <= -2.75
+            && tgt_lm3 >= -1.80
+            && dlm3 >= 1.15
+            && lp1 >= -16.0
+            && margin >= 3.5
+        {
+            long_multiedit_deconf_ok = true;
         } else {
-            0.80
-        };
-        if dlm3 < min_dlm3 {
-            return None;
+            if t_len < 8 || w1_len < 6 || (al1.cost > 1.70 && t_len < 9) || gain1 < 8.0 {
+                return None;
+            }
+            let min_dlm3 = if t_len >= 11 && cur_lm3 <= -2.85 && lp1 >= -15.0 && gain1 >= 25.0 && margin >= 8.0 {
+                0.65
+            } else {
+                0.80
+            };
+            if dlm3 < min_dlm3 {
+                return None;
+            }
+            if cur_lm3 > -2.85 && !(t_len >= 9 && dlm3 >= 1.20 && gain1 >= 15.0) {
+                return None;
+            }
         }
-        if cur_lm3 > -2.85 && !(t_len >= 9 && dlm3 >= 1.20 && gain1 >= 15.0) {
-            return None;
-        }
+    }
+
+    if long_multiedit_deconf_ok {
+        return Some(ContextSuggestion {
+            target: w1.clone(),
+            ctx_lp: lp1,
+            ctx_gain: gain1,
+            margin,
+        });
     }
 
     let max_cost = if t_len <= 6 {
@@ -2687,6 +2829,17 @@ pub fn suggest_missing_space_typo(
     keys: &[KeyStroke],
     layout: Layout,
 ) -> Option<TypoDecision> {
+    suggest_missing_space_typo_timed(det, keys, layout, &[], None)
+}
+
+/// Timing- and context-aware missing-space & bounded joint split+edit typo suggestion.
+pub fn suggest_missing_space_typo_timed(
+    det: &LanguageDetector,
+    keys: &[KeyStroke],
+    layout: Layout,
+    prev_words: &[String],
+    timing: Option<&WordTiming>,
+) -> Option<TypoDecision> {
     if !(4..=28).contains(&keys.len()) {
         return None;
     }
@@ -3149,6 +3302,222 @@ pub fn suggest_missing_space_typo(
                 }
             }
         }
+
+        // Non-prefix 2-char English function word + high-freq content word
+        // (e.g. `tofacebook` -> `to facebook`, `anoption` -> `an option`, `weeasily` -> `we easily`).
+        if best.is_none() && !is_title && cur_z == 0.0 && low_len >= 7 {
+            let a2 = &low[..2];
+            let b2 = &low[2..];
+            let an_ok = a2 != "an"
+                || matches!(b2.as_bytes()[0], b'a' | b'e' | b'i' | b'o' | b'u');
+            let of_ok = a2 != "of" || !b2.starts_with('f');
+            if EN_SPLIT_LEFT_2CHAR.contains(&a2)
+                && an_ok
+                && of_ok
+                && b2.len() >= 5
+                && !det.ignore_words.contains(b2)
+                && compound_zipf(det, &low, Layout::Us) < 3.5
+                && !is_valid_morph_form(
+                    &low,
+                    Layout::Us,
+                    &det.typo_engine(Layout::Us).index.word_to_zipf,
+                    false,
+                )
+                && !has_en_plausible_dl1_rival(det, &low, 3.0)
+            {
+                let za2 = wf.zipf(a2);
+                let zb2 = wf.zipf(b2);
+                if zb2 >= 4.7 {
+                    let dlm2 = ((lm.mean_log_prob(a2) * 2.0
+                        + lm.mean_log_prob(b2) * b2.len() as f32)
+                        / low_len as f32)
+                        - w_lm;
+                    let min_dlm2 = if a2 == "an" && zb2 >= 4.8 {
+                        -0.05
+                    } else {
+                        (2.2 / low_len as f32).max(0.22)
+                    };
+                    if dlm2 >= min_dlm2 {
+                        best = Some((za2.min(zb2) + dlm2, a2.to_string(), b2.to_string(), za2, zb2, dlm2));
+                    }
+                }
+            }
+        }
+
+        // Non-compounding high-frequency content word + `-ing` gerund/participle merge
+        // (e.g. `userknowing` -> `user knowing`), plus ghost-pause confirmation when timed.
+        if best.is_none() && !is_title && cur_z == 0.0 && low_len >= 9 {
+            let w2z = &det.typo_engine(Layout::Us).index.word_to_zipf;
+            if !is_valid_morph_form(&low, Layout::Us, w2z, false)
+                && !has_en_dl1_rival(det, &low, 3.0)
+            {
+                let core_timing = timing
+                    .filter(|t| t.has_timing() && t.len() == word.chars().count())
+                    .map(|t| t.slice(core_start, core_end));
+                for i in 4..=(low_len - 5) {
+                    let a_cw = &low[..i];
+                    let b_cw = &low[i..];
+                    if EN_COMPOUND_STEMS.contains(&a_cw) || !b_cw.ends_with("ing") {
+                        continue;
+                    }
+                    let za_cw = wf.zipf(a_cw);
+                    let zb_cw = wf.zipf(b_cw);
+                    if za_cw < 4.5 || zb_cw < 4.5 {
+                        continue;
+                    }
+                    let dlm_cw = ((lm.mean_log_prob(a_cw) * a_cw.len() as f32
+                        + lm.mean_log_prob(b_cw) * b_cw.len() as f32)
+                        / low_len as f32)
+                        - w_lm;
+                    let ghost_pause = core_timing
+                        .as_ref()
+                        .and_then(|t| t.split_pause_ratio(i))
+                        .is_some_and(|r| r >= 1.40);
+                    let min_dlm = if ghost_pause {
+                        0.10
+                    } else {
+                        (1.8 / low_len as f32).max(0.14)
+                    };
+                    if dlm_cw >= min_dlm {
+                        let score_cw = za_cw.min(zb_cw) + dlm_cw;
+                        if best.as_ref().map_or(true, |b_cur| score_cw > b_cur.0) {
+                            best = Some((
+                                score_cw,
+                                a_cw.to_string(),
+                                b_cw.to_string(),
+                                za_cw,
+                                zb_cw,
+                                dlm_cw,
+                            ));
+                        }
+                    }
+                }
+            }
+        }
+
+        // Bounded 1-char-prefix (`a`/`i`) + bottom-row space-slip (`b`/`v`/`n`/`c`/`m`) + edit
+        // (e.g. `abdfw` -> `a few` after `quite`). Strictly contextual + 0-FP guarded.
+        if best.is_none()
+            && !is_title
+            && cur_z == 0.0
+            && (4..=8).contains(&low_len)
+            && matches!(low.as_bytes()[0], b'a' | b'i')
+            && !prev_words.is_empty()
+        {
+            if let Some(ctx_en) = det.ctx(Layout::Us) {
+                let eng = det.typo_engine(Layout::Us);
+                if !is_valid_morph_form(&low, Layout::Us, &eng.index.word_to_zipf, false)
+                    && !has_en_dl1_rival(det, &low, 3.5)
+                    && w_lm <= -3.20
+                {
+                    let prefix = &low[..1];
+                    let mut tails: Vec<(&str, f32)> = Vec::new();
+                    if low_len >= 4 {
+                        tails.push((&low[1..], 0.85));
+                    }
+                    if low_len >= 5 && matches!(low.as_bytes()[1], b'b' | b'v' | b'n' | b'c' | b'm')
+                    {
+                        tails.push((&low[2..], 0.55));
+                    }
+                    let mut cand_pairs: Vec<(String, f32, f32)> = Vec::new();
+                    let mut seen_t: FxHashSet<String> = FxHashSet::default();
+                    for (tail, sp_cost) in tails {
+                        let tlen = tail.len();
+                        if (2..=4).contains(&tlen) {
+                            for (sw, sz) in &wf.words {
+                                let sz = *sz;
+                                if sz < 4.8 {
+                                    break;
+                                }
+                                let slen = sw.len();
+                                if slen < 3 || slen > 4 || !sw.is_ascii() || !sw.chars().all(|c| c.is_ascii_lowercase()) {
+                                    continue;
+                                }
+                                if slen.abs_diff(tlen) > 1 {
+                                    continue;
+                                }
+                                let shared = sw.bytes().filter(|b| tail.as_bytes().contains(b)).count();
+                                if shared < slen - 1 {
+                                    continue;
+                                }
+                                let al = keyboard_align(tail, sw, Layout::Us);
+                                let tot_cost = sp_cost + al.cost;
+                                if al.cost <= 1.85 && al.dl_ops <= 2 && tot_cost <= 2.35 && seen_t.insert(sw.clone()) {
+                                    cand_pairs.push((sw.clone(), sz, tot_cost));
+                                }
+                            }
+                        }
+                        if tlen >= 3 {
+                            for (cw, cz) in eng.index.retrieve(tail, 6) {
+                                if cz >= 4.5 && cw.len() >= 3 && seen_t.insert(cw.clone()) {
+                                    let al = keyboard_align(tail, &cw, Layout::Us);
+                                    let tot_cost = sp_cost + al.cost;
+                                    if al.cost <= 1.60 && al.dl_ops <= 2 && tot_cost <= 2.25 {
+                                        cand_pairs.push((cw, cz, tot_cost));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                    if !cand_pairs.is_empty() {
+                        cand_pairs.sort_by(|a, b| a.2.total_cmp(&b.2));
+                        cand_pairs.truncate(12);
+                        let ctx_prev = clean_en_prev(prev_words, 5);
+                        if !ctx_prev.is_empty() {
+                            let mut to_score: Vec<String> = Vec::with_capacity(cand_pairs.len() + 4);
+                            for (cw, _, _) in &cand_pairs {
+                                to_score.push(format!("{prefix} {cw}"));
+                            }
+                            let single_rivals: Vec<(String, f32)> = eng
+                                .retrieve_and_align(&low, 4)
+                                .into_iter()
+                                .take(3)
+                                .map(|(w, _, al)| (w, al.cost))
+                                .collect();
+                            for (rw, _) in &single_rivals {
+                                to_score.push(rw.clone());
+                            }
+                            let lps = ctx_en.score_candidates(&ctx_prev, &to_score, &[]);
+                            let n_pairs = cand_pairs.len();
+                            if lps.len() == to_score.len() {
+                                let best_single_j = single_rivals
+                                    .iter()
+                                    .enumerate()
+                                    .map(|(k, (_, rcost))| lps[n_pairs + k] - 4.5 * rcost)
+                                    .fold(f32::NEG_INFINITY, f32::max);
+                                let mut scored_pairs: Vec<(f32, f32, usize)> = (0..n_pairs)
+                                    .map(|k| (lps[k] - 4.5 * cand_pairs[k].2, lps[k], k))
+                                    .collect();
+                                scored_pairs.sort_by(|a, b| b.0.total_cmp(&a.0));
+                                let (best_j, best_lp, best_k) = scored_pairs[0];
+                                let sec_j = scored_pairs.get(1).map_or(-99.0, |x| x.0);
+                                if best_lp >= -13.5
+                                    && (best_j - sec_j) >= 1.5
+                                    && (best_j - best_single_j) >= 2.0
+                                {
+                                    let (ref bw, bz, _) = cand_pairs[best_k];
+                                    let za = wf.zipf(prefix);
+                                    let dlm = ((lm.mean_log_prob(prefix)
+                                        + lm.mean_log_prob(bw) * bw.len() as f32)
+                                        / (1 + bw.len()) as f32)
+                                        - w_lm;
+                                    if dlm >= 0.90 {
+                                        best = Some((
+                                            best_j,
+                                            prefix.to_string(),
+                                            bw.clone(),
+                                            za,
+                                            bz,
+                                            dlm,
+                                        ));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     } else {
         // Hebrew missing-space splitting
         if cur_z >= 1.8 {
@@ -3248,6 +3617,30 @@ pub fn suggest_space_shift_typo(
     layout: Layout,
     prev_context_words: &[String],
     open_single_quote: bool,
+) -> Option<TypoDecision> {
+    suggest_space_shift_typo_timed(
+        det,
+        prev_keys,
+        cur_keys,
+        layout,
+        prev_context_words,
+        open_single_quote,
+        None,
+        None,
+    )
+}
+
+/// Timing-aware space-shift, merge & bounded joint cross-space+edit typo suggestion.
+#[allow(clippy::too_many_arguments)]
+pub fn suggest_space_shift_typo_timed(
+    det: &LanguageDetector,
+    prev_keys: &[KeyStroke],
+    cur_keys: &[KeyStroke],
+    layout: Layout,
+    prev_context_words: &[String],
+    open_single_quote: bool,
+    prev_timing: Option<&WordTiming>,
+    _cur_timing: Option<&WordTiming>,
 ) -> Option<TypoDecision> {
     if !(1..=24).contains(&prev_keys.len()) || !(1..=24).contains(&cur_keys.len()) {
         return None;
@@ -3655,6 +4048,174 @@ pub fn suggest_space_shift_typo(
         }
     }
 
+    // Cross-space trailing-letter echo (`the etime` -> `the time`, `this sthing` -> `this thing`)
+    if best.is_none()
+        && layout == Layout::Us
+        && z1 >= 4.5
+        && z2 == 0.0
+        && l1_len >= 2
+        && l2_len >= 5
+        && l1_chars[l1_len - 1] == l2_chars[0]
+        && l2_chars[0] != l2_chars[1]
+    {
+        let tail_echo: String = l2_chars[1..].iter().collect();
+        let z_tail = wf.zipf(&tail_echo);
+        if z_tail >= 4.8
+            && !det.ignore_words.contains(&tail_echo)
+            && !is_valid_morph_form(
+                &l2,
+                Layout::Us,
+                &det.typo_engine(Layout::Us).index.word_to_zipf,
+                false,
+            )
+        {
+            let dlm_e = lm.mean_log_prob(&tail_echo) - lm2;
+            if dlm_e >= 0.45 {
+                best = Some((
+                    z1 + z_tail + dlm_e,
+                    l1.clone(),
+                    tail_echo,
+                    z1,
+                    z_tail,
+                    dlm_e,
+                ));
+            }
+        }
+    }
+
+    // Bounded joint cross-space shift ±1 char + up to 1-edit on either half
+    // (e.g. `carem issinig` -> `are missing`, `syria ngovernment` -> `syrian government`,
+    // `ut owhitelabel` -> `to whitelabel`, `issuesa nd` -> `issues and`).
+    if best.is_none()
+        && layout == Layout::Us
+        && (z1 == 0.0 || z2 == 0.0)
+        && (l1_len + l2_len) >= 5
+        && (l1_len + l2_len) <= 22
+        && !prev_context_words.is_empty()
+    {
+        if let Some(ctx_lm) = det.ctx(Layout::Us) {
+            let ctx_prev_j = clean_en_prev(prev_context_words, 5);
+            if !ctx_prev_j.is_empty() {
+                let eng = det.typo_engine(Layout::Us);
+                let expand_half = |raw_h: &str, allow_lead_drop: bool| -> Vec<(String, f32, f32)> {
+                    let mut out: Vec<(String, f32, f32)> = Vec::new();
+                    let mut seen_h: FxHashSet<String> = FxHashSet::default();
+                    let zh = wf.zipf(raw_h);
+                    if zh >= 3.8
+                        && (raw_h.len() >= 2 || raw_h == "a" || raw_h == "i")
+                        && seen_h.insert(raw_h.to_string())
+                    {
+                        out.push((raw_h.to_string(), zh, 0.0));
+                    }
+                    if allow_lead_drop && raw_h.len() >= 3 {
+                        let tail = &raw_h[1..];
+                        let zt = wf.zipf(tail);
+                        if zt >= 5.0 && seen_h.insert(tail.to_string()) {
+                            let al = keyboard_align(raw_h, tail, Layout::Us);
+                            out.push((tail.to_string(), zt, al.cost));
+                        }
+                    }
+                    if raw_h.len() >= 3 {
+                        for (cw, cz, al) in eng.retrieve_and_align(raw_h, 6).into_iter().take(4) {
+                            if cz >= 4.2
+                                && al.dl_ops <= 1
+                                && al.cost <= 1.20
+                                && seen_h.insert(cw.clone())
+                            {
+                                out.push((cw, cz, al.cost));
+                            }
+                        }
+                    }
+                    out
+                };
+
+                let mut pair_cands: Vec<(String, String, f32, f32, f32)> = Vec::new();
+                let mut seen_pairs: FxHashSet<(String, String)> = FxHashSet::default();
+                let mut add_shift = |a_raw: &str, b_raw: &str| {
+                    if a_raw.is_empty() || b_raw.is_empty() {
+                        return;
+                    }
+                    let a_list = expand_half(a_raw, true);
+                    let b_list = expand_half(b_raw, false);
+                    for (a, za, ca) in &a_list {
+                        for (b, zb, cb) in &b_list {
+                            let tot_c = ca + cb;
+                            if tot_c > 2.45 || (*a == l1 && *b == l2) {
+                                continue;
+                            }
+                            if det.ignore_words.contains(a) || det.ignore_words.contains(b) {
+                                continue;
+                            }
+                            if seen_pairs.insert((a.clone(), b.clone())) {
+                                pair_cands.push((a.clone(), b.clone(), *za, *zb, tot_c));
+                            }
+                        }
+                    }
+                };
+                if l1_len >= 2 {
+                    let a_r: String = l1_chars[..l1_len - 1].iter().collect();
+                    let mut b_r = String::with_capacity(l2.len() + 1);
+                    b_r.push(l1_chars[l1_len - 1]);
+                    b_r.push_str(&l2);
+                    add_shift(&a_r, &b_r);
+                }
+                if l2_len >= 2 {
+                    let mut a_l = l1.clone();
+                    a_l.push(l2_chars[0]);
+                    let b_l: String = l2_chars[1..].iter().collect();
+                    add_shift(&a_l, &b_l);
+                }
+                if !pair_cands.is_empty() {
+                    pair_cands.sort_by(|a, b| {
+                        let sa = (a.2 + a.3) * 0.60 - a.4 * 1.55;
+                        let sb = (b.2 + b.3) * 0.60 - b.4 * 1.55;
+                        sb.total_cmp(&sa)
+                    });
+                    pair_cands.truncate(20);
+                    let mut score_list: Vec<String> = Vec::with_capacity(pair_cands.len() + 1);
+                    score_list.push(format!("{l1} {l2}"));
+                    for (a, b, _, _, _) in &pair_cands {
+                        score_list.push(format!("{a} {b}"));
+                    }
+                    let lps = ctx_lm.score_candidates(&ctx_prev_j, &score_list, &[]);
+                    if lps.len() == score_list.len() {
+                        let lp_orig = lps[0];
+                        let fast_after_space = prev_timing
+                            .and_then(|t| t.prev_dt_after_space_ratio())
+                            .is_some_and(|r| r <= 0.70);
+                        let min_lp_pair = if fast_after_space { -17.5 } else { -16.5 };
+                        let min_gain = if fast_after_space { 8.5 } else { 10.0 };
+                        let mut ranked_p: Vec<(f32, f32, usize)> = pair_cands
+                            .iter()
+                            .enumerate()
+                            .map(|(k, (_, _, _, _, c))| (lps[k + 1] - 2.5 * c, lps[k + 1], k))
+                            .collect();
+                        ranked_p.sort_by(|a, b| b.0.total_cmp(&a.0));
+                        let (best_j, best_lp, best_k) = ranked_p[0];
+                        let sec_j = ranked_p.get(1).map_or(-99.0, |x| x.0);
+                        let (ref ba, ref bb, bza, bzb, best_c) = pair_cands[best_k];
+                        let dlm_j = (lm.mean_log_prob(ba) + lm.mean_log_prob(bb)) - base_lm;
+                        let gain_lp = best_lp - lp_orig;
+                        let eff_min_lp = if (best_c <= 0.70 && dlm_j >= 0.70)
+                            || (gain_lp >= 14.0 && (best_j - sec_j) >= 3.0 && dlm_j >= 0.70)
+                        {
+                            -21.5
+                        } else {
+                            min_lp_pair
+                        };
+                        if best_lp >= eff_min_lp
+                            && gain_lp >= min_gain
+                            && (best_j - sec_j) >= 2.0
+                            && dlm_j >= 0.40
+                        {
+                            best = Some((best_j, ba.clone(), bb.clone(), bza, bzb, dlm_j));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     // ContextGRU-LM space-shift fallback
     if best.is_none() && has_ctx_shift {
         if let Some(ctx_lm) = det.ctx(layout) {
@@ -3779,6 +4340,30 @@ pub fn suggest_context_typo(
     layout: Layout,
     prev_context_words: &[String],
     prev_mash_pairs: &[(usize, usize)],
+) -> Option<(TypoDecision, bool)> {
+    suggest_context_typo_timed(
+        det,
+        prev_keys,
+        cur_keys,
+        layout,
+        prev_context_words,
+        prev_mash_pairs,
+        None,
+        None,
+    )
+}
+
+/// Timing-aware contextual disambiguation (wires `prev_timing` & `cur_timing`).
+#[allow(clippy::too_many_arguments)]
+pub fn suggest_context_typo_timed(
+    det: &LanguageDetector,
+    prev_keys: &[KeyStroke],
+    cur_keys: &[KeyStroke],
+    layout: Layout,
+    prev_context_words: &[String],
+    prev_mash_pairs: &[(usize, usize)],
+    _prev_timing: Option<&WordTiming>,
+    cur_timing: Option<&WordTiming>,
 ) -> Option<(TypoDecision, bool)> {
     if !(1..=24).contains(&prev_keys.len()) || !(1..=24).contains(&cur_keys.len()) {
         return None;
@@ -4200,7 +4785,7 @@ pub fn suggest_context_typo(
             {
                 if en_ctx.target != l2 && !det.ignore_words.contains(&en_ctx.target) {
                     // Explicit phrase rules ran first. Prefer a standalone fix to a context guess.
-                    if let Some(fix) = det.suggest_minor_typo(cur_keys, layout, &[]) {
+                    if let Some(fix) = det.suggest_minor_typo_timed(cur_keys, layout, &[], cur_timing) {
                         return Some((fix, false));
                     }
                     let fixed_w2 = format!("{}{}{}", &w2[..c2_start], en_ctx.target, &w2[c2_end..]);
@@ -4215,6 +4800,57 @@ pub fn suggest_context_typo(
                                     "typo:ctx(neural-oov, lp:{:.1}, gain:{:+.1}, m:{:+.1})",
                                     en_ctx.ctx_lp, en_ctx.ctx_gain, en_ctx.margin
                                 ),
+                            },
+                            false,
+                        ));
+                    }
+                }
+            }
+
+            // Cross-word leading-'a' echo after indefinite article `a`/`an`
+            // (e.g. `an allm` -> `an llm`, `a abug` -> `a bug`, `an aapi` -> `an api`).
+            if matches!(l1.as_str(), "a" | "an")
+                && l2.len() >= 4
+                && l2.starts_with('a')
+                && wf.zipf(&l2) == 0.0
+                && !is_pref_en
+                && other_z_en < 2.0
+            {
+                let tail_a = &l2[1..];
+                let tail_first = tail_a.as_bytes()[0];
+                let starts_consonant = !matches!(tail_first, b'a' | b'e' | b'i' | b'o' | b'u');
+                let z_tail_a = wf.zipf(tail_a);
+                let is_consonant_acronym = tail_a.len() == 3
+                    && tail_a
+                        .bytes()
+                        .all(|b| !matches!(b, b'a' | b'e' | b'i' | b'o' | b'u'));
+                // For `an`, require vowel-sound acronym/initial (e.g. `an llm` = "ell-ell-em");
+                // for `a`, require consonant-initial word with high Zipf.
+                let article_ok = if l1 == "an" {
+                    is_consonant_acronym
+                        && matches!(tail_first, b'f' | b'h' | b'l' | b'm' | b'n' | b'r' | b's' | b'x')
+                } else {
+                    starts_consonant && tail_a.len() >= 4
+                };
+                if article_ok
+                    && z_tail_a >= 4.2
+                    && !det.ignore_words.contains(tail_a)
+                    && !is_valid_morph_form(
+                        &l2,
+                        Layout::Us,
+                        &det.typo_engine(Layout::Us).index.word_to_zipf,
+                        true,
+                    )
+                {
+                    let fixed_w2 = format!("{}{tail_a}{}", &w2[..c2_start], &w2[c2_end..]);
+                    if fixed_w2 != w2 && string_to_keystrokes(&fixed_w2, layout).is_some() {
+                        return Some((
+                            TypoDecision {
+                                layout,
+                                from_text: w2,
+                                to_text: fixed_w2,
+                                kind: "ctx".to_string(),
+                                reason: format!("typo:ctx(article-echo:{l1}, z:{z_tail_a:.1})"),
                             },
                             false,
                         ));

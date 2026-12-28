@@ -59,6 +59,7 @@ struct UinputSetup {
 pub struct RawKeyEvent {
     pub code: u16,
     pub value: i32, // 0=up, 1=down, 2=repeat
+    pub timestamp_us: u64,
 }
 
 pub struct VirtualKeyboard {
@@ -444,9 +445,17 @@ impl InputMonitor {
                                     std::ptr::read_unaligned(chunk.as_ptr() as *const InputEvent)
                                 };
                                 if ev.ev_type == EV_KEY {
+                                    let timestamp_us = if ev.tv_sec >= 0 && ev.tv_usec >= 0 {
+                                        (ev.tv_sec as u64)
+                                            .saturating_mul(1_000_000)
+                                            .saturating_add(ev.tv_usec as u64)
+                                    } else {
+                                        0
+                                    };
                                     events.push(RawKeyEvent {
                                         code: ev.code,
                                         value: ev.value,
+                                        timestamp_us,
                                     });
                                 }
                             }

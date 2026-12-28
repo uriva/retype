@@ -12,6 +12,7 @@ use crate::detector_space_ctx::lookup_en_common_misspelling;
 use crate::keyboard_align::{alphabet_chars, key_distance};
 use crate::keycodes::{render_keystrokes, KeyStroke, Layout};
 use crate::neural_lm::NeuralCharLM;
+use crate::timing::WordTiming;
 use crate::typo_model::{
     best_missing_space_split, is_us_uk_spelling_twin, is_valid_morph_form,
 };
@@ -787,6 +788,117 @@ fn make_decision(
     })
 }
 
+/// Common file extensions / TLDs protected from mid-word `.` rollover cleanup.
+const DOT_CODE_EXTS: &[&str] = &[
+    "rs", "py", "js", "ts", "jsx", "tsx", "md", "go", "io", "com", "org", "net", "dev", "app",
+    "ai", "me", "co", "uk", "il", "de", "fr", "json", "toml", "yaml", "yml", "txt", "sh", "css",
+    "html", "xml", "sql", "pdf", "zip", "gz", "tar", "log", "env", "cfg", "ini", "lock", "db",
+    "csv", "svg", "png", "jpg", "jpeg", "exe", "dmg", "deb", "so", "dll", "c", "h", "cpp", "cc",
+    "java", "kt", "rb", "php", "swift",
+];
+
+/// General fat-finger mid-word punctuation rollover cleanup (e.g. `candidat,e -> candidate`,
+/// `update?d -> updated`, `probl.em -> problem`). Strictly excludes URLs, emails, paths, code,
+/// decimals, contractions, comma-separated real words, and dotted extensions/member accesses.
+#[allow(clippy::too_many_arguments)]
+fn try_mid_word_punct_rollover(
+    det: &LanguageDetector,
+    raw: &str,
+    lead: &str,
+    core: &str,
+    trail: &str,
+    layout: Layout,
+    core_timing: Option<&WordTiming>,
+) -> Option<TypoDecision> {
+    if layout != Layout::Us
+        || core.len() < 6
+        || !core.is_ascii()
+        || raw.contains('/')
+        || raw.contains('\\')
+        || raw.contains(':')
+        || raw.chars().any(|c| c.is_ascii_digit())
+    {
+        return None;
+    }
+    let bytes = core.as_bytes();
+    let mut punct_pos: Option<(usize, u8)> = None;
+    for (i, &b) in bytes.iter().enumerate() {
+        if b.is_ascii_lowercase() {
+            continue;
+        }
+        if matches!(b, b',' | b'?' | b';' | b'.')
+            && i >= 1
+            && i + 1 < bytes.len()
+            && punct_pos.is_none()
+        {
+            punct_pos = Some((i, b));
+        } else {
+            return None;
+        }
+    }
+    let (pos, pbyte) = punct_pos?;
+    let left = &core[..pos];
+    let right = &core[pos + 1..];
+    if matches!(core, "e,g" | "i,e" | "w.g") {
+        return None;
+    }
+    let cand = format!("{left}{right}");
+    if det.ignore_words.contains(&cand) || det.ignore_words.contains(&raw.to_lowercase()) {
+        return None;
+    }
+    let wf = det.wf(Layout::Us);
+    let cand_z = wf.zipf(&cand);
+    let left_z = wf.zipf(left);
+    let right_z = wf.zipf(right);
+
+    if pbyte == b'.' {
+        if cand_z < 4.8
+            || DOT_CODE_EXTS.contains(&right)
+            || left_z >= 2.5
+            || (right.len() >= 2 && right_z >= 2.5)
+        {
+            return None;
+        }
+        let timed_fast = core_timing
+            .filter(|t| t.has_timing() && t.len() == bytes.len())
+            .and_then(|t| t.min_flank_iki_ratio(pos))
+            .is_some_and(|r| r <= 0.55);
+        if right.len() > 2 && !timed_fast {
+            return None;
+        }
+    } else {
+        if cand_z < 4.2 {
+            return None;
+        }
+        // Protect comma/semicolon-separated real words (e.g. `in,to`, `with,out`, `some,thing`)
+        if left_z >= 3.5 && right_z >= 3.5 && right.len() >= 2 {
+            return None;
+        }
+        if let Some(wt) = core_timing.filter(|t| t.has_timing() && t.len() == bytes.len()) {
+            if wt.min_flank_iki_ratio(pos).is_some_and(|r| r > 1.35) {
+                return None;
+            }
+        }
+    }
+    let cand_lm = det.lm(Layout::Us).mean_log_prob(&cand);
+    if cand_lm < -2.40 {
+        return None;
+    }
+    make_decision(
+        layout,
+        raw,
+        lead,
+        core,
+        trail,
+        &cand,
+        "insert",
+        format!(
+            "typo:punct-rollover({}->, z:0.0->{cand_z:.1}, lm:{cand_lm:.2})",
+            pbyte as char
+        ),
+    )
+}
+
 /// Extended minor-typo suggestion combining Python `detector.py` heuristics with
 /// SkipBigramIndex + keyboard-alignment + CharGRU-LM + TypoMLP + ContextGRU-LM.
 pub fn suggest_minor_typo_extended(
@@ -795,7 +907,18 @@ pub fn suggest_minor_typo_extended(
     layout: Layout,
     prev_words: &[String],
 ) -> Option<TypoDecision> {
-    suggest_minor_typo_inner(det, keys, layout, prev_words, false)
+    suggest_minor_typo_inner(det, keys, layout, prev_words, None, false)
+}
+
+/// Timing-aware extended minor-typo suggestion (falls back identically when `timing` is `None`).
+pub fn suggest_minor_typo_extended_timed(
+    det: &LanguageDetector,
+    keys: &[KeyStroke],
+    layout: Layout,
+    prev_words: &[String],
+    timing: Option<&WordTiming>,
+) -> Option<TypoDecision> {
+    suggest_minor_typo_inner(det, keys, layout, prev_words, timing, false)
 }
 
 fn suggest_minor_typo_inner(
@@ -803,6 +926,7 @@ fn suggest_minor_typo_inner(
     keys: &[KeyStroke],
     layout: Layout,
     prev_words: &[String],
+    timing: Option<&WordTiming>,
     from_trailing_hyphen: bool,
 ) -> Option<TypoDecision> {
     let raw = render_keystrokes(keys, layout);
@@ -834,9 +958,14 @@ fn suggest_minor_typo_inner(
             && !det.ignore_words.contains(&stem_low)
             && det.wf(layout).zipf(&stem_low) == 0.0
         {
-            if let Some(sub) =
-                suggest_minor_typo_inner(det, &keys[..keys.len() - 1], layout, prev_words, true)
-            {
+            if let Some(sub) = suggest_minor_typo_inner(
+                det,
+                &keys[..keys.len() - 1],
+                layout,
+                prev_words,
+                None,
+                true,
+            ) {
                 let sub_core = strip_outer_punct(&sub.to_text, layout);
                 let sub_low = if layout == Layout::Us {
                     sub_core.to_lowercase()
@@ -888,6 +1017,27 @@ fn suggest_minor_typo_inner(
     } else {
         core.to_string()
     };
+    let lead_char_count = lead.chars().count();
+    let core_char_count = core_chars.len();
+    let core_timing = timing
+        .filter(|t| t.len() == raw.chars().count())
+        .map(|t| t.slice(lead_char_count, lead_char_count + core_char_count));
+
+    // Fat-finger mid-word punctuation rollover (`candidat,e` -> `candidate`, `update?d` -> `updated`)
+    if layout == Layout::Us && !is_title {
+        if let Some(punct_dec) = try_mid_word_punct_rollover(
+            det,
+            &raw,
+            lead,
+            core,
+            trail,
+            layout,
+            core_timing.as_ref(),
+        ) {
+            return Some(punct_dec);
+        }
+    }
+
     // Adjacent `;` graze right next to `'` in English contractions (`don';t` -> `don't`, `it';s` -> `it's`)
     if layout == Layout::Us
         && !det.ignore_words.contains(&lower)
@@ -2851,11 +3001,21 @@ fn suggest_minor_typo_inner(
     }
 
     // -----------------------------------------------------------------------
-    // Stage 5: Generalized Learned Neural TypoMLP + High-Confidence 1-Edit
-    //          (handles DL=1..4 like `usbortiidnate`, `אופטעימיזציה`, `להםיץ`,
-    //           `beter` -> `better`, `characteristcs` -> `characteristics`)
+    // Stage 5: Generalized Learned Neural TypoMLP v2 (Lexical + Edit-Site Timing
+    //          + Deconfounded Context) & Long Multi-Edit OOV Recovery
     // -----------------------------------------------------------------------
-    if let (Some(pred), Some(scorer)) = (engine.predict(&lower, cur_z, lm, 16), engine.scorer.as_ref()) {
+    if let (Some(pred), Some(scorer)) = (
+        engine.predict_with_context(
+            &lower,
+            cur_z,
+            lm,
+            det.ctx(layout),
+            prev_words,
+            core_timing.as_ref(),
+            16,
+        ),
+        engine.scorer.as_ref(),
+    ) {
         if is_us_uk_spelling_twin(&lower, &pred.target)
             || is_foreign_cognate_twin(&lower, &pred.target)
         {
@@ -2949,8 +3109,9 @@ fn suggest_minor_typo_inner(
                             .is_none_or(|r| r.cost >= pred.align.cost + 0.70))))
                 || (clen >= 9
                     && last_match
-                    && (pred.align.swap_xhand + pred.align.swap_shand + pred.align.rot3_cnt) >= 1
-                    && delta_lm >= 1.00
+                    && (pred.align.swap_xhand + pred.align.swap_shand + pred.align.rot3_cnt >= 1
+                        || (pred.align.del_dbl >= 1 && pred.align.ins_echo >= 1))
+                    && delta_lm >= 0.80
                     && ((pred.align.dl_ops == 2
                         && pred.align.cost <= 1.25
                         && pred.prob >= 0.96
@@ -2965,6 +3126,66 @@ fn suggest_minor_typo_inner(
                             && pred
                                 .runner_up_align
                                 .is_none_or(|r| r.cost >= pred.align.cost + 0.70)))));
+        // General long multi-edit OOV recovery (e.g. `woporutniieties -> opportunities`,
+        // `sentencneic -> sentence`, `ofperfet -> perfect`): relaxes blunt dl_ops<=4 /
+        // max_cost<=2.25 caps ONLY when CharLM collapse + high target Zipf + strong
+        // deconfounded context (or wide standalone cost uniqueness on 10+ char words) agree.
+        let has_closer_anagram_real = cands_swap.iter().any(|c| wf.zipf(c) >= 1.5)
+            || (0..clen.saturating_sub(2)).any(|i| {
+                let mut s = chars.clone();
+                let (a, b, c) = (s[i], s[i + 1], s[i + 2]);
+                s[i] = b;
+                s[i + 1] = c;
+                s[i + 2] = a;
+                let c1: String = s.iter().collect();
+                if c1 != lower && wf.zipf(&c1) >= 1.5 {
+                    return true;
+                }
+                s[i] = c;
+                s[i + 1] = a;
+                s[i + 2] = b;
+                let c2: String = s.into_iter().collect();
+                c2 != lower && wf.zipf(&c2) >= 1.5
+            });
+        let strong_long_multiedit_oov = layout == Layout::Us
+            && !is_title
+            && cur_z == 0.0
+            && clen >= 8
+            && !is_morph
+            && split_z < 3.3
+            && (3..=6).contains(&pred.align.dl_ops)
+            && pred.align.cost <= 3.85
+            && pred.target_zipf >= 4.2
+            && cur_lm <= -2.75
+            && tgt_lm >= -1.80
+            && delta_lm >= 1.15
+            && !det.ignore_words.contains(&pred.target)
+            && !has_closer_anagram_real
+            && ((clen >= 10
+                && delta_lm >= 1.40
+                && pred
+                    .runner_up_align
+                    .is_none_or(|r| r.cost >= pred.align.cost + 1.50))
+                || (pred.ctx_lp.is_some_and(|lp| lp >= -16.0)
+                    && pred.ctx_margin.is_some_and(|m| m >= 3.0)));
+        // Causal edit-site rollover confirmation on borderline 1-2 edit OOVs (0-FP guarded:
+        // requires strong rollover at the exact aligned edit site + clear lexical/CharLM signal).
+        let timing_confirmed_oov = layout == Layout::Us
+            && !is_title
+            && cur_z == 0.0
+            && clen >= 6
+            && !is_morph
+            && split_z < 3.0
+            && pred.evidence[0] >= 0.45
+            && pred.align.dl_ops <= 2
+            && pred.align.cost <= 1.35
+            && pred.target_zipf >= 3.8
+            && cur_lm <= -2.55
+            && delta_lm >= 0.55
+            && pred.prob >= 0.75
+            && pred
+                .runner_up_align
+                .is_none_or(|r| r.cost >= pred.align.cost + 0.35 || pred.ctx_margin.is_some_and(|m| m >= 2.5));
         let strong_oov_swap_or_double = cur_z == 0.0
             && first_match
             && pred.align.cost <= 0.90
@@ -3021,6 +3242,8 @@ fn suggest_minor_typo_inner(
                 || strong_he_oov_adj_ins
                 || strong_he_oov_swap
                 || strong_oov_long_edit2
+                || strong_long_multiedit_oov
+                || timing_confirmed_oov
                 || strong_oov_swap_or_double
                 || strong_oov_rot3
                 || strong_low_zipf_1edit)
@@ -3054,26 +3277,23 @@ fn suggest_minor_typo_inner(
             );
         }
 
-        // Contextual OOV rescue using ContextGRU-LM when MLP is borderline
-        if !prev_words.is_empty() && cur_z == 0.0 && pred.prob >= 0.45 && pred.align.cost <= 1.2 {
-            if let Some(ctx) = det.ctx(layout) {
-                let mut cands = vec![lower.clone(), pred.target.clone()];
-                let has_rival = pred
-                    .runner_up
-                    .as_ref()
-                    .is_some_and(|ru| ru != &pred.target && pred.runner_up_zipf >= 3.0);
-                if has_rival {
-                    cands.push(pred.runner_up.clone().unwrap());
-                }
-                let scores = ctx.score_candidates(prev_words, &cands, &[]);
+        // Tokenization-deconfounded contextual OOV rescue when MLP is borderline
+        // (uses ctx_lp & raw rival lp margin rather than BPE-fragmented raw ctx_gain!).
+        if !prev_words.is_empty()
+            && cur_z == 0.0
+            && pred.prob >= 0.45
+            && pred.align.cost <= 1.2
+            && delta_lm >= 0.35
+        {
+            if let Some(lp) = pred.ctx_lp {
                 let min_rival_margin = if pred.align.dl_ops >= 2 { 2.5 } else { 1.5 };
-                let rival_ok =
-                    !has_rival || (scores.len() == 3 && (scores[1] - scores[2]) >= min_rival_margin);
-                if scores.len() >= 2
-                    && (scores[1] - scores[0]) >= 3.5
-                    && scores[1] >= -10.5
-                    && rival_ok
-                {
+                let raw_margin_ok = pred
+                    .raw_ctx_lp_margin
+                    .map_or(true, |rm| rm >= min_rival_margin);
+                let joint_margin_ok = pred
+                    .ctx_margin
+                    .map_or(true, |jm| jm >= min_rival_margin);
+                if lp >= -10.5 && raw_margin_ok && joint_margin_ok {
                     return make_decision(
                         layout,
                         &raw,
@@ -3083,10 +3303,9 @@ fn suggest_minor_typo_inner(
                         &pred.target,
                         "ctx",
                         format!(
-                            "typo:ctx(p={:.2}, gain={:+.1}, lp={:.1})",
+                            "typo:ctx(p={:.2}, lp={lp:.1}, m={:+.1})",
                             pred.prob,
-                            scores[1] - scores[0],
-                            scores[1]
+                            pred.raw_ctx_lp_margin.unwrap_or(0.0)
                         ),
                     );
                 }

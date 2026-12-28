@@ -278,11 +278,14 @@ pub fn summarize_word_timing(
         })
         .collect();
     let mut overlaps: Vec<Value> = Vec::new();
-    for i in 1..n {
-        let prev_up = up_ts.get(i - 1).copied().flatten();
-        if prev_up.map_or(true, |pu| down_ts[i] < pu) {
-            let dt = ((down_ts[i] - down_ts[i - 1]) * 1000.0).round() as i64;
-            overlaps.push(json!([i - 1, i, dt]));
+    let has_any_up = up_ts.iter().any(|u| u.is_some());
+    if has_any_up {
+        for i in 1..n {
+            let prev_up = up_ts.get(i - 1).copied().flatten();
+            if prev_up.map_or(true, |pu| down_ts[i] < pu) {
+                let dt = ((down_ts[i] - down_ts[i - 1]) * 1000.0).round() as i64;
+                overlaps.push(json!([i - 1, i, dt]));
+            }
         }
     }
     let dur_s = if n >= 2 {

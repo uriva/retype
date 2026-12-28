@@ -519,3 +519,33 @@ fn zero_fp_portuguese_words() {
     ];
     assert_zero_fp_tokens(&det, "portuguese", &tokens);
 }
+
+#[test]
+fn zero_fp_phase1_compounds_and_punct_guards() {
+    let det = detector();
+    let tokens = [
+        // Real English compounds & an- + vowel words guarded against missing-space splits
+        "faultfinding",
+        "uppercutting",
+        "backporting",
+        "dogfooding",
+        "keybinding",
+        "anionic",
+        "anatomic",
+        "anaerobic",
+        "anemone",
+        "whitelabel",
+        // Modern tech terms & mid-word punctuation / code / CSV guards
+        "llm",
+        "llms",
+        "agentic",
+        "pydantic",
+        "ripgrep",
+        "foo.bar",
+        "user.name",
+        "in,to",
+        "with,out",
+        "v0.3.20",
+    ];
+    assert_zero_fp_tokens(&det, "phase1-guards", &tokens);
+}

@@ -305,3 +305,224 @@ fn hebrew_two_char_illegal_sofit_reversal_and_english_protection() {
         );
     }
 }
+
+#[test]
+fn phase1_long_multiedit_cross_space_split_edit_and_punct_rollover() {
+    use retype::timing::{TimedKey, WordTiming};
+
+    let det = detector();
+
+    // 1. Long multi-edit OOVs with deconfounded context / uniqueness
+    for (prev, typed, expected) in [
+        (&["quite", "a", "few"][..], "woporutniieties", "opportunities"),
+        (&["writing", "this"][..], "sentencneic", "sentence"),
+        (&["how", "it's", "not"][..], "ofperfet", "perfect"),
+    ] {
+        let prev_v: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let ks = string_to_keystrokes(typed, Layout::Us).unwrap();
+        let fix = det
+            .suggest_minor_typo_timed(&ks, Layout::Us, &prev_v, None)
+            .or_else(|| {
+                let last = prev_v.last().unwrap();
+                let pk = string_to_keystrokes(last, Layout::Us).unwrap();
+                det.suggest_context_typo_timed(
+                    &pk,
+                    &ks,
+                    Layout::Us,
+                    &prev_v[..prev_v.len() - 1],
+                    None,
+                    None,
+                )
+                .map(|(td, _)| td)
+            });
+        assert_eq!(fix.map(|d| d.to_text).as_deref(), Some(expected), "{typed}");
+    }
+
+    // 2. Joint cross-space + edit and cross-space trailing-letter echo
+    for (ctx, w1, w2, expected) in [
+        (&["i", "still", "feel", "we"][..], "carem", "issinig", "are missing"),
+        (&["talking", "about"][..], "syria", "ngovernment", "syrian government"),
+        (&["at"][..], "the", "etime", "the time"),
+    ] {
+        let ctx_v: Vec<String> = ctx.iter().map(|s| (*s).to_string()).collect();
+        let k1 = string_to_keystrokes(w1, Layout::Us).unwrap();
+        let k2 = string_to_keystrokes(w2, Layout::Us).unwrap();
+        let fix = det.suggest_space_shift_typo_timed(&k1, &k2, Layout::Us, &ctx_v, None, None);
+        assert_eq!(
+            fix.map(|d| d.to_text).as_deref(),
+            Some(expected),
+            "{w1} {w2}"
+        );
+    }
+    // Negative guard: clean real word pairs must never shift
+    for (ctx, w1, w2) in [
+        (&["we", "need"][..], "more", "time"),
+        (&["using"][..], "the", "code"),
+    ] {
+        let ctx_v: Vec<String> = ctx.iter().map(|s| (*s).to_string()).collect();
+        let k1 = string_to_keystrokes(w1, Layout::Us).unwrap();
+        let k2 = string_to_keystrokes(w2, Layout::Us).unwrap();
+        assert!(
+            det.suggest_space_shift_typo_timed(&k1, &k2, Layout::Us, &ctx_v, None, None)
+                .is_none(),
+            "must not shift clean pair: {w1} {w2}"
+        );
+    }
+
+    // 3. 1-char split+edit (`abdfw -> a few`) & 2-char function / gerund missing-space splits
+    let ks_abdfw = string_to_keystrokes("abdfw", Layout::Us).unwrap();
+    let prev_abdfw: Vec<String> = ["we", "are", "missing", "quite"]
+        .iter()
+        .map(|s| (*s).to_string())
+        .collect();
+    assert_eq!(
+        det.suggest_missing_space_typo_timed(&ks_abdfw, Layout::Us, &prev_abdfw, None)
+            .map(|d| d.to_text)
+            .as_deref(),
+        Some("a few")
+    );
+    for (merged, expected) in [
+        ("tofacebook", "to facebook"),
+        ("anoption", "an option"),
+        ("userknowing", "user knowing"),
+    ] {
+        let ks = string_to_keystrokes(merged, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_missing_space_typo_timed(&ks, Layout::Us, &[], None)
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(expected),
+            "{merged}"
+        );
+    }
+    // Negative guards: Latin `in-`/compound stems & real words must NOT split
+    for safe in [
+        "inaccurate",
+        "informal",
+        "offset",
+        "offline",
+        "adoption",
+        "backporting",
+        "keybinding",
+        "lockfile",
+        "worktree",
+        "tailscale",
+    ] {
+        let ks = string_to_keystrokes(safe, Layout::Us).unwrap();
+        assert!(
+            det.suggest_missing_space_typo_timed(&ks, Layout::Us, &prev_abdfw, None)
+                .is_none(),
+            "must not split: {safe}"
+        );
+    }
+
+    // 4. Modern lexicon & article-echo (`an allm -> llm`)
+    let k_an = string_to_keystrokes("an", Layout::Us).unwrap();
+    let k_allm = string_to_keystrokes("allm", Layout::Us).unwrap();
+    let prev_an: Vec<String> = ["where"].iter().map(|s| (*s).to_string()).collect();
+    let (td_llm, replaces_prev) = det
+        .suggest_context_typo_timed(&k_an, &k_allm, Layout::Us, &prev_an, None, None)
+        .expect("Expected 'an allm' -> 'llm'");
+    assert!(!replaces_prev);
+    assert_eq!(td_llm.to_text, "llm");
+    // Modern tech words themselves stay untouched
+    for safe_tech in ["llm", "llms", "agentic", "ollama", "pydantic", "ripgrep"] {
+        let ks = string_to_keystrokes(safe_tech, Layout::Us).unwrap();
+        assert!(det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(), "{safe_tech}");
+    }
+
+    // 5. Fat-finger mid-word punctuation rollovers & strict code/URL/CSV guards
+    for (bad, good) in [("candidat,e", "candidate"), ("update?d", "updated")] {
+        let ks = string_to_keystrokes(bad, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(good),
+            "{bad}"
+        );
+    }
+    // Dotted rollover (`proble.m` -> `problem`) with fast rollover timing on non-word left half
+    let ks_dot = string_to_keystrokes("proble.m", Layout::Us).unwrap();
+    let timed_dot = WordTiming::new(
+        ks_dot
+            .iter()
+            .enumerate()
+            .map(|(i, k)| TimedKey {
+                code: k.code,
+                shift: k.shift,
+                down_us: match i {
+                    0..=5 => (i as u64) * 100_000,
+                    6 => 518_000, // 18ms fast rollover on '.'
+                    _ => 518_000 + ((i - 6) as u64) * 100_000,
+                },
+                up_us: Some((i as u64) * 100_000 + 80_000),
+            })
+            .collect(),
+        Some(800_000),
+        100.0,
+        None,
+        Some(90.0),
+    );
+    assert_eq!(
+        det.suggest_minor_typo_timed(&ks_dot, Layout::Us, &[], Some(&timed_dot))
+            .map(|d| d.to_text)
+            .as_deref(),
+        Some("problem")
+    );
+    for safe_punct in [
+        "foo.bar",
+        "src/main.rs",
+        "user.name",
+        "file.txt",
+        "example.com",
+        "in,to",
+        "with,out",
+        "don't",
+        "v0.3.20",
+        "user@example.com",
+    ] {
+        if let Some(ks) = string_to_keystrokes(safe_punct, Layout::Us) {
+            assert!(
+                det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+                "must not alter {safe_punct:?}"
+            );
+        }
+    }
+
+    // 6. Causal edit-site timing localization helper sanity + missing-timing zero-shift
+    let ks_clean = string_to_keystrokes("developpement", Layout::Us).unwrap();
+    let fast_timing = WordTiming::new(
+        ks_clean
+            .iter()
+            .enumerate()
+            .map(|(i, k)| TimedKey {
+                code: k.code,
+                shift: k.shift,
+                down_us: (i as u64) * 80_000,
+                up_us: Some((i as u64) * 80_000 + 70_000),
+            })
+            .collect(),
+        Some(1_200_000),
+        80.0,
+        None,
+        Some(80.0),
+    );
+    assert!(
+        det.suggest_minor_typo_timed(&ks_clean, Layout::Us, &["le".into()], Some(&fast_timing))
+            .is_none(),
+        "Foreign word with clean timing must never trigger FP"
+    );
+
+    // 7. 1-swap of rare real word (`currinyg` -> `currying`, NOT `during`) must never be hijacked
+    //    by a distant 3-edit high-frequency word.
+    let k_using = string_to_keystrokes("using", Layout::Us).unwrap();
+    let k_curr = string_to_keystrokes("currinyg", Layout::Us).unwrap();
+    let prev_using: Vec<String> = ["using"].iter().map(|s| (*s).to_string()).collect();
+    if let Some(td) = det.suggest_minor_typo(&k_curr, Layout::Us, &prev_using) {
+        assert_ne!(td.to_text, "during", "currinyg must never be hijacked to during");
+    }
+    if let Some((td, _)) = det.suggest_context_typo(&k_using, &k_curr, Layout::Us, &[]) {
+        assert_ne!(td.to_text, "during", "currinyg must never be hijacked to during in ctx");
+    }
+}

@@ -4,10 +4,14 @@ use rustc_hash::FxHashMap;
 use std::io;
 use std::path::Path;
 
-use crate::keyboard_align::{keyboard_align, AlignResult, SkipBigramIndex};
+use crate::context_lm::ContextGRULM;
+use crate::keyboard_align::{
+    keyboard_align, keyboard_align_with_edits, AlignResult, EditKind, EditSite, SkipBigramIndex,
+};
 use crate::keycodes::Layout;
 use crate::neural_lm::NeuralCharLM;
 use crate::npy::load_npz;
+use crate::timing::WordTiming;
 use crate::wordfreq::WordFreqTable;
 
 const EN_MORPH_PREFIXES: &[&str] = &[
@@ -226,6 +230,10 @@ pub struct NeuralTypoScorer {
     w3: Vec<f32>,
     b3: f32,
     pub threshold: f32,
+    /// Optional v2 monotone non-negative evidence weights `(8,)` (defaults to zeros for v1 `.npz`).
+    pub ev_w: [f32; 8],
+    /// Optional v2 upper bound on total evidence bonus (defaults to 0.0 for v1 `.npz`).
+    pub ev_cap: f32,
 }
 
 impl NeuralTypoScorer {
@@ -233,6 +241,18 @@ impl NeuralTypoScorer {
         let d = load_npz(npz_path)?;
         let mean = d["feat_mean"].as_f32()?.to_vec();
         let std = d["feat_std"].as_f32()?.iter().map(|&v| v.max(1e-6)).collect();
+        let mut ev_w = [0.0f32; 8];
+        if let Some(arr) = d.get("ev_w").and_then(|a| a.as_f32().ok()) {
+            for (dst, &src) in ev_w.iter_mut().zip(arr.iter()) {
+                *dst = src.max(0.0);
+            }
+        }
+        let ev_cap = d
+            .get("ev_cap")
+            .and_then(|a| a.as_f32().ok())
+            .and_then(|s| s.first().copied())
+            .unwrap_or(0.0)
+            .max(0.0);
         Ok(Self {
             mean,
             std,
@@ -243,10 +263,12 @@ impl NeuralTypoScorer {
             w3: d["w3"].as_f32()?.to_vec(),
             b3: d["b3"].as_f32()?[0],
             threshold: d["threshold"].as_f32()?[0],
+            ev_w,
+            ev_cap,
         })
     }
 
-    pub fn predict_prob(&self, feats: &[f32; 32]) -> f32 {
+    pub fn predict_logit(&self, feats: &[f32; 32]) -> f32 {
         let mut x = [0.0f32; 32];
         for i in 0..32 {
             x[i] = (feats[i] - self.mean[i]) / self.std[i];
@@ -273,8 +295,143 @@ impl NeuralTypoScorer {
         for c in 0..32 {
             logit += self.w3[c] * h2[c];
         }
-        sigmoid(logit)
+        logit
     }
+
+    pub fn predict_prob_with_evidence(&self, feats: &[f32; 32], ev: &[f32; 8]) -> f32 {
+        let base_logit = self.predict_logit(feats);
+        let ev_bonus: f32 = (0..8)
+            .map(|k| self.ev_w[k] * ev[k].clamp(0.0, 1.0))
+            .sum::<f32>()
+            .min(self.ev_cap);
+        sigmoid(base_logit + ev_bonus)
+    }
+
+    pub fn predict_prob(&self, feats: &[f32; 32]) -> f32 {
+        self.predict_prob_with_evidence(feats, &[0.0; 8])
+    }
+}
+
+/// Compute strictly causal, speed-invariant edit-site timing cost discount (analytical O(ops)
+/// matching `exp_C` multipliers) and 6-dim timing evidence vector `ev[0..6]` (all in `[0.0, 1.0]`,
+/// all `0.0` when timing is absent or `< 3` keys).
+pub fn compute_timing_evidence(
+    typed_len: usize,
+    edits: &[EditSite],
+    timing: Option<&WordTiming>,
+) -> ([f32; 6], f32) {
+    let Some(wt) = timing.filter(|t| t.has_timing() && t.len() == typed_len) else {
+        return ([0.0; 6], 0.0);
+    };
+
+    let mut min_rollover_rat: Option<f32> = None;
+    let mut min_ins_hold_rat: Option<f32> = None;
+    let mut max_del_rep_rat: Option<f32> = None;
+    let mut cost_delta = 0.0f32; // timed_cost - static_cost
+
+    for site in edits {
+        match site.kind {
+            EditKind::Swap => {
+                if let Some(r) = wt.iki_ratio_at(site.typed_idx) {
+                    min_rollover_rat = Some(min_rollover_rat.map_or(r, |m| m.min(r)));
+                    let mult = if r <= 0.25 {
+                        0.50
+                    } else if r <= 0.45 {
+                        0.75
+                    } else if r >= 0.80 {
+                        1.25
+                    } else {
+                        1.0
+                    };
+                    cost_delta += (mult - 1.0) * site.op_cost;
+                }
+            }
+            EditKind::Insert { leading, repeat } => {
+                if repeat {
+                    if site.typed_idx >= 1 {
+                        if let Some(r) = wt.iki_ratio_at(site.typed_idx - 1) {
+                            max_del_rep_rat = Some(max_del_rep_rat.map_or(r, |m| m.max(r)));
+                        }
+                    }
+                } else {
+                    let flank = wt.min_flank_iki_ratio(site.typed_idx);
+                    if let Some(r) = flank {
+                        min_rollover_rat = Some(min_rollover_rat.map_or(r, |m| m.min(r)));
+                    }
+                    let hold = wt.causal_hold_ratio_at(site.typed_idx);
+                    if let Some(h) = hold {
+                        min_ins_hold_rat = Some(min_ins_hold_rat.map_or(h, |m| m.min(h)));
+                    }
+                    let mut mult = if let Some(r) = flank {
+                        if leading {
+                            if r <= 0.30 {
+                                0.65
+                            } else if r >= 0.75 {
+                                1.12
+                            } else {
+                                1.0
+                            }
+                        } else if r <= 0.25 {
+                            0.60
+                        } else if r <= 0.40 {
+                            0.80
+                        } else if r >= 0.75 {
+                            1.15
+                        } else {
+                            1.0
+                        }
+                    } else {
+                        1.0
+                    };
+                    if !leading && hold.is_some_and(|h| h <= 0.65) {
+                        mult *= 0.85;
+                    }
+                    cost_delta += (mult - 1.0) * site.op_cost;
+                }
+            }
+            EditKind::Delete => {
+                if site.typed_idx >= 1 && site.typed_idx < typed_len {
+                    if let Some(r) = wt.iki_ratio_at(site.typed_idx - 1) {
+                        max_del_rep_rat = Some(max_del_rep_rat.map_or(r, |m| m.max(r)));
+                    }
+                }
+            }
+            EditKind::Rot3 => {
+                let r0 = wt.iki_ratio_at(site.typed_idx);
+                let r1 = wt.iki_ratio_at(site.typed_idx + 1);
+                let min_r = match (r0, r1) {
+                    (Some(a), Some(b)) => Some(a.min(b)),
+                    (Some(a), None) => Some(a),
+                    (None, Some(b)) => Some(b),
+                    (None, None) => None,
+                };
+                if let Some(r) = min_r {
+                    min_rollover_rat = Some(min_rollover_rat.map_or(r, |m| m.min(r)));
+                    if r <= 0.35 {
+                        cost_delta += (0.65 - 1.0) * site.op_cost;
+                    }
+                }
+            }
+            EditKind::Sub { .. } | EditKind::Sofit => {}
+        }
+    }
+
+    let cost_discount = (-cost_delta).max(0.0);
+    let ev0 = min_rollover_rat
+        .map_or(0.0, |r| ((0.50 - r) / 0.50).clamp(0.0, 1.0));
+    let ev1 = min_ins_hold_rat
+        .map_or(0.0, |h| ((0.78 - h) / 0.78).clamp(0.0, 1.0));
+    let ev2 = max_del_rep_rat
+        .map_or(0.0, |r| ((r - 1.25) / 1.25).clamp(0.0, 1.0));
+    let ev3 = wt
+        .word_min_iki_ratio()
+        .map_or(0.0, |r| ((0.45 - r) / 0.45).clamp(0.0, 1.0));
+    let ev4 = wt
+        .word_iki_cv()
+        .map_or(0.0, |cv| ((cv - 0.50) / 1.0).clamp(0.0, 1.0));
+    let ev5 = (cost_discount / 1.5).clamp(0.0, 1.0);
+
+    ([ev0, ev1, ev2, ev3, ev4, ev5], cost_discount)
 }
 
 #[derive(Debug, Clone)]
@@ -287,6 +444,10 @@ pub struct TypoPrediction {
     pub runner_up_zipf: f32,
     pub runner_up_align: Option<AlignResult>,
     pub candidates: Vec<(String, f32, AlignResult)>,
+    pub evidence: [f32; 8],
+    pub ctx_lp: Option<f32>,
+    pub ctx_margin: Option<f32>,
+    pub raw_ctx_lp_margin: Option<f32>,
 }
 
 pub struct NoisyChannelTypoEngine {
@@ -334,27 +495,108 @@ impl NoisyChannelTypoEngine {
         char_lm: &NeuralCharLM,
         top_k: usize,
     ) -> Option<TypoPrediction> {
+        self.predict_with_context(typed, cur_zipf, char_lm, None, &[], None, top_k)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn predict_with_context(
+        &self,
+        typed: &str,
+        cur_zipf: f32,
+        char_lm: &NeuralCharLM,
+        ctx_lm: Option<&ContextGRULM>,
+        prev_words: &[String],
+        timing: Option<&WordTiming>,
+        top_k: usize,
+    ) -> Option<TypoPrediction> {
         let scorer = self.scorer.as_ref()?;
-        if typed.chars().count() < 4 {
+        let typed_len = typed.chars().count();
+        if typed_len < 4 {
             return None;
         }
-        let aligned = self.retrieve_and_align(typed, top_k);
-        if aligned.is_empty() {
+        let raw_cands = self.index.retrieve(typed, top_k);
+        if raw_cands.is_empty() {
             return None;
         }
-        let (c1, z1, al1) = &aligned[0];
-        if al1.cost > 3.6 || al1.dl_ops > 4 {
+
+        // Align all retrieved candidates with edit-site localization and optional timing discount.
+        let mut items: Vec<(f32, String, f32, AlignResult, [f32; 6])> = raw_cands
+            .into_iter()
+            .map(|(w, z)| {
+                let (al, edits) = keyboard_align_with_edits(typed, &w, self.layout);
+                let (t_ev, discount) = compute_timing_evidence(typed_len, &edits, timing);
+                let eff_cost = (al.cost - discount).max(0.05);
+                let rs = z * 0.60 - eff_cost * 1.55;
+                (rs, w, z, al, t_ev)
+            })
+            .collect();
+        items.sort_by(|a, b| b.0.total_cmp(&a.0));
+
+        // Optional deconfounded contextual reranking across top-K candidates when prev_words exist.
+        let mut ctx_lp_c1: Option<f32> = None;
+        let mut ctx_margin_val: Option<f32> = None;
+        let mut raw_ctx_lp_margin: Option<f32> = None;
+        if let Some(ctx) = ctx_lm.filter(|_| !prev_words.is_empty()) {
+            let rerank_k = if cur_zipf == 0.0 { 6 } else { 4 }.min(items.len());
+            let top_words: Vec<String> = items[..rerank_k].iter().map(|x| x.1.clone()).collect();
+            let lps = ctx.score_candidates(prev_words, &top_words, &[]);
+            if lps.len() == rerank_k {
+                let mut joint: Vec<(f32, f32, usize)> = (0..rerank_k)
+                    .map(|k| (lps[k] - 7.0 * items[k].3.cost, lps[k], k))
+                    .collect();
+                joint.sort_by(|a, b| b.0.total_cmp(&a.0));
+                let (best_j, best_lp, best_idx) = joint[0];
+                // Never let small contextual LM replace a clean 1-edit ultra-cheap top-1 match
+                // with a multi-edit candidate (protects e.g. `theroughput -> throughput`).
+                let allow_reorder = cur_zipf == 0.0
+                    && !(best_idx != 0
+                        && items[0].3.dl_ops == 1
+                        && items[0].3.cost <= 0.65
+                        && items[best_idx].3.dl_ops >= 2);
+                let chosen_orig_idx = if allow_reorder { best_idx } else { 0 };
+                let final_top_lp = if allow_reorder { best_lp } else { lps[0] };
+                let final_top_j = if allow_reorder {
+                    best_j
+                } else {
+                    lps[0] - 7.0 * items[0].3.cost
+                };
+                let best_rival_j = joint
+                    .iter()
+                    .find(|&&(_, _, idx)| idx != chosen_orig_idx)
+                    .map(|&(j, _, _)| j);
+                let chosen_cost = items[chosen_orig_idx].3.cost;
+                let best_rival_raw_lp = (0..rerank_k)
+                    .filter(|&k| {
+                        k != chosen_orig_idx
+                            && items[k].2 >= 3.0
+                            && items[k].3.cost <= chosen_cost + 0.85
+                    })
+                    .map(|k| lps[k])
+                    .reduce(f32::max);
+                if allow_reorder && best_idx != 0 {
+                    let chosen = items.remove(best_idx);
+                    items.insert(0, chosen);
+                }
+                ctx_lp_c1 = Some(final_top_lp);
+                ctx_margin_val = best_rival_j.map(|rj| final_top_j - rj);
+                raw_ctx_lp_margin = best_rival_raw_lp.map(|rlp| final_top_lp - rlp);
+            }
+        }
+
+        let (_, c1, z1, al1, t_ev1) = &items[0];
+        let (max_cost, max_dl) = if typed_len >= 9 { (4.6, 6) } else { (3.6, 4) };
+        if al1.cost > max_cost || al1.dl_ops > max_dl {
             return None;
         }
-        let (c2, z2, al2) = if aligned.len() > 1 {
-            (Some(aligned[1].0.as_str()), aligned[1].1, Some(aligned[1].2))
+        let (c2, z2, al2) = if items.len() > 1 {
+            (Some(items[1].1.as_str()), items[1].2, Some(items[1].3))
         } else {
             (None, 0.0, None)
         };
-        let close_cands = aligned
+        let close_cands = items
             .iter()
             .skip(1)
-            .filter(|(_, _, al)| al.cost <= al1.cost + 0.85)
+            .filter(|x| x.3.cost <= al1.cost + 0.85)
             .count();
 
         let feats = extract_features(
@@ -371,7 +613,16 @@ impl NoisyChannelTypoEngine {
             char_lm,
             &self.index.word_to_zipf,
         );
-        let prob = scorer.predict_prob(&feats);
+        let ev6 = ctx_lp_c1.map_or(0.0, |lp| ((lp + 9.5) / 6.0).clamp(0.0, 1.0));
+        let ev7 = ctx_margin_val.map_or(0.0, |m| (m / 6.0).clamp(0.0, 1.0));
+        let evidence = [
+            t_ev1[0], t_ev1[1], t_ev1[2], t_ev1[3], t_ev1[4], t_ev1[5], ev6, ev7,
+        ];
+        let prob = scorer.predict_prob_with_evidence(&feats, &evidence);
+        let candidates: Vec<(String, f32, AlignResult)> = items
+            .iter()
+            .map(|(_, w, z, al, _)| (w.clone(), *z, *al))
+            .collect();
         Some(TypoPrediction {
             target: c1.clone(),
             target_zipf: *z1,
@@ -380,7 +631,11 @@ impl NoisyChannelTypoEngine {
             runner_up: c2.map(|s| s.to_string()),
             runner_up_zipf: z2,
             runner_up_align: al2,
-            candidates: aligned,
+            candidates,
+            evidence,
+            ctx_lp: ctx_lp_c1,
+            ctx_margin: ctx_margin_val,
+            raw_ctx_lp_margin,
         })
     }
 }

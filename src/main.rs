@@ -355,7 +355,7 @@ fn run_test_pipeline(
             // 3. Standalone minor typo and missing-space split
             if let Some(td) = det
                 .suggest_minor_typo(&keys, layout, &prev_words)
-                .or_else(|| det.suggest_missing_space_typo(&keys, layout))
+                .or_else(|| det.suggest_missing_space_typo_timed(&keys, layout, &prev_words, None))
             {
                 lines.push(format!(
                     "  {word:?} [{} typo:{}] -> {:?} ({})",
@@ -478,6 +478,48 @@ fn cmd_bench() -> ExitCode {
             .or_else(|| ms.map(|x| format!("space->{}", x.to_text)))
             .unwrap_or_else(|| "KEEP".to_string());
         println!("{w:28} detect={d_ms:6.2}ms  typo={t_ms:6.2}ms  space={s_ms:6.2}ms  ({out})");
+    }
+
+    // Realistic ContextGRULM latency benchmark with 6-word left context
+    if let Some(ctx) = det.ctx(Layout::Us) {
+        let prev6: Vec<String> = ["i", "still", "feel", "we", "are", "missing"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let cands5: Vec<String> = ["opportunities", "opportunists", "opportunistic", "possibilities", "continuities"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let next1 = vec!["where".to_string()];
+
+        // Cold prefix (unique prefix not in cache)
+        let prev_cold: Vec<String> = ["bench", "cold", "prefix", "we", "are", "missing"]
+            .into_iter()
+            .map(String::from)
+            .collect();
+        let t_cold = Instant::now();
+        let _ = ctx.score_candidates_batch(&prev_cold, &cands5, &[]);
+        let cold_ms = t_cold.elapsed().as_secs_f64() * 1000.0;
+
+        // Warm prefix (5 candidates, 0 next)
+        let _ = ctx.score_candidates_batch(&prev6, &cands5, &[]);
+        let iters = 50;
+        let t_warm = Instant::now();
+        for _ in 0..iters {
+            let _ = ctx.score_candidates_batch(&prev6, &cands5, &[]);
+        }
+        let warm_ms = t_warm.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+        // Warm prefix (5 candidates + 1 lookahead word)
+        let t_look = Instant::now();
+        for _ in 0..iters {
+            let _ = ctx.score_candidates_batch(&prev6, &cands5, &next1);
+        }
+        let look_ms = t_look.elapsed().as_secs_f64() * 1000.0 / iters as f64;
+
+        println!(
+            "ContextGRULM (6 prev, 5 cands): cold={cold_ms:.2}ms  cached={warm_ms:.2}ms  cached+1next={look_ms:.2}ms"
+        );
     }
     ExitCode::SUCCESS
 }
