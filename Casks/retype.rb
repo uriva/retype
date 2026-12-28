@@ -18,6 +18,7 @@ cask "retype" do
   depends_on macos: ">= :monterey"
 
   app "Retype.app"
+  binary "#{appdir}/Retype.app/Contents/MacOS/Retype", target: "retype"
 
   uninstall quit:      "me.uriv.retype",
             launchctl: "me.uriv.retype"

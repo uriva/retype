@@ -165,7 +165,7 @@ pub fn render_linux_desktop_entry(cmd_args: &[String]) -> String {
         "[Desktop Entry]\n\
          Type=Application\n\
          Name=Retype\n\
-         Comment=Automatic Hebrew/English keyboard layout switcher\n\
+         Comment=Local desktop autocorrect and automatic keyboard layout switcher\n\
          Exec={cmd}\n\
          Icon=retype\n\
          Terminal=false\n\
@@ -393,6 +393,9 @@ mod tests {
     fn test_render_linux_desktop_entry_quotes_spaces() {
         let content = render_linux_desktop_entry(&["/opt/my apps/retype".into(), "run".into()]);
         assert!(content.contains("[Desktop Entry]"));
+        assert!(content.contains(
+            "Comment=Local desktop autocorrect and automatic keyboard layout switcher\n"
+        ));
         assert!(content.contains("Exec=\"/opt/my apps/retype\" run\n"));
         assert!(content.contains("X-GNOME-Autostart-enabled=true"));
     }

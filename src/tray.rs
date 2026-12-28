@@ -51,7 +51,7 @@ pub const ID_STAR_GITHUB: i32 = 13;
 pub const ID_LAYOUT_SWITCHING: i32 = 14;
 pub const ID_HOTKEY_BASE: i32 = 100; // 100 + index in TOGGLE_HOTKEY_OPTIONS
 
-const LAYOUT_SWITCHING_LABEL: &str = "Switch Hebrew / English Automatically";
+const LAYOUT_SWITCHING_LABEL: &str = "Auto-Switch Wrong Keyboard Layout";
 const STAR_GITHUB_LABEL: &str = "Star on GitHub";
 
 /// Snapshot of daemon state rendered by the native tray menu and status indicator.
@@ -89,6 +89,17 @@ impl Default for TrayState {
             update_available: false,
             latest_version: String::new(),
         }
+    }
+}
+
+/// Format the macOS menu bar status item title using Retype's neutral swap-arrows glyph.
+pub fn mac_status_bar_title(st: &TrayState) -> &'static str {
+    if st.needs_accessibility {
+        "⇄ !"
+    } else if st.enabled {
+        "⇄"
+    } else {
+        "⏸ ⇄"
     }
 }
 
@@ -1243,15 +1254,15 @@ mod mac_tray {
                     self.rebuild_menu(&st);
                 }
                 let button = msg_id(self.status_item, sel(b"button\0"));
-                if st.needs_accessibility {
-                    if !button.is_null() {
-                        msg_void_id(button, sel(b"setTitle:\0"), nsstring("אA !"));
-                    }
-                    return;
-                }
                 if !button.is_null() {
-                    let title = if st.enabled { "אA" } else { "⏸ אA" };
-                    msg_void_id(button, sel(b"setTitle:\0"), nsstring(title));
+                    msg_void_id(
+                        button,
+                        sel(b"setTitle:\0"),
+                        nsstring(mac_status_bar_title(&st)),
+                    );
+                }
+                if st.needs_accessibility {
+                    return;
                 }
                 let layout = if st.layout.is_empty() {
                     "?"
@@ -2086,6 +2097,18 @@ mod tests {
     use std::sync::atomic::{AtomicBool, Ordering};
 
     #[test]
+    fn mac_status_bar_title_is_language_neutral() {
+        let mut st = TrayState::default();
+        assert_eq!(mac_status_bar_title(&st), "⇄");
+        st.enabled = false;
+        assert_eq!(mac_status_bar_title(&st), "⏸ ⇄");
+        st.needs_accessibility = true;
+        assert_eq!(mac_status_bar_title(&st), "⇄ !");
+        st.enabled = true;
+        assert_eq!(mac_status_bar_title(&st), "⇄ !");
+    }
+
+    #[test]
     fn update_label_formatting() {
         let mut st = TrayState::default();
         assert_eq!(update_available_label(&st), "Update available ↗");
@@ -2150,9 +2173,9 @@ mod tests {
             .iter()
             .any(|e| e.id == ID_STAR_GITHUB && e.label == "Star on GitHub"));
 
-        assert!(entries
-            .iter()
-            .any(|e| e.id == ID_LAYOUT_SWITCHING && e.checked == Some(true)));
+        assert!(entries.iter().any(|e| e.id == ID_LAYOUT_SWITCHING
+            && e.label == "Auto-Switch Wrong Keyboard Layout"
+            && e.checked == Some(true)));
         ctrl.handle_menu_action(ID_LAYOUT_SWITCHING);
         assert!(!switching.load(Ordering::SeqCst));
 
