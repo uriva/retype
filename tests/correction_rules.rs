@@ -845,14 +845,17 @@ fn context_rerank_preserves_dominant_edit2_and_disambiguates_rivals() {
 fn neural_oov_contractions_hebrew_triples_sofit_shift_and_compound_echo_fixes() {
     let det = detector();
 
-    // 1. `neural-oov` must not hijack 1-edit transpositions of attested z>=1.8 words
-    //    into distant 2-3 edit higher-frequency words.
+    // 1. `neural-oov` must not hijack 1-edit transpositions or 1-char deletions of
+    //    attested z>=1.8 words into distant 2-3 edit higher-frequency words.
     for (earlier, last, typed, forbidden) in [
         (&["it", "was"][..], "very", "clukcing", "clicking"),
         (&["it", "was"][..], "very", "congrazt", "contrast"),
         (&["it", "was"][..], "very", "lpacated", "located"),
         (&["it", "was"][..], "very", "rfeeborn", "reborn"),
         (&["they", "will"][..], "be", "fereborn", "reborn"),
+        (&["it", "was"][..], "very", "medigdap", "medical"),
+        (&["we"][..], "will", "medigdap", "medical"),
+        (&["we"][..], "will", "artistta", "artists"),
     ] {
         let pv: Vec<String> = earlier.iter().map(|s| (*s).to_string()).collect();
         let pk = string_to_keystrokes(last, Layout::Us).unwrap();

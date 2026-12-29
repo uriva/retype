@@ -1424,8 +1424,8 @@ fn resolve_oov(
     }
 
     // Never let a 2+-edit neural-oov candidate (e.g. `theroughput` -> `throughout`)
-    // override a clean 1-edit attested dictionary word (`throughput`, or an 8-char
-    // transposition of a z>=1.8 word absent from SkipBigramIndex) that only lost
+    // override a clean 1-edit attested dictionary word (`throughput`, or a 1-swap /
+    // 1-char deletion of a z>=1.8 word absent from SkipBigramIndex) that only lost
     // because it is rarer or OOV in the small ContextGRULM vocabulary.
     if al1.dl_ops >= 2 {
         let has_closer_1edit_ranked =
@@ -1441,7 +1441,20 @@ fn resolve_oov(
                 wf.zipf(&cand) >= 1.8
                     && keyboard_align(typed, &cand, layout).cost + 0.35 <= al1.cost
             });
-        if has_closer_1edit_ranked || has_closer_1swap_wf {
+        let has_closer_1del_wf = !has_closer_1edit_ranked
+            && !has_closer_1swap_wf
+            && t_len >= 5
+            && (0..t_len).any(|i| {
+                let mut cand = String::with_capacity(typed.len());
+                for (j, &ch) in t_chars.iter().enumerate() {
+                    if j != i {
+                        cand.push(ch);
+                    }
+                }
+                wf.zipf(&cand) >= 1.8
+                    && keyboard_align(typed, &cand, layout).cost + 0.35 <= al1.cost
+            });
+        if has_closer_1edit_ranked || has_closer_1swap_wf || has_closer_1del_wf {
             return None;
         }
     }
