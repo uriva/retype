@@ -917,11 +917,11 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
 
 test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on macOS tab", async () => {
   const macPages = [
-    { relPath: "site/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: true },
+    { relPath: "site/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "Install via Homebrew", expectXattrCopy: true },
     { relPath: "site/he/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "התקנה דרך Homebrew", expectXattrCopy: true },
     { relPath: "site/ru/index.html", allowPhrase: "Всё равно открыть", expectedAriaLabel: "Установка через Homebrew", expectXattrCopy: true },
-    { relPath: "site/alternatives/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: true },
-    { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: true },
+    { relPath: "site/alternatives/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "Install via Homebrew", expectXattrCopy: true },
+    { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "התקנה דרך Homebrew", expectXattrCopy: true },
   ];
   for (const { relPath, allowPhrase, expectedAriaLabel, expectXattrCopy } of macPages) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
@@ -1194,6 +1194,7 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
     vm.runInNewContext(mainScript, sandbox);
     const verifyNote = byId.get("verify-note");
     const updateEl = byId.get("install-update");
+    const uninstallEl = byId.get("install-uninstall");
 
     // macOS tab (initial)
     assert.equal(verifyNote.hidden, false, `${spec.relPath}: macOS #verify-note should be visible`);
@@ -1204,6 +1205,11 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       updateEl.textContent,
       "brew upgrade --cask retype",
       `${spec.relPath}: macOS update command must show brew upgrade --cask retype`
+    );
+    assert.equal(
+      uninstallEl.textContent,
+      "brew uninstall --cask retype",
+      `${spec.relPath}: macOS uninstall command must show brew uninstall --cask retype`
     );
 
     // Windows tab
@@ -1442,4 +1448,168 @@ test("site/index.html Watch-mode Try-it CTA switches cleanly into interactive sa
   assert.equal(watchPanel.hidden, true, "site/index.html: Watch panel should hide after clicking sample pill");
   assert.equal(tryPanel.hidden, false, "site/index.html: Try panel should reveal after clicking sample pill");
   assert.equal(tryInput.value, "a", "site/index.html: clicking watch sample pill should begin typing sample into #try-input");
+});
+
+test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose Windows Scoop parity", async () => {
+  const altPages = [
+    {
+      relPath: "site/alternatives/index.html",
+      scoopAriaLabel: "Install via Scoop",
+      expectInlineFallbackCopy: false,
+    },
+    {
+      relPath: "site/he/alternatives/index.html",
+      scoopAriaLabel: "התקנה דרך Scoop",
+      expectInlineFallbackCopy: true,
+    },
+  ];
+  const tarOnlyManifest = {
+    version: "0.3.29",
+    tag: "v0.3.29",
+    releaseUrl: "https://github.com/uriva/retype/releases/tag/v0.3.29",
+    assets: {
+      macArm64Tar: "https://github.com/uriva/retype/releases/download/v0.3.29/Retype-0.3.29-macos-arm64.tar.gz",
+      macX64Tar: "https://github.com/uriva/retype/releases/download/v0.3.29/Retype-0.3.29-macos-x64.tar.gz",
+    },
+  };
+
+  for (const spec of altPages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, spec.relPath), "utf8");
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts[scripts.length - 1][1];
+    const byId = new Map();
+    function makeEl(tag = "div") {
+      const listeners = {};
+      return {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        href: "",
+        title: "",
+        value: "",
+        textContent: "",
+        _innerHTML: "",
+        get innerHTML() {
+          return this._innerHTML;
+        },
+        set innerHTML(v) {
+          this._innerHTML = String(v);
+          if (v === "") this.children = [];
+        },
+        hidden: false,
+        dataset: {},
+        style: {},
+        children: [],
+        attrs: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        removeAttribute(k) {
+          delete this.attrs[k];
+        },
+        addEventListener(ev, fn) {
+          (listeners[ev] ||= []).push(fn);
+        },
+        click() {
+          (listeners.click || []).forEach((fn) => fn({ target: this }));
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+          if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+          return null;
+        },
+        getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+      };
+    }
+    const osTabs = ["mac", "windows", "linux"].map((os) => {
+      const tab = makeEl("button");
+      tab.dataset.os = os;
+      return tab;
+    });
+    const getEl = (id) => {
+      if (!byId.has(id)) {
+        const el = makeEl("div");
+        el.id = id;
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    };
+    const sandbox = {
+      console,
+      URL,
+      URLSearchParams,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      Promise,
+      Date,
+      Math,
+      JSON,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+      navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+      window: {
+        location: { search: "" },
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl("meta"),
+        querySelectorAll: (sel) => (sel === ".os-tab" ? osTabs : []),
+        addEventListener() {},
+        createElement: (tag) => makeEl(tag),
+      },
+      fetch: async () => ({ ok: true, json: async () => tarOnlyManifest }),
+    };
+
+    vm.runInNewContext(mainScript, sandbox);
+    await new Promise((r) => setImmediate(r));
+
+    // macOS .tar.gz fallback must use xattr -cr ./retype (not /Applications/Retype.app)
+    const firstOpenNote = byId.get("first-open-note");
+    assert.ok(
+      firstOpenNote.innerHTML.includes("xattr -cr ./retype"),
+      `${spec.relPath}: .tar.gz fallback must reference xattr -cr ./retype`
+    );
+    assert.ok(
+      !firstOpenNote.innerHTML.includes("xattr -cr /Applications/Retype.app"),
+      `${spec.relPath}: .tar.gz fallback must not reference xattr -cr /Applications/Retype.app`
+    );
+    if (spec.expectInlineFallbackCopy) {
+      assert.ok(
+        firstOpenNote.innerHTML.includes('data-copy="xattr -cr ./retype"'),
+        `${spec.relPath}: .tar.gz fallback inline copy button must copy xattr -cr ./retype`
+      );
+    }
+
+    // Windows tab must expose Scoop parity matching main landing pages
+    osTabs[1].click();
+    const winDlContainer = byId.get("download-buttons");
+    const scoopBox = winDlContainer.children.find((c) => c.className === "quick-cmd-box");
+    assert.ok(scoopBox, `${spec.relPath}: expected visible Scoop quick-cmd-box on Windows tab`);
+    const scoopCode = scoopBox.children.find((c) => c.className.includes("quick-cmd-code"));
+    assert.equal(
+      scoopCode?.textContent,
+      "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
+      `${spec.relPath}: unexpected Scoop install command`
+    );
+    assert.equal(
+      scoopBox.attrs["aria-label"],
+      spec.scoopAriaLabel,
+      `${spec.relPath}: unexpected aria-label on Scoop quick-cmd-box`
+    );
+    const noteEl = byId.get("install-note");
+    assert.ok(
+      noteEl.textContent.includes("scoop update retype") && noteEl.textContent.includes("scoop uninstall retype"),
+      `${spec.relPath}: Windows #install-note must mention Scoop update and uninstall commands`
+    );
+  }
 });
