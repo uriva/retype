@@ -537,8 +537,33 @@ fn has_dl1_rival(
     false
 }
 
+/// Returns `Some(k)` (with `k` in `1..=2`) when `a` and `b` have equal length and differ
+/// solely by `k` disjoint adjacent character swaps, else `None`.
+fn disjoint_adj_swap_count(a: &[char], b: &[char]) -> Option<usize> {
+    if a.len() != b.len() {
+        return None;
+    }
+    let mut i = 0;
+    let mut swaps = 0;
+    while i < a.len() {
+        if a[i] == b[i] {
+            i += 1;
+        } else if i + 1 < a.len() && a[i] == b[i + 1] && a[i + 1] == b[i] {
+            swaps += 1;
+            if swaps > 2 {
+                return None;
+            }
+            i += 2;
+        } else {
+            return None;
+        }
+    }
+    (swaps >= 1).then_some(swaps)
+}
+
 /// Fix common OOV English contraction typos like `sdon't` -> `don't`, `don'tr` -> `don't`,
-/// `dno't` -> `don't`, `it''s` -> `it's`, `hav'ent` -> `haven't`, `ket's` -> `let's`.
+/// `dno't` -> `don't`, `it''s` -> `it's`, `hav'ent` -> `haven't`, `ket's` -> `let's`,
+/// `woudl'tn` -> `wouldn't`, `shoudl'nt` -> `shouldn't`, `does'tn` -> `doesn't`.
 fn fix_en_contraction(lower: &str, is_title: bool, wf: &WordFreqTable) -> Option<String> {
     if EN_CONTRACTIONS.contains(&lower) {
         return None;
@@ -583,7 +608,9 @@ fn fix_en_contraction(lower: &str, is_title: bool, wf: &WordFreqTable) -> Option
             }
         }
     }
-    // 4) Apostrophe shift within ±2: e.g. `hav'ent` -> `haven't`
+    // 4) Apostrophe shift within ±2: e.g. `hav'ent` -> `haven't`, plus 1-swap + apostrophe shift
+    //    or 2 disjoint swaps on the closed `EN_CONTRACTIONS` list (`shoudl'nt` -> `shouldn't`,
+    //    `does'tn` -> `doesn't`, `has'tn` -> `hasn't`, `woudl'tn` -> `wouldn't`, `coudl'tn` -> `couldn't`).
     if let Some(ap) = chars.iter().position(|&c| c == '\'') {
         if chars.iter().filter(|&&c| c == '\'').count() == 1 {
             let letters: Vec<char> = chars.iter().copied().filter(|&c| c != '\'').collect();
@@ -592,6 +619,47 @@ fn fix_en_contraction(lower: &str, is_title: bool, wf: &WordFreqTable) -> Option
                     let cand = splice_insert(&letters, pos, '\'');
                     if EN_CONTRACTIONS.contains(&cand.as_str()) {
                         return Some(cand);
+                    }
+                }
+            }
+            if n >= 5 && ap >= 1 && ap < n - 1 && wf.zipf(lower) < 2.0 {
+                let letters_str: String = letters.iter().collect();
+                if wf.zipf(&letters_str) < 2.0 {
+                    let mut unique: Option<&'static str> = None;
+                    let mut count = 0usize;
+                    for &cand in EN_CONTRACTIONS {
+                        let c_chars: Vec<char> = cand.chars().collect();
+                        if c_chars.len() != n {
+                            continue;
+                        }
+                        let Some(c_ap) = c_chars.iter().position(|&c| c == '\'') else {
+                            continue;
+                        };
+                        let ap_diff = ap.abs_diff(c_ap);
+                        if ap_diff > 2 {
+                            continue;
+                        }
+                        let c_letters: Vec<char> =
+                            c_chars.iter().copied().filter(|&c| c != '\'').collect();
+                        if let Some(swaps) = disjoint_adj_swap_count(&letters, &c_letters) {
+                            if swaps == 2 && (n < 6 || ap_diff > 1) {
+                                continue;
+                            }
+                            unique = Some(cand);
+                            count += 1;
+                            if count > 1 {
+                                break;
+                            }
+                        }
+                    }
+                    if count == 1 {
+                        let target = unique.unwrap();
+                        if let Some(stem) = lower.strip_suffix("'s") {
+                            if is_title || stem.chars().count() < 3 || wf.zipf(stem) >= 2.8 {
+                                return None;
+                            }
+                        }
+                        return Some(target.to_string());
                     }
                 }
             }
@@ -1696,7 +1764,12 @@ fn suggest_minor_typo_inner(
         }
     }
     if layout == Layout::Il && !he_sofit_err {
-        if has_triple && cur_z == 0.0 {
+        // Use `triple_ok` (`cur_z <= 1.6`) so web-noise Hebrew triple-letter typos
+        // (`הייינו` -> `היינו`, `עדייין` -> `עדיין`) clear `min_dlm_rs`, while keeping
+        // 4-char trailing expressive elongations (`זההה`, `פייי`, `כללל`) untouched.
+        let he_triple_typo =
+            triple_ok && !(clen == 4 && cur_z > 0.0 && chars[1] == chars[2] && chars[2] == chars[3]);
+        if he_triple_typo {
             min_z_rs = min_z_rs.max(3.2);
             min_dlm_rs = min_dlm_rs.max(0.25);
         } else {
@@ -2642,9 +2715,15 @@ fn suggest_minor_typo_inner(
         }
     }
 
-    // Long 8+ char internal non-adjacent insertion, plus strict 7-char internal echo insertion (`reasoan`->`reason`)
-    if !cands_ins_long.is_empty() && !is_strong_compound && !is_morph {
-        let (min_z_long, min_dlm_long, max_cur_lm_long) = if clen == 7 {
+    // Long 8+ char internal non-adjacent insertion, plus strict 7-char internal echo insertion (`reasoan`->`reason`).
+    // Mirror Stage 1's `is_strong_compound` escape hatch for 8+ char US OOV internal echo insertions
+    // (e.g. `thingking`->`thinking`, `happenend`->`happened`) when missing-space splitting does not apply.
+    let allow_compound_echo_ins =
+        is_strong_compound && layout == Layout::Us && !is_title && cur_z == 0.0 && clen >= 8;
+    if !cands_ins_long.is_empty() && (!is_strong_compound || allow_compound_echo_ins) && !is_morph {
+        let (min_z_long, min_dlm_long, max_cur_lm_long) = if allow_compound_echo_ins {
+            (4.2, 0.35, None)
+        } else if clen == 7 {
             (4.8, 0.55, Some(-2.40))
         } else if clen >= 9 && !is_title && layout == Layout::Us {
             (2.2, (1.50 / clen as f32).max(0.10), None)
@@ -2668,6 +2747,11 @@ fn suggest_minor_typo_inner(
                 min_dlm_long,
                 None,
             ) {
+                let compound_echo_ok = !allow_compound_echo_ins
+                    || ((1..clen - 1).any(|i| {
+                        best.contains(chars[i]) && splice_delete(&chars, i) == best
+                    }) && !det.ignore_words.contains(&best)
+                        && det.suggest_missing_space_typo(keys, layout).is_none());
                 let low_z_extra_ok = bz >= 2.9
                     || (dlm >= 0.30
                         && !has_dl1_rival(
@@ -2681,8 +2765,9 @@ fn suggest_minor_typo_inner(
                             layout,
                             wf,
                         ));
-                let rival_ok = low_z_extra_ok
-                    && (clen >= 8
+                let rival_ok = compound_echo_ok
+                    && low_z_extra_ok
+                    && ((clen >= 8 && !allow_compound_echo_ins)
                         || !has_dl1_rival(
                             &chars,
                             &lower,
@@ -3499,5 +3584,11 @@ mod tests {
         assert_eq!(en_lower_acronym_typo("lgmt"), Some("lgtm"));
         assert_eq!(en_lower_acronym_typo("tdlr"), Some("tldr"));
         assert_eq!(en_lower_acronym_typo("PTLA"), None);
+
+        let chars = |s: &str| s.chars().collect::<Vec<char>>();
+        assert_eq!(disjoint_adj_swap_count(&chars("shoudlnt"), &chars("shouldnt")), Some(1));
+        assert_eq!(disjoint_adj_swap_count(&chars("woudltn"), &chars("wouldnt")), Some(2));
+        assert_eq!(disjoint_adj_swap_count(&chars("wouldnt"), &chars("wouldnt")), None);
+        assert_eq!(disjoint_adj_swap_count(&chars("owudltn"), &chars("wouldnt")), None);
     }
 }
