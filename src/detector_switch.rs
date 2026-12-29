@@ -127,6 +127,75 @@ fn is_non_prose_char(c: char) -> bool {
     )
 }
 
+/// Shifted US keys that map to uppercase Cyrillic letters on Russian ЙЦУКЕН
+/// (`<`->`Б`, `>`->`Ю`, `~`->`Ё`, `:`->`Ж`).
+#[inline]
+fn is_ru_shifted_letter_key(c: char) -> bool {
+    matches!(c, '<' | '>' | '~' | ':')
+}
+
+/// Shifted US keys that map to Russian outer prose punctuation on ЙЦУКЕН
+/// (`@`->`"`, `$`->`;`, `^`->`:`, `&`->`?`).
+#[inline]
+fn is_ru_shifted_punct_key(c: char) -> bool {
+    matches!(c, '@' | '$' | '^' | '&')
+}
+
+/// Non-prose characters that are never part of a word even when targeting Russian.
+#[inline]
+fn is_always_non_prose_char(c: char) -> bool {
+    is_non_prose_char(c) && !is_ru_shifted_letter_key(c) && !is_ru_shifted_punct_key(c)
+}
+
+/// True when `core` is TitleCase (first alphabetic char uppercase, remaining alphabetic chars lowercase).
+fn is_title_case(core: &str) -> bool {
+    let mut alpha = core.chars().filter(|c| c.is_alphabetic());
+    let Some(first) = alpha.next() else {
+        return false;
+    };
+    first.is_uppercase() && alpha.all(char::is_lowercase)
+}
+
+/// True when `core` has natural Russian prose casing: all-lowercase, TitleCase, or ALL-CAPS.
+/// Rejects mixed-case artifacts like `<div>` (`БвшмЮ`), `key:value` (`лунЖмфдгу`), `:emoji:` (`ЖуьщошЖ`).
+fn has_valid_cyrillic_case(core: &str) -> bool {
+    let mut alpha = core.chars().filter(|c| c.is_alphabetic());
+    let Some(first) = alpha.next() else {
+        return false;
+    };
+    let rest_has_upper = alpha.clone().any(char::is_uppercase);
+    if !rest_has_upper {
+        return true;
+    }
+    first.is_uppercase() && alpha.all(char::is_uppercase)
+}
+
+/// Validate a US-typed token containing shifted Cyrillic letter or Russian punctuation keys
+/// (`<`, `>`, `~`, `:`, `@`, `$`, `^`, `&`) before allowing a US->RU switch.
+/// Keeps HTML tags (`<div>`, `<T>`), `:emoji:`, `key:value`, emails (`a@b.com`),
+/// shell vars (`$HOME`), and code operators (`a&b`, `x<y`) untouched.
+fn is_valid_us_to_ru_shifted_token(us_text: &str, ru_text: &str) -> bool {
+    if (us_text.starts_with('<') && us_text.ends_with('>'))
+        || (us_text.starts_with(':') && us_text.ends_with(':'))
+    {
+        return false;
+    }
+    let ru_core = strip_outer_punct(ru_text, Layout::Ru);
+    is_clean_script_token(ru_core, Layout::Ru) && has_valid_cyrillic_case(ru_core)
+}
+
+/// True when a 2-char Russian target core comes from a US token containing punctuation
+/// (e.g. `e[`, `f[`, `b[`, `e;`, `'a`, `l'`, `[f`, `;t`, `` t` ``, `e.`, `a,`).
+#[inline]
+fn is_ru_2char_punct_fragment(us_text: &str, tgt_core_len: usize) -> bool {
+    tgt_core_len == 2
+        && us_text
+            .chars()
+            .filter(|c| c.is_ascii_alphabetic())
+            .count()
+            < 2
+}
+
 #[inline]
 fn is_leading_sigil(c: char) -> bool {
     matches!(c, '@' | '#' | ':' | '(' | ')')
@@ -208,7 +277,7 @@ const TARGET_COMPOUND_BLOCK_PARTS: &[&str] = &[
 
 const IL_TO_US_COMMON_TLDS: &[&str] = &[
     "com", "org", "net", "edu", "gov", "io", "ai", "co", "me", "cc", "dev", "app", "sh", "gg",
-    "tv", "uk", "il", "xyz", "so", "to", "ly", "us", "de", "fr", "ca", "info", "biz", "tech",
+    "tv", "uk", "il", "ru", "xyz", "so", "to", "ly", "us", "de", "fr", "ca", "info", "biz", "tech",
     "site", "cloud", "pro", "run", "bot", "page", "link", "news", "live", "fun", "store", "shop",
     "club", "online", "space", "world", "work", "tools", "design", "studio", "agency", "digital",
     "media", "network", "systems", "email", "chat", "social", "video", "audio", "music", "blog",
@@ -522,8 +591,13 @@ impl LanguageDetector {
                 total: -20.0,
             };
         };
-        let lm_score = lm.mean_log_prob(text);
         let core = strip_outer_punct(text, layout);
+        let lm_score = if layout == Layout::Ru && is_title_case(core) {
+            let lower = text.to_lowercase();
+            lm.mean_log_prob(text).max(lm.mean_log_prob(&lower))
+        } else {
+            lm.mean_log_prob(text)
+        };
         let core_len = core.chars().count();
         let mut zipf = 0.0f32;
         let allow_wordfreq = core_len >= 2 || (core_len == 1 && core == text);
@@ -582,6 +656,64 @@ impl LanguageDetector {
         cur_sc: &CandidateScore,
         tgt_sc: &CandidateScore,
     ) -> (CandidateScore, CandidateScore, bool) {
+        if cur_sc.layout == Layout::Us && tgt_sc.layout == Layout::Ru {
+            let after_lead = tgt_sc.text.trim_start_matches(['(', '[', '"', '{']);
+            let lead_n = tgt_sc.text[..tgt_sc.text.len() - after_lead.len()]
+                .chars()
+                .count();
+            let tgt_stem =
+                after_lead.trim_end_matches(['.', ',', '!', '?', ';', ':', ')', ']', '}', '"']);
+            let trail_n = after_lead[tgt_stem.len()..].chars().count();
+            let us_len = cur_sc.text.chars().count();
+            let tgt_len = tgt_sc.text.chars().count();
+            if (lead_n > 0 || trail_n > 0)
+                && us_len == tgt_len
+                && us_len > lead_n + trail_n
+                && tgt_stem.chars().count() >= self.min_word_length
+            {
+                let start_byte = cur_sc
+                    .text
+                    .char_indices()
+                    .nth(lead_n)
+                    .map(|(i, _)| i)
+                    .unwrap_or(cur_sc.text.len());
+                let end_byte = cur_sc
+                    .text
+                    .char_indices()
+                    .nth(us_len - trail_n)
+                    .map(|(i, _)| i)
+                    .unwrap_or(cur_sc.text.len());
+                let lead_us = &cur_sc.text[..start_byte];
+                let us_stem = &cur_sc.text[start_byte..end_byte];
+                let trail_us = &cur_sc.text[end_byte..];
+                let has_asymmetric_ru_punct = lead_us.contains('@')
+                    || trail_us
+                        .chars()
+                        .any(|c| matches!(c, '/' | '@' | '$' | '^' | '&'));
+                if has_asymmetric_ru_punct {
+                    let s_cur = self.score_candidate(us_stem, Layout::Us);
+                    let s_tgt = self.score_candidate(tgt_stem, Layout::Ru);
+                    let clean_us = is_clean_script_token(us_stem, Layout::Us);
+                    return (
+                        CandidateScore {
+                            layout: cur_sc.layout,
+                            text: cur_sc.text.clone(),
+                            lm_score: s_cur.lm_score,
+                            zipf: s_cur.zipf,
+                            total: s_cur.total,
+                        },
+                        CandidateScore {
+                            layout: tgt_sc.layout,
+                            text: tgt_sc.text.clone(),
+                            lm_score: s_tgt.lm_score,
+                            zipf: s_tgt.zipf,
+                            total: s_tgt.total,
+                        },
+                        clean_us,
+                    );
+                }
+            }
+        }
         if cur_sc.layout == Layout::Us
             && matches!(tgt_sc.layout, Layout::Il | Layout::Ru)
             && cur_sc.text.ends_with('/')
@@ -867,30 +999,49 @@ impl LanguageDetector {
             eval_current_text = &current_text[first_char.len_utf8()..];
         }
 
-        // Domain names typed while stuck in Hebrew layout (e.g. 'דופקרערקקמץבב' -> 'supergreen.cc',
-        // 'עםםעךקץבםצ' -> 'google.com', 'טמקאץבםץןך' -> 'ynet.co.il').
-        if current_layout == Layout::Il
+        // Domain names typed while stuck in Hebrew or Russian layout
+        // (e.g. 'דופקרערקקמץבב' -> 'supergreen.cc', 'עםםעךקץבםצ' -> 'google.com',
+        // 'пщщпдуюсщь' -> 'google.com', 'нфтвучюкг' -> 'yandex.ru').
+        if matches!(current_layout, Layout::Il | Layout::Ru)
             && !peeled_prefix
             && available_layouts.contains(&Layout::Us)
-            && eval_current_text.contains('ץ')
+            && self.has_layout(current_layout)
+            && eval_current_text.contains(if current_layout == Layout::Il { 'ץ' } else { 'ю' })
             && !self.ignore_words.contains(&current_text.to_lowercase())
             && !eval_current_text
                 .chars()
                 .any(|c| is_non_prose_char(c) && !c.is_ascii_digit())
         {
-            if let Some(dom_dec) = self.detect_il_to_us_domain(eval_keys, eval_current_text) {
+            if let Some(dom_dec) =
+                self.detect_foreign_to_us_domain(eval_keys, eval_current_text, current_layout)
+            {
                 return Some(dom_dec);
             }
         }
 
-        // Structural non-prose filters
-        if eval_current_text.chars().any(is_non_prose_char) {
-            return None;
-        }
+        // Structural non-prose filters. When Russian is an active target from US, allow
+        // shifted Cyrillic letter keys (<, >, ~, :) and Russian outer punct (@, $, ^, &)
+        // exclusively for Layout::Ru candidates validated by `is_valid_us_to_ru_shifted_token`.
+        let ru_target_active = current_layout == Layout::Us
+            && available_layouts.contains(&Layout::Ru)
+            && self.has_ru();
+        let ru_only_non_prose = if ru_target_active {
+            if eval_current_text.chars().any(is_always_non_prose_char) {
+                return None;
+            }
+            eval_current_text.chars().any(is_non_prose_char)
+                || current_text.starts_with(':')
+                || eval_current_text.starts_with(':')
+        } else {
+            if eval_current_text.chars().any(is_non_prose_char) {
+                return None;
+            }
+            if current_layout == Layout::Us && current_text.starts_with(':') {
+                return None;
+            }
+            false
+        };
         if eval_current_text.starts_with('-') {
-            return None;
-        }
-        if current_layout == Layout::Us && current_text.starts_with(':') {
             return None;
         }
         if self.ignore_words.contains(&current_text.to_lowercase())
@@ -929,6 +1080,16 @@ impl LanguageDetector {
         for raw_cand in &scores {
             let layout = raw_cand.layout;
             if layout == current_layout {
+                continue;
+            }
+            if ru_only_non_prose && layout != Layout::Ru {
+                continue;
+            }
+            if current_layout == Layout::Us
+                && layout == Layout::Ru
+                && (ru_only_non_prose || eval_current_text.contains(':'))
+                && !is_valid_us_to_ru_shifted_token(eval_current_text, &raw_cand.text)
+            {
                 continue;
             }
             if slash_prefix && render_keystrokes(&keys[..1], layout) != "/" {
@@ -1036,14 +1197,19 @@ impl LanguageDetector {
                 }
             }
 
-            // Protect 1-letter + comma/dot English fragments ('e,', 'a.', 'j.', etc.)
-            if current_layout == Layout::Us
-                && ((layout == Layout::Il && cand.zipf < 6.0) || layout == Layout::Ru)
-            {
-                let mut cs = eval_current_text.chars();
-                if let (Some(c0), Some(c1), None) = (cs.next(), cs.next(), cs.next()) {
-                    if c0.is_ascii_alphabetic() && matches!(c1, ',' | '.') {
-                        continue;
+            // Protect 2-char US code/punct fragments ('e,', 'a.', 'j.', 'e[', ';t', "'a", "t`", etc.)
+            if current_layout == Layout::Us {
+                if layout == Layout::Ru
+                    && is_ru_2char_punct_fragment(eval_current_text, tgt_core_len)
+                {
+                    continue;
+                }
+                if layout == Layout::Il && cand.zipf < 6.0 {
+                    let mut cs = eval_current_text.chars();
+                    if let (Some(c0), Some(c1), None) = (cs.next(), cs.next(), cs.next()) {
+                        if c0.is_ascii_alphabetic() && matches!(c1, ',' | '.') {
+                            continue;
+                        }
                     }
                 }
             }
@@ -1273,6 +1439,16 @@ impl LanguageDetector {
                     if layout == current_layout || cand.text == eval_current_text {
                         continue;
                     }
+                    if ru_only_non_prose && layout != Layout::Ru {
+                        continue;
+                    }
+                    if current_layout == Layout::Us
+                        && layout == Layout::Ru
+                        && (ru_only_non_prose || eval_current_text.contains(':'))
+                        && !is_valid_us_to_ru_shifted_token(eval_current_text, &cand.text)
+                    {
+                        continue;
+                    }
                     let is_us_to_other =
                         current_layout == Layout::Us && matches!(layout, Layout::Il | Layout::Ru);
                     if is_us_to_other && skip_us_to_other {
@@ -1359,6 +1535,7 @@ impl LanguageDetector {
         if best_target.is_none()
             && current_layout == Layout::Us
             && !peeled_prefix
+            && !ru_only_non_prose
             && eval_keys.len() >= 5
             && cur_score.zipf == 0.0
             && cur_score.lm_score <= -4.20
@@ -1414,6 +1591,7 @@ impl LanguageDetector {
             && current_layout == Layout::Us
             && context_words == 0
             && !peeled_prefix
+            && !ru_only_non_prose
             && cur_score.zipf == 0.0
             && cur_score.lm_score <= -4.30
             && eval_current_text == cur_core
@@ -1550,6 +1728,32 @@ impl LanguageDetector {
         keys: &[KeyStroke],
         il_text: &str,
     ) -> Option<SwitchDecision> {
+        self.detect_foreign_to_us_domain(keys, il_text, Layout::Il)
+    }
+
+    /// Detect a domain name typed while stuck in Russian layout (e.g. `пщщпдуюсщь` -> `google.com`,
+    /// `нфтвучюкг` -> `yandex.ru`).
+    pub fn detect_ru_to_us_domain(
+        &self,
+        keys: &[KeyStroke],
+        ru_text: &str,
+    ) -> Option<SwitchDecision> {
+        self.detect_foreign_to_us_domain(keys, ru_text, Layout::Ru)
+    }
+
+    fn detect_foreign_to_us_domain(
+        &self,
+        keys: &[KeyStroke],
+        src_text: &str,
+        from_layout: Layout,
+    ) -> Option<SwitchDecision> {
+        if !matches!(from_layout, Layout::Il | Layout::Ru) || !self.has_layout(from_layout) {
+            return None;
+        }
+        let dot_ch = if from_layout == Layout::Il { 'ץ' } else { 'ю' };
+        let src_wf = self.wf(from_layout);
+        let src_lm_model = self.lm(from_layout);
+
         let us_text = render_keystrokes(keys, Layout::Us);
         if us_text.is_empty()
             || !us_text.contains('.')
@@ -1584,18 +1788,18 @@ impl LanguageDetector {
             return None;
         }
 
-        let il_u = strip_domain_outer(il_text);
-        if il_u.is_empty() || self.wf_he.zipf(il_u) > 0.0 {
+        let src_u = strip_domain_outer(src_text);
+        if src_u.is_empty() || src_wf.zipf(src_u) > 0.0 {
             return None;
         }
-        let il_parts: Vec<&str> = il_u.split('ץ').collect();
-        if il_parts.len() != labels.len() {
+        let src_parts: Vec<&str> = src_u.split(dot_ch).collect();
+        if src_parts.len() != labels.len() {
             return None;
         }
 
-        let first_with_tsadi = format!("{}ץ", il_parts[0]);
-        let z_first_tsadi = self.wf_he.zipf(&first_with_tsadi);
-        let z_first_bare = self.wf_he.zipf(il_parts[0]);
+        let first_with_dot = format!("{}{dot_ch}", src_parts[0]);
+        let z_first_dot = src_wf.zipf(&first_with_dot);
+        let z_first_bare = src_wf.zipf(src_parts[0]);
         let main_idx = if labels.len() >= 3 && IL_TO_US_SLD_SECOND.contains(&labels[labels.len() - 2])
         {
             labels.len() - 3
@@ -1603,25 +1807,25 @@ impl LanguageDetector {
             labels.len() - 2
         };
         let main_us = labels[main_idx];
-        let main_il = il_parts[main_idx];
+        let main_src = src_parts[main_idx];
 
-        let (us_lm, he_lm);
+        let (us_lm, src_lm);
         if main_us.len() == 1 {
             if !(IL_TO_US_UNAMBIG_SHORT_TLDS.contains(&tld)
-                && self.wf_he.zipf(il_parts[il_parts.len() - 1]) < 2.0
-                && z_first_tsadi < 2.5)
+                && src_wf.zipf(src_parts[src_parts.len() - 1]) < 2.0
+                && z_first_dot < 2.5)
             {
                 return None;
             }
             us_lm = self.lm_en.mean_log_prob(tld);
-            he_lm = self.lm_he.mean_log_prob(il_u);
+            src_lm = src_lm_model.mean_log_prob(src_u);
         } else {
-            if z_first_tsadi >= 1.5 || z_first_bare >= 2.0 {
+            if z_first_dot >= 1.5 || z_first_bare >= 2.0 {
                 return None;
             }
             if main_idx != 0 {
-                let main_tsadi = format!("{main_il}ץ");
-                if self.wf_he.zipf(&main_tsadi) >= 1.5 || self.wf_he.zipf(main_il) >= 2.0 {
+                let main_dot = format!("{main_src}{dot_ch}");
+                if src_wf.zipf(&main_dot) >= 1.5 || src_wf.zipf(main_src) >= 2.0 {
                     return None;
                 }
             }
@@ -1630,33 +1834,48 @@ impl LanguageDetector {
                 return None;
             }
             us_lm = self.lm_en.mean_log_prob(&main_alpha);
-            he_lm = self.lm_he.mean_log_prob(main_il);
+            src_lm = src_lm_model.mean_log_prob(main_src);
             let us_z = self
                 .wf_en
                 .zipf(&main_alpha)
                 .max(target_compound_zipf(&self.wf_en, &main_alpha));
-            let has_nonfinal_sofit = has_nonfinal_hebrew_sofit(main_il);
+            let has_nonfinal_sofit =
+                from_layout == Layout::Il && has_nonfinal_hebrew_sofit(main_src);
             if labels.len() >= 3 {
                 if us_lm < -3.85 {
                     return None;
                 }
-            } else if has_nonfinal_sofit && us_lm >= -3.85 && us_lm > he_lm {
+            } else if has_nonfinal_sofit && us_lm >= -3.85 && us_lm > src_lm {
                 // Non-final Hebrew sofit inside main label (e.g. 'ורןהץצק' -> 'uriv.me')
             } else {
-                if !(us_z >= 2.0 || us_lm >= -3.50) {
-                    return None;
-                }
-                if (us_lm - he_lm) < 1.1 {
-                    return None;
+                let ru_unambig_tld = from_layout == Layout::Ru
+                    && IL_TO_US_UNAMBIG_SHORT_TLDS.contains(&tld)
+                    && us_z >= 3.0
+                    && us_lm >= -3.85
+                    && src_lm_model.mean_log_prob(src_u) <= -3.70;
+                if !ru_unambig_tld {
+                    if !(us_z >= 2.0 || us_lm >= -3.50) {
+                        return None;
+                    }
+                    if (us_lm - src_lm) < 1.1 {
+                        return None;
+                    }
+                    if from_layout == Layout::Ru
+                        && tld.len() == 2
+                        && us_z < 3.0
+                        && src_lm_model.mean_log_prob(src_u) > -3.50
+                    {
+                        return None;
+                    }
                 }
             }
         }
 
-        let reason = format!("domain(.{tld}, lm:{he_lm:.2}->{us_lm:.2})");
+        let reason = format!("domain(.{tld}, lm:{src_lm:.2}->{us_lm:.2})");
         Some(SwitchDecision {
-            from_layout: Layout::Il,
+            from_layout,
             to_layout: Layout::Us,
-            from_text: il_text.to_string(),
+            from_text: src_text.to_string(),
             to_text: us_text,
             reason,
         })
@@ -1679,6 +1898,11 @@ impl LanguageDetector {
         let mut cur_scores = Vec::with_capacity(k);
         let mut distinct_low: FxHashSet<String> = FxHashSet::default();
 
+        let ru_target_active = current_layout == Layout::Us
+            && available_layouts.contains(&Layout::Ru)
+            && self.has_ru();
+        let mut ru_only_non_prose = false;
+
         for keys in word_keys {
             if keys.len() < self.min_word_length || keys.len() > 40 {
                 return None;
@@ -1687,11 +1911,23 @@ impl LanguageDetector {
             if text.is_empty() {
                 return None;
             }
-            if text.chars().any(is_non_prose_char) || text.starts_with('-') {
+            if text.starts_with('-') {
                 return None;
             }
-            if current_layout == Layout::Us && text.starts_with(':') {
-                return None;
+            if ru_target_active {
+                if text.chars().any(is_always_non_prose_char) {
+                    return None;
+                }
+                if text.chars().any(is_non_prose_char) || text.starts_with(':') {
+                    ru_only_non_prose = true;
+                }
+            } else {
+                if text.chars().any(is_non_prose_char) {
+                    return None;
+                }
+                if current_layout == Layout::Us && text.starts_with(':') {
+                    return None;
+                }
             }
             let low = text.to_lowercase();
             if self.ignore_words.contains(&low) {
@@ -1721,6 +1957,9 @@ impl LanguageDetector {
             if layout == current_layout || !self.has_layout(layout) {
                 continue;
             }
+            if ru_only_non_prose && layout != Layout::Ru {
+                continue;
+            }
             let mut tgt_texts = Vec::with_capacity(k);
             let mut deltas = Vec::with_capacity(k);
             let mut word_pens = Vec::with_capacity(k);
@@ -1729,6 +1968,14 @@ impl LanguageDetector {
             for (keys, cur_sc) in word_keys.iter().zip(cur_scores.iter()) {
                 let tgt_text = render_keystrokes(keys, layout);
                 if tgt_text.is_empty() || tgt_text == cur_sc.text {
+                    valid = false;
+                    break;
+                }
+                if current_layout == Layout::Us
+                    && layout == Layout::Ru
+                    && (cur_sc.text.chars().any(is_non_prose_char) || cur_sc.text.contains(':'))
+                    && !is_valid_us_to_ru_shifted_token(&cur_sc.text, &tgt_text)
+                {
                     valid = false;
                     break;
                 }
@@ -1744,14 +1991,20 @@ impl LanguageDetector {
                     valid = false;
                     break;
                 }
-                if current_layout == Layout::Us
-                    && ((layout == Layout::Il && tgt_sc.zipf < 6.0) || layout == Layout::Ru)
-                {
-                    let mut cs = cur_sc.text.chars();
-                    if let (Some(c0), Some(c1), None) = (cs.next(), cs.next(), cs.next()) {
-                        if c0.is_ascii_alphabetic() && matches!(c1, ',' | '.') {
-                            valid = false;
-                            break;
+                if current_layout == Layout::Us {
+                    if layout == Layout::Ru
+                        && is_ru_2char_punct_fragment(&cur_sc.text, tgt_core_len)
+                    {
+                        valid = false;
+                        break;
+                    }
+                    if layout == Layout::Il && tgt_sc.zipf < 6.0 {
+                        let mut cs = cur_sc.text.chars();
+                        if let (Some(c0), Some(c1), None) = (cs.next(), cs.next(), cs.next()) {
+                            if c0.is_ascii_alphabetic() && matches!(c1, ',' | '.') {
+                                valid = false;
+                                break;
+                            }
                         }
                     }
                 }
@@ -1862,7 +2115,20 @@ impl LanguageDetector {
             return None;
         }
 
-        if eval_cur.chars().any(is_non_prose_char) || eval_cur.starts_with('-') {
+        if eval_cur.starts_with('-') {
+            return None;
+        }
+        let ru_target_active = current_layout == Layout::Us
+            && available_layouts.contains(&Layout::Ru)
+            && self.has_ru();
+        if ru_target_active {
+            if eval_cur
+                .chars()
+                .any(|c| is_always_non_prose_char(c) || is_ru_shifted_punct_key(c))
+            {
+                return None;
+            }
+        } else if eval_cur.chars().any(is_non_prose_char) {
             return None;
         }
         if self.ignore_words.contains(&current_text.to_lowercase())
@@ -1871,12 +2137,52 @@ impl LanguageDetector {
             return None;
         }
 
+        let cur_prefs = &prefix_index(self.wf(current_layout), current_layout).prefs;
+        let mut ru_only_prefix = false;
         if current_layout == Layout::Us {
             if eval_cur
                 .chars()
-                .any(|c| matches!(c, '.' | ':' | '/' | '\\' | '(' | ')'))
-                || eval_cur.ends_with(',')
+                .any(|c| matches!(c, '/' | '\\' | '(' | ')'))
             {
+                return None;
+            }
+            if ru_target_active {
+                // Shifted Russian letter keys (<, >, ~, :) are valid only at index 0 (TitleCase)
+                // in mid-word prefixes, protecting `<div>`, `key:value`, `:emoji:`, `x<y`.
+                if eval_cur.chars().skip(1).any(is_ru_shifted_letter_key) {
+                    return None;
+                }
+                let has_lead_ru_shifted = eval_cur
+                    .chars()
+                    .next()
+                    .is_some_and(is_ru_shifted_letter_key);
+                let has_dot = eval_cur.contains('.');
+                let ends_comma = eval_cur.ends_with(',');
+                if has_dot {
+                    if eval_cur.starts_with("..") {
+                        return None;
+                    }
+                    let first_seg = eval_cur.split('.').next().unwrap_or("");
+                    let first_low = first_seg.to_lowercase();
+                    if first_seg.len() >= 2
+                        && (self.wf_en.zipf(&first_low) >= 2.0
+                            || (first_seg.len() >= 3 && cur_prefs.contains(&first_low)))
+                    {
+                        return None;
+                    }
+                }
+                if ends_comma {
+                    let stem = eval_cur.trim_end_matches(',');
+                    let stem_low = stem.to_lowercase();
+                    if stem.len() >= 2
+                        && (self.wf_en.zipf(&stem_low) >= 2.0
+                            || (stem.len() >= 3 && cur_prefs.contains(&stem_low)))
+                    {
+                        return None;
+                    }
+                }
+                ru_only_prefix = has_lead_ru_shifted || has_dot || ends_comma;
+            } else if eval_cur.chars().any(|c| matches!(c, '.' | ':')) || eval_cur.ends_with(',') {
                 return None;
             }
             if is_camel_case(eval_cur)
@@ -1896,7 +2202,6 @@ impl LanguageDetector {
             }
         }
 
-        let cur_prefs = &prefix_index(self.wf(current_layout), current_layout).prefs;
         let eval_cur_low = if matches!(current_layout, Layout::Us | Layout::Ru) {
             eval_cur.to_lowercase()
         } else {
@@ -1928,6 +2233,9 @@ impl LanguageDetector {
             if layout == current_layout || !self.has_layout(layout) {
                 continue;
             }
+            if ru_only_prefix && layout != Layout::Ru {
+                continue;
+            }
             if slash_prefix && render_keystrokes(&keys[..1], layout) != "/" {
                 continue;
             }
@@ -1936,6 +2244,9 @@ impl LanguageDetector {
                 continue;
             }
             if !is_clean_script_token(&eval_tgt, layout) {
+                continue;
+            }
+            if ru_only_prefix && !has_valid_cyrillic_case(&eval_tgt) {
                 continue;
             }
 
@@ -2011,7 +2322,13 @@ impl LanguageDetector {
             };
 
             let tgt_lm = self.lm(layout);
-            let lp_tgt = tgt_lm.prefix_mean_log_prob(&eval_tgt);
+            let lp_tgt = if layout == Layout::Ru && eval_tgt.chars().any(char::is_uppercase) {
+                tgt_lm
+                    .prefix_mean_log_prob(&eval_tgt)
+                    .max(tgt_lm.prefix_mean_log_prob(&eval_tgt_low))
+            } else {
+                tgt_lm.prefix_mean_log_prob(&eval_tgt)
+            };
             let min_lp_tgt = if is_short_il {
                 if tgt_z >= 3.5 {
                     -3.85
@@ -2074,7 +2391,14 @@ impl LanguageDetector {
                     && ((eval_keys.len() >= 5 && cur_lp_val <= -4.2)
                         || (eval_keys.len() == 4 && cur_lp_val <= -5.5))
                 {
-                    let flm_tgt = tgt_lm.mean_log_prob(&eval_tgt);
+                    let flm_tgt = if layout == Layout::Ru && eval_tgt.chars().any(char::is_uppercase)
+                    {
+                        tgt_lm
+                            .mean_log_prob(&eval_tgt)
+                            .max(tgt_lm.mean_log_prob(&eval_tgt_low))
+                    } else {
+                        tgt_lm.mean_log_prob(&eval_tgt)
+                    };
                     if flm_tgt >= -3.25 {
                         let flm_cur = cur_lm.mean_log_prob(eval_cur);
                         let full_delta = (flm_tgt + ZIPF_WEIGHT * tgt_z) - flm_cur;
@@ -2162,11 +2486,25 @@ impl LanguageDetector {
         if cur_text.is_empty() || tgt_text.is_empty() || cur_text == tgt_text {
             return None;
         }
-        if cur_text.chars().any(is_non_prose_char) || cur_text.starts_with('-') {
+        if cur_text.starts_with('-') {
             return None;
         }
-        if from_layout == Layout::Us && cur_text.starts_with(':') {
-            return None;
+        if from_layout == Layout::Us && to_layout == Layout::Ru {
+            if cur_text.chars().any(is_always_non_prose_char) {
+                return None;
+            }
+            if (cur_text.chars().any(is_non_prose_char) || cur_text.contains(':'))
+                && !is_valid_us_to_ru_shifted_token(&cur_text, &tgt_text)
+            {
+                return None;
+            }
+        } else {
+            if cur_text.chars().any(is_non_prose_char) {
+                return None;
+            }
+            if from_layout == Layout::Us && cur_text.starts_with(':') {
+                return None;
+            }
         }
         if self.ignore_words.contains(&cur_text.to_lowercase()) {
             return None;
