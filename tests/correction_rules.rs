@@ -840,3 +840,187 @@ fn context_rerank_preserves_dominant_edit2_and_disambiguates_rivals() {
         );
     }
 }
+
+#[test]
+fn neural_oov_contractions_hebrew_triples_sofit_shift_and_compound_echo_fixes() {
+    let det = detector();
+
+    // 1. `neural-oov` must not hijack 1-edit transpositions of attested z>=1.8 words
+    //    into distant 2-3 edit higher-frequency words.
+    for (earlier, last, typed, forbidden) in [
+        (&["it", "was"][..], "very", "clukcing", "clicking"),
+        (&["it", "was"][..], "very", "congrazt", "contrast"),
+        (&["it", "was"][..], "very", "lpacated", "located"),
+        (&["it", "was"][..], "very", "rfeeborn", "reborn"),
+        (&["they", "will"][..], "be", "fereborn", "reborn"),
+    ] {
+        let pv: Vec<String> = earlier.iter().map(|s| (*s).to_string()).collect();
+        let pk = string_to_keystrokes(last, Layout::Us).unwrap();
+        let ck = string_to_keystrokes(typed, Layout::Us).unwrap();
+        if let Some((td, false)) = det.suggest_context_typo(&pk, &ck, Layout::Us, &pv) {
+            assert_ne!(
+                td.to_text, forbidden,
+                "{last} {typed} must not be hijacked to {forbidden}"
+            );
+        }
+    }
+
+    // 2. Closed-list `EN_CONTRACTIONS` 2-edit recovery: swap + apostrophe-shift and
+    //    2 disjoint swaps (+ optional ±1 apostrophe shift), preserving capitalization.
+    for (bad, good) in [
+        ("woudl'tn", "wouldn't"),
+        ("shoudl'nt", "shouldn't"),
+        ("does'tn", "doesn't"),
+        ("coudl'tn", "couldn't"),
+        ("has'tn", "hasn't"),
+        ("hsoudln't", "shouldn't"),
+        ("was'tn", "wasn't"),
+        ("did'tn", "didn't"),
+        ("do'tn", "don't"),
+        ("Woudl'tn", "Wouldn't"),
+        ("Does'tn", "Doesn't"),
+    ] {
+        let ks = string_to_keystrokes(bad, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(good),
+            "{bad}"
+        );
+    }
+    for safe_apos in [
+        "ain't", "y'all", "'tis", "o'clock", "ma'am", "list's", "host's", "hue's", "irit's",
+        "don't", "wouldn't", "shouldn't",
+    ] {
+        let ks = string_to_keystrokes(safe_apos, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "apostrophe token must stay untouched: {safe_apos}"
+        );
+    }
+
+    // 3. Hebrew triple-repeat typos with low web-noise frequency (`0 < cur_z <= 1.6`)
+    //    while keeping valid Hebrew words and 4-char trailing expressive elongations safe.
+    for (bad, good) in [
+        ("הייינו", "היינו"),
+        ("היייתה", "הייתה"),
+        ("עדייין", "עדיין"),
+        ("שנתייים", "שנתיים"),
+        ("חיייב", "חייב"),
+        ("ענייין", "עניין"),
+        ("קייים", "קיים"),
+        ("בגללל", "בגלל"),
+    ] {
+        let ks = string_to_keystrokes(bad, Layout::Il).unwrap();
+        assert_eq!(
+            det.suggest_minor_typo(&ks, Layout::Il, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(good),
+            "{bad}"
+        );
+    }
+    for safe_he in ["היינו", "הייתה", "עדיין", "ממנה", "ללמוד", "זההה", "פייי", "כללל"] {
+        let ks = string_to_keystrokes(safe_he, Layout::Il).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Il, &[]).is_none(),
+            "Hebrew token must stay untouched: {safe_he}"
+        );
+    }
+
+    // 4. Hebrew early-space shift leaving an orthographically impossible leading final-sofit
+    //    (including visual-RTL web-noise `l2` and `3.6 <= zb < 3.8`), plus single-char merge.
+    for (w1, w2, expected) in [
+        ("עדיי", "ןלא", "עדיין לא"),
+        ("אנשי", "םאגודות", "אנשים אגודות"),
+        ("אנשי", "םאוניות", "אנשים אוניות"),
+        ("שלו", "םלך", "שלום לך"),
+        ("יכולי", "םלהיות", "יכולים להיות"),
+        ("שלו", "ם", "שלום"),
+    ] {
+        let k1 = string_to_keystrokes(w1, Layout::Il).unwrap();
+        let k2 = string_to_keystrokes(w2, Layout::Il).unwrap();
+        assert_eq!(
+            det.suggest_space_shift_typo(&k1, &k2, Layout::Il, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(expected),
+            "{w1} {w2}"
+        );
+    }
+    for (w1, w2) in [
+        ("שלום", "לך"),
+        ("אנשים", "אחרים"),
+        ("עדיין", "לא"),
+        ("אתם", "יודעים"),
+        ("שלו", "םג"),
+    ] {
+        let k1 = string_to_keystrokes(w1, Layout::Il).unwrap();
+        let k2 = string_to_keystrokes(w2, Layout::Il).unwrap();
+        assert!(
+            det.suggest_space_shift_typo(&k1, &k2, Layout::Il, &[])
+                .is_none(),
+            "Hebrew pair must stay untouched: {w1} {w2}"
+        );
+    }
+
+    // 5. 8+ char OOV internal echo insertions across `is_strong_compound` when missing-space
+    //    splitting does not apply, while preserving non-echo compounds, missing-space merges,
+    //    TitleCase, and 12+ char European cognates.
+    for (bad, good) in [
+        ("thingking", "thinking"),
+        ("happenend", "happened"),
+        ("everynone", "everyone"),
+        ("serveice", "service"),
+        ("hitstory", "history"),
+        ("actuallay", "actually"),
+    ] {
+        let ks = string_to_keystrokes(bad, Layout::Us).unwrap();
+        assert_eq!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[])
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(good),
+            "{bad}"
+        );
+    }
+    // Genuine missing-space merges (`forevery` -> `for every`, `tofacebook` -> `to facebook`)
+    // must still split cleanly instead of being rewritten by single-word typo rules.
+    for (merged, expected_split) in [("tofacebook", "to facebook"), ("userknowing", "user knowing")]
+    {
+        let ks = string_to_keystrokes(merged, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "missing-space merge must not be hijacked by minor typo: {merged}"
+        );
+        assert_eq!(
+            det.suggest_missing_space_typo(&ks, Layout::Us)
+                .map(|d| d.to_text)
+                .as_deref(),
+            Some(expected_split),
+            "{merged}"
+        );
+    }
+    for safe_en in [
+        "understake",
+        "downaside",
+        "notebrook",
+        "Thingking",
+        "tailscale",
+        "keybinding",
+        "worktree",
+        "spreadsheet",
+        "konfiguration",
+        "organizacion",
+        "administracion",
+        "implementacion",
+        "convencional",
+    ] {
+        let ks = string_to_keystrokes(safe_en, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "word must stay untouched: {safe_en}"
+        );
+    }
+}

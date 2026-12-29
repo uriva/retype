@@ -1326,6 +1326,15 @@ fn resolve_oov(
     }
 
     let mut ranked = engine.retrieve_and_align(typed, 16);
+    // Track the lowest alignment cost of any clean 1-edit attested dictionary neighbor
+    // across all top-16 retrieved candidates (before truncating for ContextGRULM scoring).
+    let best_1edit_attested_cost: Option<f32> = ranked
+        .iter()
+        .filter(|(_, z, al)| {
+            al.dl_ops == 1 && (*z >= 3.0 || (*z >= 1.8 && al.sub_far == 0 && al.ins_far == 0))
+        })
+        .map(|(_, _, al)| al.cost)
+        .reduce(f32::min);
     ranked.truncate(if layout == Layout::Us && cur_z == 0.0 { 8 } else { 6 });
     if t_len == 4 {
         ranked.retain(|(w, _, al)| {
@@ -1415,15 +1424,26 @@ fn resolve_oov(
     }
 
     // Never let a 2+-edit neural-oov candidate (e.g. `theroughput` -> `throughout`)
-    // override a clean 1-edit attested dictionary word (`throughput`) that only lost
+    // override a clean 1-edit attested dictionary word (`throughput`, or an 8-char
+    // transposition of a z>=1.8 word absent from SkipBigramIndex) that only lost
     // because it is rarer or OOV in the small ContextGRULM vocabulary.
-    if al1.dl_ops >= 2
-        && scored
-            .iter()
-            .skip(1)
-            .any(|(_, _, _, _, z, al, _, _)| al.dl_ops == 1 && *z >= 3.0 && al.cost + 0.35 <= al1.cost)
-    {
-        return None;
+    if al1.dl_ops >= 2 {
+        let has_closer_1edit_ranked =
+            best_1edit_attested_cost.is_some_and(|c1| c1 + 0.35 <= al1.cost);
+        let has_closer_1swap_wf = !has_closer_1edit_ranked
+            && (0..t_len.saturating_sub(1)).any(|i| {
+                if t_chars[i] == t_chars[i + 1] {
+                    return false;
+                }
+                let mut s = t_chars.clone();
+                s.swap(i, i + 1);
+                let cand: String = s.into_iter().collect();
+                wf.zipf(&cand) >= 1.8
+                    && keyboard_align(typed, &cand, layout).cost + 0.35 <= al1.cost
+            });
+        if has_closer_1edit_ranked || has_closer_1swap_wf {
+            return None;
+        }
     }
     // For 2+-edit neural-oov candidates, require a clear raw contextual log-prob margin over
     // competing plausible 2-edit dictionary words (e.g. `meidval`: `medical` vs `medieval`).
@@ -4243,13 +4263,17 @@ pub fn suggest_space_shift_typo_timed(
                 && !w1.contains('\'')
                 && !w1.contains('"')));
 
-    let is_he_sofit_split = layout == Layout::Il
+    // Any Hebrew word starting with a final sofit letter (ך/ם/ן/ף/ץ) is orthographically
+    // impossible: `l2_len == 1` indicates an intra-word split (`שלו ם` -> `שלום`), while
+    // `l2_len >= 2` indicates an early-space shift (`עדיי ןלא` -> `עדיין לא`).
+    let is_he_sofit_lead = layout == Layout::Il
         && l1_len >= 2
-        && l2_len == 1
         && is_he_sofit(l2_chars[0])
         && !is_he_sofit(*l1_chars.last().unwrap());
+    let is_he_sofit_split = is_he_sofit_lead && l2_len == 1;
+    let is_he_sofit_shift = is_he_sofit_lead && l2_len >= 2;
 
-    if !can_shift && !has_ctx_shift && !is_he_sofit_split && min_z12 > 2.85 {
+    if !can_shift && !has_ctx_shift && !is_he_sofit_lead && min_z12 > 2.85 {
         return None;
     }
     if z1 == 0.0 && compound_zipf(det, &l1, layout) >= 3.5 {
@@ -4274,6 +4298,11 @@ pub fn suggest_space_shift_typo_timed(
             b.push_str(&l2);
             cands.push((a, b));
         }
+    } else if is_he_sofit_shift {
+        let mut a = l1.clone();
+        a.push(l2_chars[0]);
+        let b: String = l2_chars[1..].iter().collect();
+        cands.push((a, b));
     }
 
     let lm1 = lm.mean_log_prob(&l1);
@@ -4298,6 +4327,7 @@ pub fn suggest_space_shift_typo_timed(
         let zb = wf.zipf(&b);
         let a_len = a.chars().count();
         let b_len = b.chars().count();
+        let he_sofit_shift_cand = is_he_sofit_shift && a_len == l1_len + 1;
         let dual_oov_en = layout == Layout::Us && z1 == 0.0 && z2 == 0.0;
         let mut min_req_a = if a_len == 1 {
             6.5
@@ -4310,6 +4340,8 @@ pub fn suggest_space_shift_typo_timed(
             6.5
         } else if b_len == 2 {
             4.6
+        } else if he_sofit_shift_cand {
+            3.6
         } else {
             3.8
         };
@@ -4363,7 +4395,7 @@ pub fn suggest_space_shift_typo_timed(
             if dz < 3.5 {
                 continue;
             }
-            if max_z12 >= 4.5 && min_z12 > 0.0 {
+            if max_z12 >= 4.5 && min_z12 > 0.0 && !he_sofit_shift_cand {
                 continue;
             }
             if z1 >= 4.5 && za < z1 - 0.5 && za < 5.5 {
