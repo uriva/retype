@@ -511,7 +511,7 @@ test("site/alternatives/index.html structure, comparison table, SEO metadata, an
 
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/alternatives/index.html: missing comparison table");
-  for (const tool of ["Punto Switcher", "Caramba Switcher", "Kavanati", "Boomkey", "Unfumble", "LangOver", "הפוך על הפוך"]) {
+  for (const tool of ["Punto Switcher", "Caramba Switcher", "RuSwitcher", "Kavanati", "Boomkey", "Unfumble", "LangOver", "הפוך על הפוך"]) {
     assert.ok(tableMatch[0].includes(tool), `EN alternatives table missing ${tool}`);
   }
 });
@@ -742,10 +742,12 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
   for (const [relPath, osUa, expectBrewVisibleOnDownload, expectInlineCopyBtn] of [
     ["site/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
     ["site/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
-    ["site/he/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", true, false],
+    ["site/he/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
     ["site/he/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/ru/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
     ["site/ru/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
+    ["site/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
   ]) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     assert.ok(
@@ -895,12 +897,13 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
 
 test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on macOS tab", async () => {
   const macPages = [
-    { relPath: "site/index.html", allowPhrase: "Allow Anyway" },
-    { relPath: "site/ru/index.html", allowPhrase: "Всё равно открыть", expectedAriaLabel: "Установка через Homebrew" },
-    { relPath: "site/alternatives/index.html", allowPhrase: "Allow Anyway" },
-    { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway" },
+    { relPath: "site/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: true },
+    { relPath: "site/he/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "התקנה דרך Homebrew", expectXattrCopy: true },
+    { relPath: "site/ru/index.html", allowPhrase: "Всё равно открыть", expectedAriaLabel: "Установка через Homebrew", expectXattrCopy: true },
+    { relPath: "site/alternatives/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: true },
+    { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: false },
   ];
-  for (const { relPath, allowPhrase, expectedAriaLabel } of macPages) {
+  for (const { relPath, allowPhrase, expectedAriaLabel, expectXattrCopy } of macPages) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     const mainScript = scripts[scripts.length - 1][1];
@@ -959,6 +962,7 @@ test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on 
       }
       return byId.get(id);
     };
+    const copied = [];
     const sandbox = {
       console,
       URL,
@@ -971,7 +975,15 @@ test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on 
       JSON,
       localStorage: { getItem: () => null, setItem() {} },
       sessionStorage: { getItem: () => null, setItem() {} },
-      navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+      navigator: {
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
+        languages: ["en-US"],
+        clipboard: {
+          writeText: async (txt) => {
+            copied.push(txt);
+          },
+        },
+      },
       window: {
         location: { search: "" },
         innerHeight: 900,
@@ -1015,6 +1027,25 @@ test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on 
         firstOpenNote.innerHTML.includes(allowPhrase),
       `${relPath}: macOS firstOpenHtml must surface xattr -cr /Applications/Retype.app alongside ${allowPhrase}`
     );
+    if (expectXattrCopy) {
+      assert.ok(
+        firstOpenNote.innerHTML.includes('class="inline-copy-btn"') &&
+          firstOpenNote.innerHTML.includes('data-copy="xattr -cr /Applications/Retype.app"'),
+        `${relPath}: macOS #first-open-note must include one-click copy button for xattr -cr /Applications/Retype.app`
+      );
+      const fakeCopyBtn = {
+        dataset: { copy: "xattr -cr /Applications/Retype.app" },
+        textContent: "Copy",
+        closest(sel) {
+          return sel === ".inline-copy-btn[data-copy]" ? this : null;
+        },
+      };
+      (firstOpenNote.listeners.click || []).forEach((fn) => fn({ target: fakeCopyBtn }));
+      assert.ok(
+        copied.includes("xattr -cr /Applications/Retype.app"),
+        `${relPath}: clicking inline xattr copy button must copy xattr -cr /Applications/Retype.app`
+      );
+    }
   }
 });
 
@@ -1022,6 +1053,13 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
   const pages = [
     {
       relPath: "site/index.html",
+      macCmd: 'retype test "definately wroks teh akuo"',
+      macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"',
+      winCmd: 'retype.exe test "definately wroks teh akuo"',
+      linuxCmd: 'retype test "definately wroks teh akuo"',
+    },
+    {
+      relPath: "site/he/index.html",
       macCmd: 'retype test "definately wroks teh akuo"',
       macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"',
       winCmd: 'retype.exe test "definately wroks teh akuo"',
@@ -1181,7 +1219,162 @@ test("README.md Quick Install exposes Homebrew Cask inline and reflects EN/HE/RU
     "README.md: Quick Install table must show inline Homebrew Cask command"
   );
   assert.ok(
+    quickInstallMatch[0].includes("xattr -cr /Applications/Retype.app") &&
+      quickInstallMatch[0].includes("#macos-apple-silicon--intel"),
+    "README.md: Quick Install must surface macOS Gatekeeper xattr note linking to macOS setup notes"
+  );
+  for (const tool of ["RuSwitcher", "Boomkey", "Unfumble", "Punto Switcher"]) {
+    assert.ok(
+      readme.includes(`| **${tool}** |`),
+      `README.md: inline comparison table missing ${tool}`
+    );
+  }
+  assert.ok(
+    readme.includes("starring the repo on GitHub"),
+    "README.md: missing GitHub star note"
+  );
+  assert.ok(
     readme.includes("English, Hebrew, and Russian prefix indexes"),
     "README.md: startup pre-warming line must reflect English, Hebrew, and Russian"
   );
+});
+
+test("README.ru.md embeds docs/demo.gif and includes macOS Gatekeeper note and GitHub star CTA", () => {
+  const readmeRu = fs.readFileSync(path.join(REPO_ROOT, "README.ru.md"), "utf8");
+  assert.ok(readmeRu.includes("(docs/demo.gif)"), "README.ru.md: missing docs/demo.gif embed");
+  const quickInstallMatch = readmeRu.match(/## Быстрая установка[\s\S]*?## Почему Retype/);
+  assert.ok(quickInstallMatch, "README.ru.md: missing Quick Install section");
+  assert.ok(
+    quickInstallMatch[0].includes("xattr -cr /Applications/Retype.app"),
+    "README.ru.md: Quick Install must include macOS Gatekeeper xattr note"
+  );
+  assert.ok(
+    readmeRu.includes("поставьте звезду репозиторию на GitHub"),
+    "README.ru.md: missing GitHub star note"
+  );
+});
+
+test("site/index.html Watch-mode Try-it CTA switches cleanly into interactive sandbox and runs samples", () => {
+  const html = fs.readFileSync(path.join(REPO_ROOT, "site/index.html"), "utf8");
+  assert.ok(html.includes('id="watch-open-try-btn"'), "site/index.html: missing #watch-open-try-btn");
+  assert.ok(html.includes('data-watch-sample="akuo "'), "site/index.html: missing akuo watch sample pill");
+  assert.ok(html.includes('data-watch-sample="ghbdtn "'), "site/index.html: missing ghbdtn watch sample pill");
+
+  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+  const mainScript = scripts[scripts.length - 1][1];
+  const byId = new Map();
+  function makeEl(tag = "div") {
+    const listeners = {};
+    return {
+      tagName: tag.toUpperCase(),
+      id: "",
+      className: "",
+      href: "",
+      title: "",
+      value: "",
+      selectionStart: 0,
+      textContent: "",
+      innerHTML: "",
+      hidden: false,
+      dataset: {},
+      style: {},
+      children: [],
+      attrs: {},
+      listeners,
+      classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+      setAttribute(k, v) {
+        this.attrs[k] = String(v);
+      },
+      removeAttribute(k) {
+        delete this.attrs[k];
+      },
+      addEventListener(ev, fn) {
+        (listeners[ev] ||= []).push(fn);
+      },
+      click() {
+        (listeners.click || []).forEach((fn) => fn({ target: this }));
+      },
+      focus() {
+        this.focused = true;
+      },
+      setSelectionRange(pos) {
+        this.selectionStart = pos;
+      },
+      appendChild(child) {
+        this.children.push(child);
+        return child;
+      },
+      querySelector(sel) {
+        if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+        if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+        return null;
+      },
+      getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+    };
+  }
+  const getEl = (id) => {
+    if (!byId.has(id)) {
+      const el = makeEl("div");
+      el.id = id;
+      if (id === "demo-try-panel") el.hidden = true;
+      byId.set(id, el);
+    }
+    return byId.get(id);
+  };
+  const watchSamplePill = makeEl("button");
+  watchSamplePill.dataset.watchSample = "akuo ";
+  const sandbox = {
+    console,
+    URL,
+    URLSearchParams,
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    Promise,
+    Date,
+    Math,
+    JSON,
+    localStorage: { getItem: () => null, setItem() {} },
+    sessionStorage: { getItem: () => null, setItem() {} },
+    navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+    window: {
+      location: { search: "" },
+      innerHeight: 900,
+      matchMedia: () => ({ matches: false, addEventListener() {} }),
+      RetypeDemoEngine: engine,
+    },
+    document: {
+      documentElement: makeEl("html"),
+      getElementById: getEl,
+      querySelector: () => makeEl("meta"),
+      querySelectorAll: (sel) => (sel === "[data-watch-sample]" ? [watchSamplePill] : []),
+      addEventListener() {},
+      createElement: (tag) => makeEl(tag),
+    },
+    fetch: async () => ({ ok: false }),
+  };
+
+  vm.runInNewContext(mainScript, sandbox);
+  const watchPanel = byId.get("demo-watch-panel");
+  const tryPanel = byId.get("demo-try-panel");
+  const openBtn = byId.get("watch-open-try-btn");
+  const tryInput = byId.get("try-input");
+
+  // Starts in Watch mode (instant visual punch)
+  assert.equal(watchPanel.hidden, false, "site/index.html: Watch panel must be visible on initial load");
+  assert.equal(tryPanel.hidden, true, "site/index.html: Try panel must be hidden on initial load");
+
+  // Clicking "Open sandbox ->" switches to Try mode and focuses textarea
+  openBtn.click();
+  assert.equal(watchPanel.hidden, true, "site/index.html: Watch panel should hide after clicking Open sandbox");
+  assert.equal(tryPanel.hidden, false, "site/index.html: Try panel should reveal after clicking Open sandbox");
+  assert.equal(tryInput.focused, true, "site/index.html: Try input should focus after clicking Open sandbox");
+
+  // Clicking a Watch sample pill switches to Try mode and starts typing sample
+  watchPanel.hidden = false;
+  tryPanel.hidden = true;
+  tryInput.value = "";
+  watchSamplePill.click();
+  assert.equal(watchPanel.hidden, true, "site/index.html: Watch panel should hide after clicking sample pill");
+  assert.equal(tryPanel.hidden, false, "site/index.html: Try panel should reveal after clicking sample pill");
+  assert.equal(tryInput.value, "a", "site/index.html: clicking watch sample pill should begin typing sample into #try-input");
 });

@@ -1468,6 +1468,7 @@
         input.focus();
       },
       reset: resetTrace,
+      runSample: runExampleChip,
       stopChip() {
         if (chipTimer) {
           clearTimeout(chipTimer);

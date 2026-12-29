@@ -21,12 +21,26 @@
 | **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) |
 | **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
-Open-source, cross-platform alternative to Punto Switcher, Caramba Switcher, Kavanati, Unfumble, Boomkey, and הפוך על הפוך / LangOver — see [Comparison & Alternatives](https://retype.uriv.me/alternatives/).
+> **macOS first open (unsigned early release):** Click **Allow Anyway** in **System Settings → Privacy & Security** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission — see [macOS setup notes](#macos-apple-silicon--intel).
+
+Open-source, cross-platform alternative to Punto Switcher, Caramba Switcher, RuSwitcher, Kavanati, Unfumble, Boomkey, and הפוך על הפוך / LangOver — see [Comparison & Alternatives](https://retype.uriv.me/alternatives/).
 
 `retype` is a ~3 MB native Rust binary that runs 100% locally in the background with sub-millisecond inference (<1 ms worst-case, ~0.5 ms typical, ~260 ms startup with all indexes pre-warmed). Zero runtime dependencies, no lag spikes, and no cloud calls. It runs small neural models (**`CharGRU-LM` + `TypoMLP` + `ContextGRU-LM` + `wordfreq`**) and works out of the box in two ways:
 
 - **English-only local autocorrect:** If you only have an English keyboard layout installed, `retype` fixes physical keyboard typos, spelling slips, missing spaces, and real-word context errors (`wroks` → `works`, `definately` → `definitely`, `where ware you` → `where are you`) with zero false positives on slang, URLs, and code, without ever switching layouts.
 - **Automatic English ↔ Hebrew / Russian layout switching:** Automatically enables switching for whichever supported layouts are installed on your computer (`us` ↔ `il` and/or `us` ↔ `ru` ЙЦУКЕН, zero false positives for English-only users). Detects wrong-layout typing live mid-word (`akuo` → `שלום`, `ghbdtn` → `привет`, `руддщ` → `hello`), deletes the mistyped characters, switches your OS layout, and replays the exact physical keystrokes, including mid-sentence bilingual switching and multi-word prefix back-correction.
+
+## How retype compares
+
+| Tool | OS | Open Source | Switching | Typo Autocorrect | Price |
+| --- | --- | --- | --- | --- | --- |
+| **retype** | Linux (Wayland/X11), macOS, Windows | MIT (Rust, 100% local) | Auto live mid-word (EN↔HE, EN↔RU) | Yes (neural + contextual EN & HE) | Free |
+| **RuSwitcher** | macOS 13+ | MIT (Swift) | Hotkey default + beta auto on Space/Enter/Tab (Latin, Cyrillic, exp. Hebrew) | Optional basic fixes (off by default) | Free |
+| **Boomkey** | macOS 14+ | No (closed) | Hotkey + beta auto on Space (many scripts) | No | Free (10/day) or $14.99 / Setapp |
+| **Unfumble** | macOS 13+ | No (closed) | Auto mid-word + manual (many scripts) | No | 100-word trial, then $14.99 |
+| **Punto Switcher** | Windows, legacy macOS | No (closed) | Auto as-you-type (EN/RU) | Basic rules / auto-replace | Free |
+
+See the full breakdown (including Caramba Switcher, Kavanati, and LangOver / הפוך על הפוך) at [retype.uriv.me/alternatives/](https://retype.uriv.me/alternatives/).
 
 ## Security & Privacy
 
@@ -213,6 +227,8 @@ The minimal landing page at [retype.uriv.me](https://retype.uriv.me) lives in `s
 ```bash
 npx wrangler deploy
 ```
+
+If `retype` saves you from retyping sentences in the wrong layout, consider starring the repo on GitHub so other bilingual typists can find it.
 
 ## License
 

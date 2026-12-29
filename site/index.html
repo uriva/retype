@@ -661,6 +661,11 @@
         transition: color 0.15s ease, background 0.15s ease;
       }
 
+      .demo-view-btn[data-view="try"]:not(.active) {
+        color: var(--text);
+        font-weight: 600;
+      }
+
       .demo-view-btn:hover {
         color: var(--heading);
       }
@@ -668,6 +673,71 @@
       .demo-view-btn.active {
         background: var(--invert-bg);
         color: var(--invert-text);
+      }
+
+      .watch-try-cta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        padding-top: 0.15rem;
+      }
+
+      .watch-try-label {
+        font-size: 0.72rem;
+        color: var(--text-muted);
+        font-weight: 500;
+      }
+
+      .watch-try-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+      }
+
+      .watch-try-pill {
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.7rem;
+        font-weight: 500;
+        padding: 0.2rem 0.52rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .watch-try-pill:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .watch-try-pill code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.67rem;
+        color: var(--text-code);
+      }
+
+      .watch-try-open {
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-family: inherit;
+        font-size: 0.7rem;
+        font-weight: 500;
+        padding: 0.2rem 0.6rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .watch-try-open:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
       }
 
       .demo-subbar {
@@ -1241,6 +1311,33 @@
         background: var(--pill-subtle-bg);
         padding: 0.05rem 0.24rem;
         border-radius: 4px;
+      }
+
+      .inline-cmd-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.24rem;
+        vertical-align: baseline;
+      }
+
+      .inline-copy-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.65rem;
+        font-weight: 500;
+        line-height: 1.25;
+        padding: 0.08rem 0.38rem;
+        border-radius: 5px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .inline-copy-btn:hover {
+        color: var(--heading);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
       }
 
       .verify-note {
@@ -1826,7 +1923,7 @@
               <div class="head-right">
                 <div class="demo-view-toggle" role="tablist" aria-label="Demo interaction mode">
                   <button class="demo-view-btn active" data-view="watch" role="tab" aria-selected="true" aria-controls="demo-watch-panel" type="button">Watch</button>
-                  <button class="demo-view-btn" data-view="try" role="tab" aria-selected="false" aria-controls="demo-try-panel" type="button">Try it</button>
+                  <button class="demo-view-btn" data-view="try" role="tab" aria-selected="false" aria-controls="demo-try-panel" type="button">Try it live</button>
                 </div>
               </div>
             </div>
@@ -1850,6 +1947,15 @@
               <div class="demo-body">
                 <div class="editor-text" aria-live="polite">
                   <span id="demo-text"></span><span id="caret" class="caret"></span>
+                </div>
+
+                <div class="watch-try-cta" aria-label="Interactive sandbox shortcuts">
+                  <span class="watch-try-label">Try it yourself:</span>
+                  <div class="watch-try-actions">
+                    <button class="watch-try-pill" type="button" data-watch-sample="akuo "><code>akuo</code> &rarr; שלום</button>
+                    <button class="watch-try-pill" type="button" data-watch-sample="ghbdtn "><code>ghbdtn</code> &rarr; привет</button>
+                    <button id="watch-open-try-btn" class="watch-try-open" type="button">Open sandbox &rarr;</button>
+                  </div>
                 </div>
 
                 <div class="trace-bar mono">
@@ -1985,7 +2091,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>), then allow Accessibility.
+                  Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then allow Accessibility.
                 </p>
                 <p id="verify-note" class="verify-note">
                   Want to test offline before granting Accessibility permission? Run <code>retype test "definately wroks teh akuo"</code> (with Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (from the <code>.dmg</code>).
@@ -2296,7 +2402,7 @@
           ],
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           firstOpenHtml:
-            "Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>), then allow Accessibility.",
+            'Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then allow Accessibility.',
           firstOpenFallbackHtml:
             "Extract and run <code>./retype run</code>. Because this early release isn&rsquo;t Apple-signed yet, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>), then allow Accessibility.",
           verifyHtml:
@@ -2421,6 +2527,16 @@
       }
       if (postDlBrewCopyBtn) {
         postDlBrewCopyBtn.addEventListener("click", () => copyText(BREW_INSTALL_CMD, postDlBrewCopyBtn));
+      }
+      if (firstOpenNoteEl) {
+        firstOpenNoteEl.addEventListener("click", (e) => {
+          const btn =
+            e && e.target && typeof e.target.closest === "function"
+              ? e.target.closest(".inline-copy-btn[data-copy]")
+              : null;
+          if (!btn || !btn.dataset.copy) return;
+          copyText(btn.dataset.copy, btn);
+        });
       }
       if (installCard) {
         installCard.addEventListener("click", (e) => {
@@ -2972,6 +3088,19 @@
 
       demoViewBtns.forEach((btn) => {
         btn.addEventListener("click", () => setDemoView(btn.dataset.view));
+      });
+      const watchOpenTryBtn = document.getElementById("watch-open-try-btn");
+      if (watchOpenTryBtn) {
+        watchOpenTryBtn.addEventListener("click", () => setDemoView("try"));
+      }
+      document.querySelectorAll("[data-watch-sample]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sample = btn.dataset.watchSample || "";
+          setDemoView("try");
+          if (sample && interactiveDemo && typeof interactiveDemo.runSample === "function") {
+            interactiveDemo.runSample(sample);
+          }
+        });
       });
 
       const wantsTryParam = (() => {
