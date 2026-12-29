@@ -487,6 +487,16 @@ test("site/he/index.html structure, scripts, metadata, FAQs, Hebrew keywords, an
   assert.ok(footerMatch, "site/he/index.html: missing footer");
   assert.ok(footerMatch[0].includes('href="/he/alternatives/"'), "site/he/index.html: footer missing /he/alternatives/ link");
   assert.ok(footerMatch[0].includes('href="/linux/"'), "site/he/index.html: footer missing /linux/ link");
+
+  // Hebrew interactive demo copy includes Russian status strings and Windows note mentions Russian
+  assert.ok(html.includes('midWordRu: "אמצע מילה → רוסית"'), "site/he/index.html: interactive demo copy missing midWordRu");
+  assert.ok(html.includes('switchedRu: "הוחלף לרוסית"'), "site/he/index.html: interactive demo copy missing switchedRu");
+  const winConfigMatch = html.match(/windows:\s*\{[\s\S]*?linux:\s*\{/);
+  assert.ok(winConfigMatch, "site/he/index.html: missing OS_CONFIG.windows block");
+  assert.ok(
+    winConfigMatch[0].includes("עברית + אנגלית, או רוסית + אנגלית"),
+    "site/he/index.html: OS_CONFIG.windows.note must mention Russian alongside English and Hebrew"
+  );
 });
 
 test("site/alternatives/index.html structure, comparison table, SEO metadata, and zero em dashes", () => {
@@ -575,6 +585,14 @@ test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, a
 
   assert.ok(html.includes('href="/" hreflang="en" lang="en">EN</a>'), "site/ru/index.html: missing EN language switcher link");
   assert.ok(html.includes('href="/he/" hreflang="he" lang="he">עברית</a>'), "site/ru/index.html: missing HE language switcher link");
+  assert.ok(
+    html.includes('<a class="fold-cue" href="#compare"'),
+    "site/ru/index.html: fold-cue link must point to #compare"
+  );
+  assert.ok(
+    /<section\b[^>]*class="compare-section wrap"[^>]*\bid="compare"|<section\b[^>]*\bid="compare"[^>]*class="compare-section wrap"/.test(html),
+    'site/ru/index.html: compare section must have id="compare"'
+  );
 
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/ru/index.html: missing Punto/Caramba comparison table");
@@ -748,6 +766,8 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     ["site/ru/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
     ["site/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
+    ["site/he/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/he/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
   ]) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     assert.ok(
@@ -901,7 +921,7 @@ test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on 
     { relPath: "site/he/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "התקנה דרך Homebrew", expectXattrCopy: true },
     { relPath: "site/ru/index.html", allowPhrase: "Всё равно открыть", expectedAriaLabel: "Установка через Homebrew", expectXattrCopy: true },
     { relPath: "site/alternatives/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: true },
-    { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: false },
+    { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway", expectXattrCopy: true },
   ];
   for (const { relPath, allowPhrase, expectedAriaLabel, expectXattrCopy } of macPages) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
