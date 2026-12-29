@@ -19,7 +19,7 @@ Retype следит за набором локально на вашем ком�
 
 | Платформа | Установка |
 | --- | --- |
-| **Windows (64-bit, без прав администратора)** | Скачайте `Setup.exe` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или с [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) |
+| **Windows (64-bit, без прав администратора)** | Скачайте `Setup.exe` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) или установите через Scoop:<br>`scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
 | **macOS (Apple Silicon и Intel)** | Скачайте `.dmg` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) или установите через Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
 | **Linux (Ubuntu / Debian, Wayland и X11)** | Скачайте `.deb` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или выполните:<br>`curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
@@ -51,7 +51,7 @@ Retype следит за набором локально на вашем ком�
 
 ## Заметки по установке
 
-- **Windows:** Запустите `Retype-Setup-v<версия>-windows-x64.exe` (права администратора не требуются). При первом запуске неподписанного релиза SmartScreen может показать предупреждение — нажмите **Подробнее** → **Выполнить в любом случае**. Поддерживается стандартная русская раскладка ЙЦУКЕН.
+- **Windows:** Установите через Scoop (`scoop bucket add retype https://github.com/uriva/retype; scoop install retype`, обновление — `scoop update retype`, удаление — `scoop uninstall retype`) или запустите `Retype-Setup-v<версия>-windows-x64.exe` (права администратора не требуются). При первом запуске неподписанного релиза SmartScreen может показать предупреждение — нажмите **Подробнее** → **Выполнить в любом случае**. Поддерживается стандартная русская раскладка ЙЦУКЕН.
 - **macOS:** Установите через Homebrew (`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype`, обновление — `brew upgrade --cask retype`, удаление — `brew uninstall --cask retype`) или откройте `.dmg` и перетащите **Retype** в **Программы (Applications)**. Выдайте разрешение **Универсальный доступ (Accessibility)** в **Системных настройках → Конфиденциальность и безопасность**. Если macOS заблокирует первый запуск, нажмите **Всё равно открыть** в том же разделе настроек (или выполните `xattr -cr /Applications/Retype.app`). Используйте стандартную русскую раскладку (**Russian** или **Russian - PC**, не фонетическую).
 - **Linux:** Установите `.deb` через Центр приложений / `sudo apt install ./retype_<версия>_amd64.deb` или выполните `curl -fsSL https://retype.uriv.me/install.sh | sh`. Установщик автоматически добавит правило `udev` для доступа к клавиатуре и запустит пользовательский сервис `retype.service` без перезагрузки.
 

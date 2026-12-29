@@ -191,6 +191,7 @@ jobs:
           - **macOS (Homebrew):** \`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype\`
           - **macOS (Apple Silicon M1–M4):** [Retype-v${VERSION}-macos-arm64.dmg](${DL_BASE}/Retype-v${VERSION}-macos-arm64.dmg)
           - **macOS (Intel):** [Retype-v${VERSION}-macos-x64.dmg](${DL_BASE}/Retype-v${VERSION}-macos-x64.dmg)
+          - **Windows (Scoop):** \`scoop bucket add retype https://github.com/uriva/retype; scoop install retype\`
           - **Windows (64-bit, no admin required):** [Retype-Setup-v${VERSION}-windows-x64.exe](${DL_BASE}/Retype-Setup-v${VERSION}-windows-x64.exe)
           - **Linux (Ubuntu / Debian):** [retype_${VERSION}_amd64.deb](${DL_BASE}/retype_${VERSION}_amd64.deb) or one-line install: \`curl -fsSL https://retype.uriv.me/install.sh | sh\`
 
@@ -201,37 +202,48 @@ jobs:
               --notes-file release-notes-header.md \
               --generate-notes
           fi
-      - name: Update Homebrew Cask on main
+      - name: Update Homebrew Cask and Scoop bucket on main
         continue-on-error: true
         run: |
           ARM_SHA=$(awk -v f="Retype-v${VERSION}-macos-arm64.dmg" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
           X64_SHA=$(awk -v f="Retype-v${VERSION}-macos-x64.dmg" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
-          if [ -z "$ARM_SHA" ] || [ -z "$X64_SHA" ]; then
-            echo "Skipping Cask update: missing macOS DMG checksums for v${VERSION}" >&2
+          WIN_ZIP_SHA=$(awk -v f="Retype-${VERSION}-windows-x64.zip" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
+          if [ -z "$ARM_SHA" ] || [ -z "$X64_SHA" ] || [ -z "$WIN_ZIP_SHA" ]; then
+            echo "Skipping package manifest update: missing checksums for v${VERSION} (arm=${ARM_SHA}, x64=${X64_SHA}, win_zip=${WIN_ZIP_SHA})" >&2
             exit 1
           fi
-          git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" cask-repo
-          cd cask-repo
+          git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" pkg-repo
+          cd pkg-repo
           git remote set-url origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
-          python3 - "$VERSION" "$ARM_SHA" "$X64_SHA" <<'PY'
-          import pathlib, re, sys
-          ver, arm_sha, x64_sha = sys.argv[1:4]
-          p = pathlib.Path("Casks/retype.rb")
-          text = p.read_text(encoding="utf-8")
+          python3 - "$VERSION" "$ARM_SHA" "$X64_SHA" "$WIN_ZIP_SHA" <<'PY'
+          import json, pathlib, re, sys
+          ver, arm_sha, x64_sha, win_sha = sys.argv[1:5]
+
+          cask_path = pathlib.Path("Casks/retype.rb")
+          text = cask_path.read_text(encoding="utf-8")
           text, n_ver = re.subn(r'version\s+"[^"]+"', f'version "{ver}"', text, count=1)
           text, n_arm = re.subn(r'arm:\s+"[0-9a-fA-F]{64}"', f'arm:   "{arm_sha}"', text, count=1)
           text, n_x64 = re.subn(r'intel:\s+"[0-9a-fA-F]{64}"', f'intel: "{x64_sha}"', text, count=1)
-          assert n_ver == 1 and n_arm == 1 and n_x64 == 1, f"unexpected match counts: {n_ver}, {n_arm}, {n_x64}"
-          p.write_text(text, encoding="utf-8")
+          assert n_ver == 1 and n_arm == 1 and n_x64 == 1, f"unexpected cask match counts: {n_ver}, {n_arm}, {n_x64}"
+          cask_path.write_text(text, encoding="utf-8")
+
+          scoop_path = pathlib.Path("bucket/retype.json")
+          manifest = json.loads(scoop_path.read_text(encoding="utf-8"))
+          manifest["version"] = ver
+          arch64 = manifest["architecture"]["64bit"]
+          arch64["url"] = f"https://github.com/uriva/retype/releases/download/v{ver}/Retype-{ver}-windows-x64.zip"
+          arch64["hash"] = win_sha
+          arch64["extract_dir"] = f"Retype-{ver}-windows-x64"
+          scoop_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           PY
-          if git diff --quiet Casks/retype.rb; then
-            echo "Casks/retype.rb is already up to date for v${VERSION}"
+          if git diff --quiet Casks/retype.rb bucket/retype.json; then
+            echo "Casks/retype.rb and bucket/retype.json are already up to date for v${VERSION}"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/retype.rb
-          git commit -m "chore: update Homebrew Cask to v${VERSION} [skip ci]"
+          git add Casks/retype.rb bucket/retype.json
+          git commit -m "chore: update Homebrew Cask and Scoop bucket to v${VERSION} [skip ci]"
           git push origin HEAD:main
       - name: Trigger site deploy to sync version.json
         run: gh workflow run deploy.yml -R "${GITHUB_REPOSITORY}" --ref main

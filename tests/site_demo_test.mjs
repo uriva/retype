@@ -1200,6 +1200,11 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
     assert.ok(verifyNote.innerHTML.includes("Accessibility"), `${spec.relPath}: macOS #verify-note should mention Accessibility`);
     assert.ok(verifyNote.innerHTML.includes(spec.macCmd), `${spec.relPath}: macOS #verify-note missing Homebrew command`);
     assert.ok(verifyNote.innerHTML.includes(spec.macDmgCmd), `${spec.relPath}: macOS #verify-note missing .dmg CLI path`);
+    assert.equal(
+      updateEl.textContent,
+      "brew upgrade --cask retype",
+      `${spec.relPath}: macOS update command must show brew upgrade --cask retype`
+    );
 
     // Windows tab
     osTabs[1].click();
@@ -1210,6 +1215,15 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       updateEl.textContent,
       "cd retype && .\\target\\release\\retype.exe update",
       `${spec.relPath}: Windows update command must use .\\target\\release\\retype.exe update`
+    );
+    const winDlContainer = byId.get("download-buttons");
+    const scoopBox = winDlContainer.children.find((c) => c.className === "quick-cmd-box");
+    assert.ok(scoopBox, `${spec.relPath}: expected visible Scoop quick-cmd-box on Windows tab`);
+    const scoopCode = scoopBox.children.find((c) => c.className.includes("quick-cmd-code"));
+    assert.equal(
+      scoopCode?.textContent,
+      "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
+      `${spec.relPath}: unexpected Scoop install command`
     );
 
     // Linux tab
@@ -1272,6 +1286,37 @@ test("README.ru.md embeds docs/demo.gif and includes macOS Gatekeeper note and G
     readmeRu.includes("поставьте звезду репозиторию на GitHub"),
     "README.ru.md: missing GitHub star note"
   );
+});
+
+test("bucket/retype.json Scoop manifest and README Scoop install instructions stay valid", () => {
+  const manifestPath = path.join(REPO_ROOT, "bucket/retype.json");
+  const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
+  assert.match(manifest.version, /^\d+\.\d+\.\d+$/, "bucket/retype.json: invalid semver version");
+  assert.equal(manifest.license, "MIT");
+  assert.equal(manifest.homepage, "https://retype.uriv.me/");
+  assert.equal(manifest.bin, "retype.exe");
+  assert.deepEqual(manifest.shortcuts, [["retype.exe", "Retype"]]);
+  const arch64 = manifest.architecture?.["64bit"];
+  assert.ok(arch64, "bucket/retype.json: missing architecture.64bit");
+  assert.equal(
+    arch64.url,
+    `https://github.com/uriva/retype/releases/download/v${manifest.version}/Retype-${manifest.version}-windows-x64.zip`
+  );
+  assert.equal(arch64.extract_dir, `Retype-${manifest.version}-windows-x64`);
+  assert.match(arch64.hash, /^[0-9a-f]{64}$/, "bucket/retype.json: hash must be 64-char hex SHA256");
+  assert.ok(
+    Array.isArray(manifest.notes) && manifest.notes.some((line) => line.includes('retype test "definately wroks teh akuo"')),
+    "bucket/retype.json: notes must mention offline retype test command"
+  );
+
+  for (const relPath of ["README.md", "README.ru.md"]) {
+    const text = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      text.includes("scoop bucket add retype https://github.com/uriva/retype") &&
+        text.includes("scoop install retype"),
+      `${relPath}: missing Windows Scoop install instructions`
+    );
+  }
 });
 
 test("site/index.html Watch-mode Try-it CTA switches cleanly into interactive sandbox and runs samples", () => {

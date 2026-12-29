@@ -2596,6 +2596,7 @@
             },
           ],
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
+          quickCmdLabel: "Install via Homebrew",
           firstOpenHtml:
             'Unsigned build: click <strong>Allow Anyway</strong> in <strong>Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then grant Accessibility.',
           firstOpenFallbackHtml:
@@ -2604,7 +2605,7 @@
             'Test offline before Accessibility: <code>retype test "definately wroks teh akuo"</code> (Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (<code>.dmg</code>).',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
           note: "Native Rust binary (CoreGraphics + Carbon TIS). Upgrade Homebrew installs with brew upgrade --cask retype.",
-          update: "retype update",
+          update: "brew upgrade --cask retype",
           uninstall: "cd retype && ./uninstall.sh --purge",
         },
         windows: {
@@ -2622,6 +2623,8 @@
               ],
             },
           ],
+          quickCmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
+          quickCmdLabel: "Install via Scoop",
           firstOpenHtml:
             "Unsigned build, no admin needed. If SmartScreen shows, click <strong>More info &rarr; Run anyway</strong>.",
           firstOpenFallbackHtml:
@@ -2629,7 +2632,7 @@
           verifyHtml:
             'Test offline: <code>retype.exe test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Native Rust binary (Win32 hook + SendInput + HKL switch). No admin privileges required.",
+          note: "Native Rust binary (Win32 hook + SendInput + HKL switch). No admin privileges required. Upgrade Scoop installs with scoop update retype (uninstall: scoop uninstall retype).",
           update: "cd retype && .\\target\\release\\retype.exe update",
           uninstall: "rmdir /s /q retype",
         },
@@ -2856,6 +2859,9 @@
         if (cfg.quickCmd) {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
+          if (cfg.quickCmdLabel) {
+            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
           prompt.setAttribute("aria-hidden", "true");
