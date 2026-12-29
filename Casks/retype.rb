@@ -30,13 +30,14 @@ cask "retype" do
 
   caveats <<~EOS
     Retype is currently unsigned. If macOS blocks first launch, run:
-      xattr -cr /Applications/Retype.app
-    (or allow it in System Settings -> Privacy & Security -> Allow Anyway).
+      xattr -cr #{appdir}/Retype.app
+    (or open System Settings -> Privacy & Security -> Open Anyway on macOS Sequoia / Allow Anyway on older macOS).
 
     You can test it offline before granting Accessibility permission:
       retype test "definately wroks teh akuo"
 
     Then grant Accessibility permission when prompted so Retype can fix typos
-    and switch layouts locally.
+    and switch layouts locally. After upgrading an unsigned build, if the menu bar
+    shows "⇄ !", toggle Retype off and back on in Privacy & Security -> Accessibility.
   EOS
 end
