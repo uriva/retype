@@ -35,10 +35,108 @@ fn home_dir() -> PathBuf {
 pub fn launch_command() -> Vec<String> {
     let exe = env::current_exe()
         .ok()
-        .and_then(|p| fs::canonicalize(&p).ok().or(Some(p)))
-        .map(|p| without_verbatim_prefix(&p.to_string_lossy()))
+        .map(|p| resolve_launch_exe_with(&p, |path| fs::canonicalize(path), |cand| cand.is_file()))
         .unwrap_or_else(|| "retype".to_string());
     vec![exe, "run".to_string()]
+}
+
+/// Split a Windows or Unix path into byte ranges of non-empty path segments.
+fn path_segments(path: &str) -> Vec<(usize, usize)> {
+    let mut segs = Vec::new();
+    let bytes = path.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() {
+        while i < bytes.len() && (bytes[i] == b'\\' || bytes[i] == b'/') {
+            i += 1;
+        }
+        let start = i;
+        while i < bytes.len() && bytes[i] != b'\\' && bytes[i] != b'/' {
+            i += 1;
+        }
+        if start < i {
+            segs.push((start, i));
+        }
+    }
+    segs
+}
+
+/// Return `true` when `path` points inside a Scoop `current` junction
+/// (e.g. `C:\Users\alice\scoop\apps\retype\current\retype.exe`).
+fn is_scoop_current_path(path: &str) -> bool {
+    let plain = without_verbatim_prefix(path);
+    let segs = path_segments(&plain);
+    let seg = |idx: usize| &plain[segs[idx].0..segs[idx].1];
+    for i in 0..segs.len() {
+        if i + 4 < segs.len()
+            && seg(i).eq_ignore_ascii_case("scoop")
+            && seg(i + 1).eq_ignore_ascii_case("apps")
+            && seg(i + 3).eq_ignore_ascii_case("current")
+        {
+            return true;
+        }
+        if i + 3 < segs.len()
+            && seg(i).eq_ignore_ascii_case("apps")
+            && seg(i + 1).eq_ignore_ascii_case("retype")
+            && seg(i + 2).eq_ignore_ascii_case("current")
+        {
+            return true;
+        }
+    }
+    false
+}
+
+/// If `path` points to a versioned Scoop install dir (e.g. `...\scoop\apps\retype\0.3.29\retype.exe`),
+/// return the corresponding `...\current\retype.exe` path while preserving separators and drive prefix.
+fn scoop_current_sibling(path: &str) -> Option<String> {
+    let plain = without_verbatim_prefix(path);
+    let segs = path_segments(&plain);
+    let seg = |idx: usize| &plain[segs[idx].0..segs[idx].1];
+    for i in 0..segs.len() {
+        let ver_idx = if i + 4 < segs.len()
+            && seg(i).eq_ignore_ascii_case("scoop")
+            && seg(i + 1).eq_ignore_ascii_case("apps")
+        {
+            Some(i + 3)
+        } else if i + 3 < segs.len()
+            && seg(i).eq_ignore_ascii_case("apps")
+            && seg(i + 1).eq_ignore_ascii_case("retype")
+        {
+            Some(i + 2)
+        } else {
+            None
+        };
+        if let Some(idx) = ver_idx {
+            if !seg(idx).eq_ignore_ascii_case("current") {
+                let (start, end) = segs[idx];
+                return Some(format!("{}current{}", &plain[..start], &plain[end..]));
+            }
+        }
+    }
+    None
+}
+
+/// Resolve an executable path for Start-at-Login entries without dereferencing
+/// Scoop's `current` junction (which would otherwise break autostart after `scoop update`).
+fn resolve_launch_exe_with<FCanon, FExists>(
+    exe: &Path,
+    canonicalize: FCanon,
+    exists: FExists,
+) -> String
+where
+    FCanon: FnOnce(&Path) -> io::Result<PathBuf>,
+    FExists: FnOnce(&Path) -> bool,
+{
+    let raw = without_verbatim_prefix(&exe.to_string_lossy());
+    if is_scoop_current_path(&raw) {
+        return raw;
+    }
+    if let Some(current) = scoop_current_sibling(&raw) {
+        if exists(Path::new(&current)) {
+            return current;
+        }
+    }
+    let resolved = canonicalize(exe).unwrap_or_else(|_| exe.to_path_buf());
+    without_verbatim_prefix(&resolved.to_string_lossy())
 }
 
 /// `canonicalize` returns `\\?\C:\...` on Windows. Write the plain form into login entries.
@@ -361,7 +459,92 @@ mod tests {
             without_verbatim_prefix(r"\\?\UNC\srv\share\r.exe"),
             r"\\srv\share\r.exe"
         );
-        assert_eq!(without_verbatim_prefix("/usr/bin/retype"), "/usr/bin/retype");
+        assert_eq!(
+            without_verbatim_prefix("/usr/bin/retype"),
+            "/usr/bin/retype"
+        );
+    }
+
+    #[test]
+    fn scoop_current_path_is_preserved_without_canonicalizing() {
+        let cases = [
+            (
+                r"C:\Users\alice\scoop\apps\retype\current\retype.exe",
+                r"C:\Users\alice\scoop\apps\retype\current\retype.exe",
+            ),
+            (
+                r"\\?\C:\Users\Alice Smith\Scoop\Apps\Retype\Current\retype.exe",
+                r"C:\Users\Alice Smith\Scoop\Apps\Retype\Current\retype.exe",
+            ),
+            (
+                r"D:\mytools\apps\retype\current\retype.exe",
+                r"D:\mytools\apps\retype\current\retype.exe",
+            ),
+            (
+                "C:/Users/alice/scoop/apps/retype/current/retype.exe",
+                "C:/Users/alice/scoop/apps/retype/current/retype.exe",
+            ),
+        ];
+
+        for (input, expected) in cases {
+            let resolved = resolve_launch_exe_with(
+                Path::new(input),
+                |_| panic!("canonicalize must not be called for Scoop current path {input}"),
+                |_| false,
+            );
+            assert_eq!(resolved, expected);
+        }
+    }
+
+    #[test]
+    fn scoop_versioned_path_prefers_existing_current_junction() {
+        let versioned = Path::new(r"C:\Users\alice\scoop\apps\retype\0.3.29\retype.exe");
+        let upgraded = resolve_launch_exe_with(
+            versioned,
+            |_| panic!("canonicalize should not run when Scoop current junction exists"),
+            |cand| cand == Path::new(r"C:\Users\alice\scoop\apps\retype\current\retype.exe"),
+        );
+        assert_eq!(
+            upgraded,
+            r"C:\Users\alice\scoop\apps\retype\current\retype.exe"
+        );
+
+        let fallback = resolve_launch_exe_with(
+            versioned,
+            |_| {
+                Ok(PathBuf::from(
+                    r"\\?\C:\Users\alice\scoop\apps\retype\0.3.29\retype.exe",
+                ))
+            },
+            |_| false,
+        );
+        assert_eq!(
+            fallback,
+            r"C:\Users\alice\scoop\apps\retype\0.3.29\retype.exe"
+        );
+    }
+
+    #[test]
+    fn non_scoop_paths_still_canonicalize() {
+        let inno = Path::new(r"C:\Users\alice\AppData\Local\Programs\Retype\retype.exe");
+        let resolved_win = resolve_launch_exe_with(
+            inno,
+            |_| {
+                Ok(PathBuf::from(
+                    r"\\?\C:\Users\alice\AppData\Local\Programs\Retype\retype.exe",
+                ))
+            },
+            |_| true,
+        );
+        assert_eq!(
+            resolved_win,
+            r"C:\Users\alice\AppData\Local\Programs\Retype\retype.exe"
+        );
+
+        let unix = Path::new("/usr/local/bin/retype");
+        let resolved_unix =
+            resolve_launch_exe_with(unix, |_| Ok(PathBuf::from("/opt/retype/retype")), |_| true);
+        assert_eq!(resolved_unix, "/opt/retype/retype");
     }
 
     #[test]
@@ -381,7 +564,10 @@ mod tests {
     fn test_render_macos_plist() {
         let xml = render_macos_plist(
             MAC_LAUNCH_AGENT_LABEL,
-            &["/Applications/Retype.app/Contents/MacOS/retype".into(), "run".into()],
+            &[
+                "/Applications/Retype.app/Contents/MacOS/retype".into(),
+                "run".into(),
+            ],
         );
         assert!(xml.contains("<string>me.uriv.retype</string>"));
         assert!(xml.contains("<string>/Applications/Retype.app/Contents/MacOS/retype</string>"));

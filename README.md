@@ -18,7 +18,7 @@
 | Platform | Install |
 | --- | --- |
 | **macOS (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
-| **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) |
+| **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
 | **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
 > **macOS first open (unsigned early release):** Click **Allow Anyway** in **System Settings → Privacy & Security** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission — see [macOS setup notes](#macos-apple-silicon--intel).
@@ -88,6 +88,11 @@ Prebuilt installers for every OS are linked in [Quick Install](#quick-install) a
 
 ### Windows (64-bit, no admin required)
 
+- **Scoop:**
+  ```powershell
+  scoop bucket add retype https://github.com/uriva/retype
+  scoop install retype
+  ```
 - **`Retype-Setup-v<version>-windows-x64.exe`** installs per-user with a Start Menu shortcut and optional **Start automatically when Windows starts** — no administrator password required.
 - **First-time opening (unsigned early release):** If Windows SmartScreen says **"Windows protected your PC"**, click **More info** → **Run anyway**.
 - **Portable archive:** `Retype-<version>-windows-x64.zip` (extract and run `retype.exe run`).
@@ -133,7 +138,7 @@ No administrator privileges required.
 Click the menu bar / system tray icon → **Check for Updates…**, or download the latest installer directly from [retype.uriv.me](https://retype.uriv.me) or [GitHub Releases](https://github.com/uriva/retype/releases/latest):
 
 - **macOS (`.dmg` / Homebrew):** If installed via Homebrew, run `brew upgrade --cask retype`. Otherwise quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy.
-- **Windows (`Setup.exe`):** Download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
+- **Windows (`Setup.exe` / Scoop):** If installed via Scoop, run `scoop update retype`. Otherwise download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
 - **Linux (`.deb`):** Download the latest `retype_<version>_amd64.deb` and install it via Software Center or `sudo apt install ./retype_<version>_amd64.deb`.
 
 ### Linux (one-line `curl` installer)
@@ -218,6 +223,10 @@ cd retype
 Optionally revoke Accessibility permission in **System Settings → Privacy & Security → Accessibility**.
 
 ### Windows
+If installed via Scoop:
+```powershell
+scoop uninstall retype
+```
 If you used the installer, uninstall **Retype** from **Settings → Apps → Installed apps** (or Add/Remove Programs). If you used the portable `.zip` or source build, quit Retype from the system tray and delete the extracted/cloned folder (plus `%APPDATA%\retype` if you want to remove config).
 
 ## Landing Page

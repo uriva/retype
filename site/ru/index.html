@@ -2650,6 +2650,8 @@
               ],
             },
           ],
+          quickCmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
+          quickCmdLabel: "Установка через Scoop",
           firstOpenHtml:
             'Неподписанная сборка, права админа не нужны. Если появится SmartScreen, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
           firstOpenFallbackHtml:
@@ -2657,7 +2659,7 @@
           verifyHtml:
             'Тест офлайн: <code>retype.exe test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора.",
+          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора. Обновление через Scoop: scoop update retype (удаление: scoop uninstall retype).",
           update: "cd retype && .\\target\\release\\retype.exe update",
           uninstall: "rmdir /s /q retype",
         },
