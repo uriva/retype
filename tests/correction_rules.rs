@@ -764,3 +764,79 @@ fn resolve_oov_7char_lowcost_3op_5char_and_leading_swap_recovery() {
         );
     }
 }
+
+#[test]
+fn context_rerank_preserves_dominant_edit2_and_disambiguates_rivals() {
+    let det = detector();
+
+    // Positive: dominant edit2 typos must not be dropped to KEEP when preceded by English context
+    // just because a more-distant rival is a single frequent BPE token in ContextGRULM.
+    for (prev, typed, expected) in [
+        (&[][..], "proviodedrs", "providers"),
+        (&["the"][..], "proviodedrs", "providers"),
+        (&["the", "various"][..], "proviodedrs", "providers"),
+        (&["cloud"][..], "proviodedrs", "providers"),
+        (&["the", "various"][..], "archtiectrues", "architectures"),
+        (&["the", "various"][..], "depednencies", "dependencies"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let ks = string_to_keystrokes(typed, Layout::Us).unwrap();
+        let fix = det.suggest_minor_typo(&ks, Layout::Us, &pv);
+        assert_eq!(
+            fix.map(|d| d.to_text).as_deref(),
+            Some(expected),
+            "prev={prev:?} typed={typed}"
+        );
+    }
+
+    // Context disambiguation still works among lexically competitive candidates.
+    let pred_form = det
+        .typo_en
+        .predict_with_context(
+            "fomr",
+            0.0,
+            &det.lm_en,
+            det.ctx_en.as_ref(),
+            &["fill".into(), "out".into(), "the".into()],
+            None,
+            16,
+        )
+        .unwrap();
+    assert_eq!(pred_form.target, "form");
+    let pred_from = det
+        .typo_en
+        .predict_with_context(
+            "fomr",
+            0.0,
+            &det.lm_en,
+            det.ctx_en.as_ref(),
+            &["came".into(), "back".into()],
+            None,
+            16,
+        )
+        .unwrap();
+    assert_eq!(pred_from.target, "from");
+
+    // Negative / 0-FP guards: ambiguous typos, real OOV/foreign/tech words, and 2-char omissions
+    // that collide with real English words must stay untouched in context.
+    for (prev, safe_tok) in [
+        (&["she", "always"][..], "mnaagres"),
+        (&["the", "team"][..], "mnaagres"),
+        (&["the", "various"][..], "proviers"),
+        (&["the", "various"][..], "membres"),
+        (&["the", "various"][..], "desarrollo"),
+        (&["the", "various"][..], "compativel"),
+        (&["the", "various"][..], "interruzione"),
+        (&["the", "various"][..], "keybinding"),
+        (&["the"][..], "folksiest"),
+        (&[][..], "autonously"),
+        (&["the", "agent", "runs"][..], "autonously"),
+    ] {
+        let pv: Vec<String> = prev.iter().map(|s| (*s).to_string()).collect();
+        let ks = string_to_keystrokes(safe_tok, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &pv).is_none(),
+            "must stay untouched: prev={prev:?} tok={safe_tok}"
+        );
+    }
+}

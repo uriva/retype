@@ -546,20 +546,26 @@ impl NoisyChannelTypoEngine {
                     .map(|k| (lps[k] - 7.0 * items[k].3.cost, lps[k], k))
                     .collect();
                 joint.sort_by(|a, b| b.0.total_cmp(&a.0));
-                let (best_j, best_lp, best_idx) = joint[0];
-                // Never let small contextual LM replace a clean 1-edit ultra-cheap top-1 match
-                // with a multi-edit candidate (protects e.g. `theroughput -> throughput`).
-                let allow_reorder = cur_zipf == 0.0
-                    && !(best_idx != 0
-                        && items[0].3.dl_ops == 1
-                        && items[0].3.cost <= 0.65
-                        && items[best_idx].3.dl_ops >= 2);
-                let chosen_orig_idx = if allow_reorder { best_idx } else { 0 };
-                let final_top_lp = if allow_reorder { best_lp } else { lps[0] };
-                let final_top_j = if allow_reorder {
-                    best_j
+                // Never let small BPE contextual LM replace a lexically dominant top-1 match
+                // with a strictly-more-distant or much higher-cost candidate (protects e.g.
+                // `theroughput -> throughput` and `the various proviodedrs -> providers` from
+                // single-token BPE rivals like `throughout`/`provided`), while still allowing
+                // contextual disambiguation among lexically competitive candidates.
+                let top_align = items[0].3;
+                let reorder_blocked = |k: usize| -> bool {
+                    let cand = items[k].3;
+                    (top_align.dl_ops == 1 && top_align.cost <= 0.65 && cand.dl_ops >= 2)
+                        || (cand.dl_ops > top_align.dl_ops && cand.cost >= top_align.cost + 0.45)
+                        || (cand.dl_ops == top_align.dl_ops && cand.cost >= top_align.cost + 0.60)
+                };
+                let (final_top_j, final_top_lp, chosen_orig_idx) = if cur_zipf == 0.0 {
+                    joint
+                        .iter()
+                        .copied()
+                        .find(|&(_, _, idx)| idx == 0 || !reorder_blocked(idx))
+                        .unwrap_or((lps[0] - 7.0 * top_align.cost, lps[0], 0))
                 } else {
-                    lps[0] - 7.0 * items[0].3.cost
+                    (lps[0] - 7.0 * top_align.cost, lps[0], 0)
                 };
                 let best_rival_j = joint
                     .iter()
@@ -574,8 +580,8 @@ impl NoisyChannelTypoEngine {
                     })
                     .map(|k| lps[k])
                     .reduce(f32::max);
-                if allow_reorder && best_idx != 0 {
-                    let chosen = items.remove(best_idx);
+                if chosen_orig_idx != 0 {
+                    let chosen = items.remove(chosen_orig_idx);
                     items.insert(0, chosen);
                 }
                 ctx_lp_c1 = Some(final_top_lp);
