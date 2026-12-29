@@ -240,7 +240,19 @@
         min-height: 100svh;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+      }
+
+      .above-fold {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .below-fold {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .fold-cue {
+        display: none;
       }
 
       .wrap {
@@ -568,13 +580,19 @@
       /* Demo card */
       .card {
         border: 1px solid var(--border);
-        border-radius: 1rem;
+        border-radius: 0.9rem;
         overflow: hidden;
         background: var(--surface);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+      }
+
+      html.dark .card,
+      html.dark .install-card {
+        box-shadow: none;
       }
 
       .card-head {
-        padding: 0.58rem 1rem;
+        padding: 0.55rem 0.95rem;
         border-bottom: 1px solid var(--border-subtle);
         display: flex;
         align-items: center;
@@ -594,18 +612,22 @@
         align-items: center;
         justify-content: center;
         min-width: 2.1rem;
-        padding: 0.15rem 0.45rem;
+        padding: 0.14rem 0.46rem;
         border-radius: 9999px;
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        border: 1px solid var(--border);
+        background: var(--pill-subtle-bg);
+        color: var(--heading);
         font-size: 0.6875rem;
-        font-weight: 500;
+        font-weight: 600;
         letter-spacing: 0.03em;
-        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, color 0.18s ease;
       }
 
       .layout-pill.flash {
-        transform: scale(1.12);
+        transform: scale(1.1);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        border-color: var(--invert-bg);
       }
 
       .head-status {
@@ -622,10 +644,9 @@
         display: inline-flex;
         align-items: center;
         gap: 0.15rem;
-        padding: 0.15rem;
-        border: 1px solid var(--border);
+        padding: 0.14rem;
         border-radius: 7px;
-        background: var(--surface);
+        background: var(--pill-subtle-bg);
       }
 
       .demo-mode-btn {
@@ -635,10 +656,10 @@
         font-family: inherit;
         font-size: 0.7rem;
         font-weight: 500;
-        padding: 0.18rem 0.48rem;
+        padding: 0.18rem 0.5rem;
         border-radius: 5px;
         cursor: pointer;
-        transition: color 0.15s ease, background 0.15s ease;
+        transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
       }
 
       .demo-mode-btn:hover {
@@ -646,18 +667,25 @@
       }
 
       .demo-mode-btn.active {
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        background: var(--surface);
+        color: var(--heading);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      html.dark .demo-mode-btn.active,
+      html.dark .demo-view-btn.active {
+        background: #262626;
+        box-shadow: none;
       }
 
       .demo-view-toggle {
         display: inline-flex;
         align-items: center;
         gap: 0.15rem;
-        padding: 0.16rem;
-        border: 1px solid var(--border);
+        padding: 0.15rem;
         border-radius: 9999px;
-        background: var(--surface-subtle);
+        background: var(--pill-subtle-bg);
       }
 
       .demo-view-btn {
@@ -667,10 +695,10 @@
         font-family: inherit;
         font-size: 0.71rem;
         font-weight: 500;
-        padding: 0.2rem 0.62rem;
+        padding: 0.19rem 0.62rem;
         border-radius: 9999px;
         cursor: pointer;
-        transition: color 0.15s ease, background 0.15s ease;
+        transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
       }
 
       .demo-view-btn:hover {
@@ -678,8 +706,10 @@
       }
 
       .demo-view-btn.active {
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        background: var(--surface);
+        color: var(--heading);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
       }
 
       .demo-subbar {
@@ -908,9 +938,10 @@
       /* Install block */
       .install-card {
         border: 1px solid var(--border);
-        border-radius: 1rem;
+        border-radius: 0.9rem;
         overflow: hidden;
         background: var(--surface);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
         transition: border-color 0.25s ease, box-shadow 0.25s ease;
       }
 
@@ -930,7 +961,7 @@
 
       .tab-group {
         display: inline-flex;
-        gap: 0.25rem;
+        gap: 0.2rem;
       }
 
       .os-tab {
@@ -951,8 +982,9 @@
       }
 
       .os-tab.active {
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        background: var(--pill-subtle-bg);
+        color: var(--heading);
+        font-weight: 600;
       }
 
       .version-pill {
@@ -1095,21 +1127,22 @@
 
       .quick-copy-btn {
         flex-shrink: 0;
-        border: 1px solid var(--invert-bg);
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
         font-family: inherit;
-        font-size: 0.75rem;
+        font-size: 0.74rem;
         font-weight: 500;
-        padding: 0.42rem 0.78rem;
+        padding: 0.36rem 0.72rem;
         border-radius: 8px;
         cursor: pointer;
-        transition: background 0.15s ease, border-color 0.15s ease;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       }
 
       .quick-copy-btn:hover {
-        background: var(--invert-bg-hover);
-        border-color: var(--invert-bg-hover);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
       }
 
       .post-dl-banner[hidden],
@@ -1284,9 +1317,12 @@
 
       .verify-note {
         margin: 0;
+        padding: 0.55rem 1rem 0.65rem;
+        border-top: 1px solid var(--border-subtle);
         font-size: 0.72rem;
-        line-height: 1.48;
+        line-height: 1.5;
         color: var(--text-muted);
+        background: var(--surface-subtle);
       }
 
       .verify-note[hidden] {
@@ -1465,30 +1501,24 @@
         background: var(--pill-subtle-bg);
       }
 
-      /* Comparison & Privacy sections */
+      /* Comparison section (below the fold) */
       .compare-section {
-        padding-top: 0.5rem;
-        padding-bottom: 1.75rem;
+        padding-top: 3rem;
+        padding-bottom: 2.25rem;
       }
 
-      .section-heading {
-        margin: 0 0 0.45rem;
-        font-size: 1.05rem;
+      .section-kicker {
+        margin: 0 0 1rem;
+        font-size: 0.74rem;
         font-weight: 600;
-        color: var(--heading);
-        letter-spacing: -0.015em;
-      }
-
-      .section-lead {
-        margin: 0 0 0.9rem;
-        font-size: 0.84rem;
-        line-height: 1.56;
-        color: var(--text-sub);
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-muted);
       }
 
       .table-card {
         border: 1px solid var(--border);
-        border-radius: 1rem;
+        border-radius: 0.9rem;
         overflow: hidden;
         background: var(--surface);
       }
@@ -1543,66 +1573,18 @@
         white-space: nowrap;
       }
 
-      .privacy-grid {
-        display: grid;
-        grid-template-columns: 1fr;
-        gap: 0.65rem;
-        margin-top: 1.25rem;
-      }
-
-      .privacy-card {
-        border: 1px solid var(--border);
-        border-radius: 0.9rem;
-        padding: 0.9rem 1.05rem;
-        background: var(--surface);
-      }
-
-      .privacy-card h3 {
-        margin: 0 0 0.3rem;
-        font-size: 0.86rem;
-        font-weight: 600;
-        color: var(--heading);
-      }
-
-      .privacy-card p {
-        margin: 0;
-        font-size: 0.81rem;
-        line-height: 1.58;
-        color: var(--text-sub);
-      }
-
-      .privacy-card code {
-        color: var(--text-code);
-        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-        font-size: 0.72rem;
-        background: var(--pill-subtle-bg);
-        padding: 0.05rem 0.24rem;
-        border-radius: 4px;
-      }
-
-      /* FAQ section */
+      /* FAQ section (below the fold) */
       .faq-section {
-        padding-top: 0.25rem;
-        padding-bottom: 2.25rem;
-      }
-
-      .faq-heading {
-        margin: 0 0 0.85rem;
-        font-size: 1.05rem;
-        font-weight: 600;
-        color: var(--heading);
-        letter-spacing: -0.015em;
+        padding-top: 0.5rem;
+        padding-bottom: 2.5rem;
       }
 
       .faq-list {
-        border: 1px solid var(--border);
-        border-radius: 1rem;
-        overflow: hidden;
-        background: var(--surface);
+        border-top: 1px solid var(--border);
       }
 
-      .faq-item + .faq-item {
-        border-top: 1px solid var(--border-subtle);
+      .faq-item {
+        border-bottom: 1px solid var(--border);
       }
 
       .faq-item > summary {
@@ -1611,12 +1593,12 @@
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem;
-        padding: 0.88rem 1.05rem;
-        font-size: 0.86rem;
+        padding: 0.92rem 0.15rem;
+        font-size: 0.88rem;
         font-weight: 500;
         color: var(--heading);
         cursor: pointer;
-        transition: background 0.15s ease;
+        transition: color 0.15s ease;
       }
 
       .faq-item > summary::-webkit-details-marker {
@@ -1624,7 +1606,7 @@
       }
 
       .faq-item > summary:hover {
-        background: var(--surface-hover);
+        color: var(--text-sub);
       }
 
       .faq-chevron {
@@ -1640,10 +1622,11 @@
 
       .faq-answer {
         margin: 0;
-        padding: 0 1.05rem 0.95rem;
-        font-size: 0.82rem;
+        padding: 0 0.15rem 1rem;
+        font-size: 0.83rem;
         line-height: 1.62;
         color: var(--text-sub);
+        max-width: 44rem;
       }
 
       .faq-answer code {
@@ -1661,8 +1644,159 @@
         text-underline-offset: 2px;
       }
 
+      /* Sponsored by section (below the fold) */
+      .sponsors-section {
+        padding-top: 0.5rem;
+        padding-bottom: 2.5rem;
+      }
+
+      .sponsors-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+      }
+
+      .sponsor-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.55rem;
+        padding: 0.95rem 1.05rem;
+        border-radius: 0.9rem;
+        border: 1px solid var(--sp-border);
+        background: var(--sp-bg);
+        text-decoration: none;
+        color: var(--text);
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      .sponsor-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--sp-border-hover);
+        box-shadow: 0 6px 20px var(--sp-shadow);
+      }
+
+      .sponsor-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+      }
+
+      .sponsor-title-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        min-width: 0;
+      }
+
+      .sponsor-dot {
+        width: 0.52rem;
+        height: 0.52rem;
+        border-radius: 9999px;
+        background: var(--sp-accent);
+        flex-shrink: 0;
+      }
+
+      .sponsor-name {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.01em;
+      }
+
+      .sponsor-arrow {
+        color: var(--sp-accent);
+        flex-shrink: 0;
+        transition: transform 0.16s ease;
+      }
+
+      .sponsor-card:hover .sponsor-arrow {
+        transform: translate(2px, -2px);
+      }
+
+      .sponsor-desc {
+        margin: 0;
+        font-size: 0.8rem;
+        line-height: 1.45;
+        color: var(--text-sub);
+      }
+
+      .sponsor-domain {
+        display: inline-flex;
+        align-self: flex-start;
+        padding: 0.14rem 0.48rem;
+        border-radius: 9999px;
+        background: var(--sp-pill-bg);
+        color: var(--sp-pill-text);
+        font-size: 0.69rem;
+        font-weight: 500;
+      }
+
+      .sponsor-intro {
+        --sp-bg: linear-gradient(145deg, #fffbeb 0%, #fef3c7 100%);
+        --sp-border: #fde68a;
+        --sp-border-hover: #f59e0b;
+        --sp-accent: #d97706;
+        --sp-pill-bg: rgba(217, 119, 6, 0.12);
+        --sp-pill-text: #92400e;
+        --sp-shadow: rgba(217, 119, 6, 0.12);
+      }
+
+      .sponsor-mentat {
+        --sp-bg: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%);
+        --sp-border: #bfdbfe;
+        --sp-border-hover: #3b82f6;
+        --sp-accent: #2563eb;
+        --sp-pill-bg: rgba(37, 99, 235, 0.11);
+        --sp-pill-text: #1e40af;
+        --sp-shadow: rgba(37, 99, 235, 0.12);
+      }
+
+      .sponsor-supergreen {
+        --sp-bg: linear-gradient(145deg, #f0fdf4 0%, #dcfce7 100%);
+        --sp-border: #bbf7d0;
+        --sp-border-hover: #16a34a;
+        --sp-accent: #15803d;
+        --sp-pill-bg: rgba(21, 128, 61, 0.11);
+        --sp-pill-text: #166534;
+        --sp-shadow: rgba(21, 128, 61, 0.12);
+      }
+
+      html.dark .sponsor-intro {
+        --sp-bg: linear-gradient(145deg, rgba(245, 158, 11, 0.13) 0%, rgba(217, 119, 6, 0.05) 100%);
+        --sp-border: rgba(245, 158, 11, 0.28);
+        --sp-border-hover: rgba(251, 191, 36, 0.55);
+        --sp-accent: #fbbf24;
+        --sp-pill-bg: rgba(245, 158, 11, 0.16);
+        --sp-pill-text: #fcd34d;
+        --sp-shadow: rgba(0, 0, 0, 0.32);
+      }
+
+      html.dark .sponsor-mentat {
+        --sp-bg: linear-gradient(145deg, rgba(59, 130, 246, 0.14) 0%, rgba(37, 99, 235, 0.05) 100%);
+        --sp-border: rgba(59, 130, 246, 0.28);
+        --sp-border-hover: rgba(96, 165, 250, 0.55);
+        --sp-accent: #60a5fa;
+        --sp-pill-bg: rgba(59, 130, 246, 0.16);
+        --sp-pill-text: #93c5fd;
+        --sp-shadow: rgba(0, 0, 0, 0.32);
+      }
+
+      html.dark .sponsor-supergreen {
+        --sp-bg: linear-gradient(145deg, rgba(34, 197, 94, 0.13) 0%, rgba(21, 128, 61, 0.05) 100%);
+        --sp-border: rgba(34, 197, 94, 0.28);
+        --sp-border-hover: rgba(74, 222, 128, 0.55);
+        --sp-accent: #4ade80;
+        --sp-pill-bg: rgba(34, 197, 94, 0.16);
+        --sp-pill-text: #86efac;
+        --sp-shadow: rgba(0, 0, 0, 0.32);
+      }
+
       footer.wrap {
-        padding-bottom: 1.5rem;
+        padding-top: 1.25rem;
+        padding-bottom: 1.75rem;
+        border-top: 1px solid var(--border-subtle);
         font-size: 0.74rem;
         color: var(--text-faint);
         display: flex;
@@ -1690,7 +1824,7 @@
         color: var(--footer-link-hover);
       }
 
-      /* Large desktop screens: balanced 2-column viewport-fit stage */
+      /* Large desktop screens: balanced 2-column viewport-fit stage with FAQ & sponsors below the fold */
       @media (min-width: 960px) {
         .wrap {
           max-width: 66rem;
@@ -1698,29 +1832,52 @@
           padding-right: 2.25rem;
         }
 
+        .above-fold {
+          min-height: 100vh;
+          min-height: 100svh;
+        }
+
         header.wrap {
-          padding-top: 1.75rem;
+          padding-top: 1.65rem;
         }
 
         main.wrap {
-          padding-top: clamp(2rem, 8vh, 5.5rem);
-          padding-bottom: 2.5rem;
+          flex: 1;
+          padding-top: 1.75rem;
+          padding-bottom: 1.5rem;
           display: grid;
-          grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
-          column-gap: clamp(2.25rem, 4.5vw, 4.25rem);
+          grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+          column-gap: clamp(2.5rem, 5vw, 4.5rem);
+          align-content: center;
           align-items: start;
+        }
+
+        .fold-cue {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.35rem;
+          padding-bottom: 1.1rem;
+          font-size: 0.72rem;
+          color: var(--text-faint);
+          text-decoration: none;
+          transition: color 0.15s ease;
+        }
+
+        .fold-cue:hover {
+          color: var(--text-sub);
         }
 
         .col-left {
           display: flex;
           flex-direction: column;
-          gap: 1.65rem;
+          gap: 1.5rem;
         }
 
         .col-right {
           display: flex;
           flex-direction: column;
-          gap: 1rem;
+          gap: 0.9rem;
         }
 
         .hero,
@@ -1731,51 +1888,33 @@
         }
 
         h1 {
-          font-size: clamp(2.25rem, 3.4vw, 2.85rem);
+          font-size: clamp(2.1rem, 3.1vw, 2.65rem);
         }
 
         .sub {
           font-size: 0.96rem;
-          max-width: 30.5rem;
+          max-width: 28rem;
         }
 
-        .privacy-grid {
+        .compare-section {
+          padding-top: 3.75rem;
+          padding-bottom: 2.75rem;
+        }
+
+        .sponsors-grid {
           grid-template-columns: repeat(3, minmax(0, 1fr));
-          gap: 0.75rem;
-        }
-
-        .faq-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 0.75rem;
-        }
-
-        .faq-list {
-          border: 0;
-          border-radius: 0;
-          background: transparent;
-          overflow: visible;
-        }
-
-        .faq-item {
-          border: 1px solid var(--border);
-          border-radius: 0.9rem;
-          background: var(--surface);
-          overflow: hidden;
-        }
-
-        .faq-item + .faq-item {
-          border-top: 1px solid var(--border);
+          gap: 0.9rem;
         }
 
         footer.wrap {
-          padding-bottom: 1.65rem;
+          padding-bottom: 2rem;
         }
       }
     </style>
   </head>
   <body>
     <div class="page">
+      <div class="above-fold">
       <header class="wrap">
         <a class="brand" href="/ru/">
           <img class="brand-mark" src="/favicon.svg" alt="retype" />
@@ -1839,7 +1978,7 @@
           <section class="hero">
             <h1>Автопереключение раскладки и исправление опечаток.</h1>
             <p class="sub">
-              Набрали <code>ghbdtn</code> вместо <code>привет</code> или <code>руддщ</code> вместо <code>hello</code>? Открытая (MIT) и 100% офлайн-альтернатива <strong>Punto Switcher</strong> и <strong>Caramba Switcher</strong> на Rust (~3 МБ, &lt;1 мс на слово): мгновенно переключает RU/EN без Alt+Shift и чинит английские опечатки, не трогая код, на Linux (Wayland и X11), macOS и Windows.
+              Набрали <code>ghbdtn</code> вместо <code>привет</code>? Открытая и 100% офлайн-альтернатива Punto Switcher и Caramba на Rust для Linux, macOS и Windows.
             </p>
             <div class="actions">
               <a id="hero-download-btn" class="btn-primary" href="#download">
@@ -1939,7 +2078,7 @@
                 </div>
 
                 <div class="trace-bar mono">
-                  <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% локально</span>
+                  <span id="trace-event" class="trace-event">Rust · &lt;1ms · 100% локально</span>
                   <span id="trace-badge" class="trace-pill" style="display: none"></span>
                 </div>
               </div>
@@ -2071,10 +2210,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте разрешение Accessibility.
-                </p>
-                <p id="verify-note" class="verify-note">
-                  Хотите проверить офлайн до выдачи Accessibility? Выполните <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (при установке через Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (из <code>.dmg</code>).
+                  Неподписанная сборка: нажмите <strong>Всё равно открыть</strong> в <strong>Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>Открытый код MIT</span>
@@ -2084,7 +2220,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Безопасность и приватность
+                    Приватность
                   </a>
                   <span aria-hidden="true">&middot;</span>
                   <a
@@ -2092,7 +2228,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Документация (RU)
+                    README (RU)
                   </a>
                 </div>
               </div>
@@ -2100,12 +2236,15 @@
 
             <details id="source-details" class="source-details">
               <summary class="details-toggle">
-                <span>Установка из исходников / через терминал</span>
+                <span>Терминал, тест офлайн и сборка</span>
                 <svg class="details-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
                 </svg>
               </summary>
               <div class="source-body">
+                <p id="verify-note" class="verify-note">
+                  Тест офлайн до выдачи Accessibility: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (<code>.dmg</code>).
+                </p>
                 <div class="source-cmd-head">
                   <span id="source-os-label">macOS (Homebrew или сборка)</span>
                   <button id="copy-btn" class="copy-btn" type="button">Копировать</button>
@@ -2132,12 +2271,17 @@
         </div>
       </main>
 
-      <section class="compare-section wrap" aria-labelledby="compare-title">
-        <h2 id="compare-title" class="section-heading">Сравнение с Punto Switcher и Caramba Switcher</h2>
-        <p class="section-lead">
-          Честное сравнение по платформам, открытости кода, работе без интернета и защите от ложных срабатываний в коде.
-        </p>
+      <a class="fold-cue" href="#faq" aria-label="Перейти к сравнению и FAQ">
+        <span>Сравнение и FAQ</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </a>
+      </div>
 
+      <div class="below-fold">
+      <section class="compare-section wrap" aria-labelledby="compare-title">
+        <h2 id="compare-title" class="section-kicker">Сравнение с Punto Switcher и Caramba Switcher</h2>
         <div class="table-card">
           <div class="table-scroll">
             <table class="compare-table">
@@ -2155,62 +2299,41 @@
                   <td class="tool-name">Retype</td>
                   <td>Linux (Wayland и X11), macOS, Windows</td>
                   <td>Да (MIT, Rust)</td>
-                  <td>100% локально, 0 фоновых запросов по умолчанию</td>
+                  <td>100% локально, 0 фоновых запросов</td>
                   <td>Бесплатно</td>
                 </tr>
                 <tr>
                   <td class="tool-name">Punto Switcher</td>
-                  <td>Windows, macOS (устаревшие сборки)</td>
-                  <td>Нет (закрытый код)</td>
-                  <td>Непроверяемый бинарник, телеметрия Яндекса</td>
+                  <td>Windows, macOS</td>
+                  <td>Нет</td>
+                  <td>Закрытый бинарник, телеметрия</td>
                   <td>Бесплатно</td>
                 </tr>
                 <tr>
                   <td class="tool-name">Caramba Switcher</td>
                   <td>Windows, macOS</td>
-                  <td>Нет (закрытый код)</td>
-                  <td>Закрытый бинарник, нет поддержки Linux</td>
-                  <td>Платная подписка</td>
+                  <td>Нет</td>
+                  <td>Закрытый бинарник, нет Linux</td>
+                  <td>Подписка</td>
                 </tr>
               </tbody>
             </table>
           </div>
         </div>
-
-        <div class="privacy-grid" aria-label="Приватность по умолчанию">
-          <div class="privacy-card">
-            <h3>Ноль фоновых запросов по умолчанию</h3>
-            <p>
-              Вся работа нейросетей и словарей идёт локально на CPU. Нет аккаунтов, облака и скрытой телеметрии; даже проверку обновлений вы запускаете сами (<code>retype update --check</code>) или включаете явно (<code>retype updates on</code>).
-            </p>
-          </div>
-          <div class="privacy-card">
-            <h3>Клавиши не пишутся на диск</h3>
-            <p>
-              Обычный набор живёт только в коротком буфере в оперативной памяти. Отчёт об ошибке создаётся только по двойному нажатию <code>Right Ctrl</code> после офлайн-проверки на PII (или остаётся строго локальным с <code>retype reporting off</code>).
-            </p>
-          </div>
-          <div class="privacy-card">
-            <h3>Проверка офлайн до выдачи прав</h3>
-            <p>
-              Любой желающий может проверить код на GitHub и прогнать локальные модели без системных разрешений командой <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.
-            </p>
-          </div>
-        </div>
       </section>
 
-      <section class="faq-section wrap" aria-labelledby="faq-title">
-        <h2 id="faq-title" class="faq-heading">Частые вопросы</h2>
-        <div class="faq-list faq-grid">
+      <section class="faq-section wrap" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title" class="section-kicker">Частые вопросы</h2>
+        <div class="faq-list">
           <details class="faq-item">
             <summary>
-              <span>Отправляет ли Retype мой текст в интернет или облако?</span>
+              <span>Отправляет ли Retype мой текст в интернет?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Нет. Определение раскладки и исправление опечаток работают на 100% локально на вашем компьютере с нулём фоновых сетевых запросов и без телеметрии. Проверка обновлений по умолчанию отключена — она запускается только вручную (<code>retype update --check</code>) или по явному согласию (<code>retype updates on</code>). Отчёт об ошибке создаётся только по двойному нажатию <code>Right Ctrl</code> после строгой локальной проверки на личные данные и секреты, а <code>retype reporting off</code> оставляет отчёты строго локальными. Подробнее в <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              Нет. Всё работает 100% локально без фоновых запросов и телеметрии. Обновления проверяются только вручную (<code>retype update --check</code>) или по согласию (<code>retype updates on</code>). Отчёт создаётся только по двойному нажатию <code>Right Ctrl</code> после проверки на PII (или отключите через <code>retype reporting off</code>). Подробнее: <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
             </p>
           </details>
 
@@ -2222,62 +2345,127 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Retype полностью бесплатен и открыт под лицензией MIT: каждая строка кода на Rust доступна для аудита на GitHub. В отличие от Punto Switcher (закрытый код, нет Linux) и Caramba Switcher (платная подписка, нет Linux), Retype работает 100% офлайн, не собирает телеметрию, нативно поддерживает Linux (GNOME Wayland и X11 через <code>evdev</code> и <code>uinput</code>), macOS (Apple Silicon и Intel) и Windows, а также исправляет английские опечатки, не трогая код.
+              Бесплатный, открытый (MIT, Rust), 100% офлайн, поддерживает Linux (GNOME Wayland и X11), macOS и Windows, плюс чинит английские опечатки, не трогая код.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>Как работает автопереключение RU/EN и не будет ли ложных срабатываний?</span>
+              <span>Как работает автопереключение RU/EN?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Retype использует лёгкие локальные модели <code>CharGRU-LM</code> и частотные словари внутри нативного Rust-бинарника (~3 МБ, &lt;1 мс на слово). Переключение Английский/Русский (QWERTY/ЙЦУКЕН, включая <code>х</code>, <code>ъ</code>, <code>ж</code>, <code>э</code>, <code>б</code>, <code>ю</code>, <code>ё</code>) активируется автоматически только если в системе установлена русская раскладка. Оно исправляет <code>ghbdtn</code> &rarr; <code>привет</code>, <code>[jhjij</code> &rarr; <code>хорошо</code> и <code>руддщ</code> &rarr; <code>hello</code>, не трогая код (<code>camelCase</code>, <code>snake_case</code>), флаги CLI, URL и обычные слова.
+              Лёгкие локальные модели внутри ~3 МБ Rust-бинарника (&lt;1 мс на слово) исправляют <code>ghbdtn</code> &rarr; <code>привет</code>, <code>[jhjij</code> &rarr; <code>хорошо</code> и <code>руддщ</code> &rarr; <code>hello</code>, не трогая код (<code>camelCase</code>, <code>snake_case</code>), флаги CLI и URL.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>На каких системах и раскладках работает Retype?</span>
+              <span>Какие системы и раскладки поддерживаются?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              На Linux (пакет <code>.deb</code> для Ubuntu/Debian или однострочная установка для любого дистрибутива; GNOME Wayland и X11), macOS (установщик <code>.dmg</code> для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик <code>Setup.exe</code> 64-bit без прав администратора или портативный <code>.zip</code>). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: <strong>Russian</strong> или <strong>Russian - PC</strong>, не фонетическая).
+              Linux (<code>.deb</code> или скрипт для любого дистрибутива; Wayland и X11), macOS (<code>.dmg</code> и Homebrew Cask) и Windows (<code>Setup.exe</code> без прав админа). Стандартная раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC).
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>Как поставить на паузу, добавить исключение или отключить часть функций?</span>
+              <span>Как поставить на паузу или добавить слово в исключения?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Дважды нажмите <code>Right Shift</code> (или используйте значок в трее / строке меню), чтобы мгновенно поставить Retype на паузу или возобновить работу. Команда <code>retype ignore &lt;слово&gt;</code> навсегда добавит слово в список исключений, а <code>retype typos off</code> и <code>retype switching off</code> позволяют независимо включать или отключать опечатки и смену раскладки.
+              Двойной <code>Right Shift</code> (или значок в трее) ставит на паузу. <code>retype ignore &lt;слово&gt;</code> добавляет исключение, а <code>retype typos off</code> / <code>retype switching off</code> отключают модули раздельно.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>Почему macOS или Windows показывают предупреждение при первом запуске?</span>
+              <span>Почему при первом запуске появляется предупреждение?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Ранние готовые сборки ещё не подписаны платными сертификатами разработчика Apple и Microsoft. В Windows нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>. В macOS разрешите запуск в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr /Applications/Retype.app</code>) и выдайте разрешение Универсальный доступ (Accessibility). Также вы всегда можете собрать Retype из исходного кода на GitHub.
+              Ранние сборки ещё не подписаны платными сертификатами Apple и Microsoft. В Windows нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>. В macOS разрешите запуск в <strong>Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr /Applications/Retype.app</code>) и выдайте Accessibility.
             </p>
           </details>
         </div>
       </section>
 
+      <section class="sponsors-section wrap" aria-labelledby="sponsors-title">
+        <h2 id="sponsors-title" class="section-kicker">При поддержке</h2>
+        <div class="sponsors-grid">
+          <a
+            class="sponsor-card sponsor-intro"
+            href="https://heyintro.me?utm_source=retype&amp;utm_medium=sponsor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <div class="sponsor-top">
+              <span class="sponsor-title-row">
+                <span class="sponsor-dot" aria-hidden="true"></span>
+                <span class="sponsor-name">Intro</span>
+              </span>
+              <svg class="sponsor-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </div>
+            <p class="sponsor-desc">Нетворкинг в израильском хай-теке и индустрии</p>
+            <span class="sponsor-domain mono">heyintro.me</span>
+          </a>
+
+          <a
+            class="sponsor-card sponsor-mentat"
+            href="https://prompt2bot.com/mentat?utm_source=retype&amp;utm_medium=sponsor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <div class="sponsor-top">
+              <span class="sponsor-title-row">
+                <span class="sponsor-dot" aria-hidden="true"></span>
+                <span class="sponsor-name">Mentat</span>
+              </span>
+              <svg class="sponsor-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </div>
+            <p class="sponsor-desc">Лучший личный ассистент в WhatsApp</p>
+            <span class="sponsor-domain mono">prompt2bot.com/mentat</span>
+          </a>
+
+          <a
+            class="sponsor-card sponsor-supergreen"
+            href="https://supergreen.cc?utm_source=retype&amp;utm_medium=sponsor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <div class="sponsor-top">
+              <span class="sponsor-title-row">
+                <span class="sponsor-dot" aria-hidden="true"></span>
+                <span class="sponsor-name">Supergreen</span>
+              </span>
+              <svg class="sponsor-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </div>
+            <p class="sponsor-desc">Интеграция WhatsApp и соцсетей</p>
+            <span class="sponsor-domain mono">supergreen.cc</span>
+          </a>
+        </div>
+      </section>
+
       <footer class="wrap">
-        <span>Открытый код MIT · Rust (&lt;1 мс) · 100% офлайн · Right Shift ×2 для паузы · Linux, macOS и Windows</span>
+        <span>Открытый код MIT · 100% офлайн · Linux, macOS и Windows</span>
         <div class="footer-links">
           <a href="/alternatives/">Alternatives</a>
           <a href="/linux/">Linux</a>
@@ -2300,10 +2488,11 @@
             target="_blank"
             rel="noopener noreferrer"
           >
-            github.com/uriva/retype
+            GitHub
           </a>
         </div>
       </footer>
+      </div>
     </div>
 
     <script src="/demo-engine.js"></script>
@@ -2436,11 +2625,11 @@
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           quickCmdLabel: "Установка через Homebrew",
           firstOpenHtml:
-            'Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте разрешение Accessibility.',
+            'Неподписанная сборка: нажмите <strong>Всё равно открыть</strong> в <strong>Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте Accessibility.',
           firstOpenFallbackHtml:
-            "Распакуйте архив и запустите <code>./retype run</code>. Если macOS заблокирует первый запуск, разрешите его в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr ./retype</code>) и выдайте разрешение Accessibility.",
+            "Неподписанная сборка: разрешите в <strong>Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr ./retype</code>) и выдайте Accessibility.",
           verifyHtml:
-            'Хотите проверить офлайн до выдачи Accessibility? Выполните <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (при установке через Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (из <code>.dmg</code>).',
+            'Тест офлайн до выдачи Accessibility: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (<code>.dmg</code>).',
           cmd: "brew tap uriva/retype https://github.com/uriva/retype\nbrew install --cask retype",
           note: "Нативный бинарник Rust (CoreGraphics + Carbon TIS). Используйте стандартную русскую раскладку (Russian или Russian - PC, не фонетическую). Выдайте разрешение Универсальный доступ (Accessibility).",
           update: "brew upgrade --cask retype",
@@ -2462,11 +2651,11 @@
             },
           ],
           firstOpenHtml:
-            'Запустите установщик двойным кликом — права администратора и терминал не нужны (есть автозапуск с Windows). Если SmartScreen покажет предупреждение для неподписанного релиза, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
+            'Неподписанная сборка, права админа не нужны. Если появится SmartScreen, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
           firstOpenFallbackHtml:
-            'Распакуйте архив и запустите <code>retype.exe run</code> (права администратора не нужны). Если SmartScreen покажет предупреждение, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
+            'Распакуйте и запустите <code>retype.exe run</code>. Если появится SmartScreen, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
           verifyHtml:
-            'Хотите проверить офлайн? Выполните <code>retype.exe test --layouts us,ru "ghbdtn [jhjij"</code>.',
+            'Тест офлайн: <code>retype.exe test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
           note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора.",
           update: "cd retype && .\\target\\release\\retype.exe update",
@@ -2494,9 +2683,9 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'Установите пакет <code>.deb</code> в Ubuntu / Debian или выполните команду в одну строку на любом дистрибутиве Linux. Автоматически настроит бинарник, правило udev и пользовательский сервис systemd для GNOME Wayland и X11 без перезагрузки. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Смотреть скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Ручной .tar.gz</a>.',
+            'GNOME Wayland и X11, запускается через systemd. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz</a>',
           verifyHtml:
-            'Хотите проверить офлайн? Выполните <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
+            'Тест офлайн: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
           note: "Сборка из исходников (требуется Rust / Cargo). Нативный бинарник (evdev + uinput + GNOME/IBus/XKB), работает на Wayland и X11 без перезагрузки.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",

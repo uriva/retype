@@ -239,7 +239,19 @@
         min-height: 100svh;
         display: flex;
         flex-direction: column;
-        justify-content: space-between;
+      }
+
+      .above-fold {
+        display: flex;
+        flex-direction: column;
+      }
+
+      .below-fold {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .fold-cue {
+        display: none;
       }
 
       .wrap {
@@ -556,13 +568,19 @@
       /* Demo card */
       .card {
         border: 1px solid var(--border);
-        border-radius: 1rem;
+        border-radius: 0.9rem;
         overflow: hidden;
         background: var(--surface);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+      }
+
+      html.dark .card,
+      html.dark .install-card {
+        box-shadow: none;
       }
 
       .card-head {
-        padding: 0.58rem 1rem;
+        padding: 0.55rem 0.95rem;
         border-bottom: 1px solid var(--border-subtle);
         display: flex;
         align-items: center;
@@ -582,18 +600,22 @@
         align-items: center;
         justify-content: center;
         min-width: 2.1rem;
-        padding: 0.15rem 0.45rem;
+        padding: 0.14rem 0.46rem;
         border-radius: 9999px;
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        border: 1px solid var(--border);
+        background: var(--pill-subtle-bg);
+        color: var(--heading);
         font-size: 0.6875rem;
-        font-weight: 500;
+        font-weight: 600;
         letter-spacing: 0.03em;
-        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease;
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), background 0.18s ease, color 0.18s ease;
       }
 
       .layout-pill.flash {
-        transform: scale(1.12);
+        transform: scale(1.1);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        border-color: var(--invert-bg);
       }
 
       .head-status {
@@ -610,10 +632,9 @@
         display: inline-flex;
         align-items: center;
         gap: 0.15rem;
-        padding: 0.15rem;
-        border: 1px solid var(--border);
+        padding: 0.14rem;
         border-radius: 7px;
-        background: var(--surface);
+        background: var(--pill-subtle-bg);
       }
 
       .demo-mode-btn {
@@ -623,10 +644,10 @@
         font-family: inherit;
         font-size: 0.7rem;
         font-weight: 500;
-        padding: 0.18rem 0.48rem;
+        padding: 0.18rem 0.5rem;
         border-radius: 5px;
         cursor: pointer;
-        transition: color 0.15s ease, background 0.15s ease;
+        transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
       }
 
       .demo-mode-btn:hover {
@@ -634,18 +655,25 @@
       }
 
       .demo-mode-btn.active {
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        background: var(--surface);
+        color: var(--heading);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      html.dark .demo-mode-btn.active,
+      html.dark .demo-view-btn.active {
+        background: #262626;
+        box-shadow: none;
       }
 
       .demo-view-toggle {
         display: inline-flex;
         align-items: center;
         gap: 0.15rem;
-        padding: 0.16rem;
-        border: 1px solid var(--border);
+        padding: 0.15rem;
         border-radius: 9999px;
-        background: var(--surface-subtle);
+        background: var(--pill-subtle-bg);
       }
 
       .demo-view-btn {
@@ -655,15 +683,14 @@
         font-family: inherit;
         font-size: 0.71rem;
         font-weight: 500;
-        padding: 0.2rem 0.62rem;
+        padding: 0.19rem 0.62rem;
         border-radius: 9999px;
         cursor: pointer;
-        transition: color 0.15s ease, background 0.15s ease;
+        transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
       }
 
       .demo-view-btn[data-view="try"]:not(.active) {
-        color: var(--text);
-        font-weight: 600;
+        color: var(--text-sub);
       }
 
       .demo-view-btn:hover {
@@ -671,8 +698,10 @@
       }
 
       .demo-view-btn.active {
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        background: var(--surface);
+        color: var(--heading);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
       }
 
       .watch-try-cta {
@@ -680,13 +709,13 @@
         align-items: center;
         justify-content: space-between;
         flex-wrap: wrap;
-        gap: 0.4rem;
-        padding-top: 0.15rem;
+        gap: 0.35rem;
+        padding-top: 0.1rem;
       }
 
       .watch-try-label {
-        font-size: 0.72rem;
-        color: var(--text-muted);
+        font-size: 0.7rem;
+        color: var(--text-faint);
         font-weight: 500;
       }
 
@@ -694,17 +723,17 @@
         display: flex;
         align-items: center;
         flex-wrap: wrap;
-        gap: 0.35rem;
+        gap: 0.3rem;
       }
 
       .watch-try-pill {
         border: 1px solid var(--border);
-        background: var(--surface-subtle);
+        background: var(--surface);
         color: var(--text-sub);
         font-family: inherit;
-        font-size: 0.7rem;
+        font-size: 0.69rem;
         font-weight: 500;
-        padding: 0.2rem 0.52rem;
+        padding: 0.17rem 0.5rem;
         border-radius: 9999px;
         cursor: pointer;
         transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
@@ -718,26 +747,26 @@
 
       .watch-try-pill code {
         font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
-        font-size: 0.67rem;
+        font-size: 0.66rem;
         color: var(--text-code);
       }
 
       .watch-try-open {
-        border: 1px solid var(--invert-bg);
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        border: 1px solid var(--border);
+        background: var(--pill-subtle-bg);
+        color: var(--heading);
         font-family: inherit;
-        font-size: 0.7rem;
+        font-size: 0.69rem;
         font-weight: 500;
-        padding: 0.2rem 0.6rem;
+        padding: 0.17rem 0.56rem;
         border-radius: 9999px;
         cursor: pointer;
-        transition: background 0.15s ease, border-color 0.15s ease;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       }
 
       .watch-try-open:hover {
-        background: var(--invert-bg-hover);
-        border-color: var(--invert-bg-hover);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
       }
 
       .demo-subbar {
@@ -966,9 +995,10 @@
       /* Install block */
       .install-card {
         border: 1px solid var(--border);
-        border-radius: 1rem;
+        border-radius: 0.9rem;
         overflow: hidden;
         background: var(--surface);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
         transition: border-color 0.25s ease, box-shadow 0.25s ease;
       }
 
@@ -988,7 +1018,7 @@
 
       .tab-group {
         display: inline-flex;
-        gap: 0.25rem;
+        gap: 0.2rem;
       }
 
       .os-tab {
@@ -1009,8 +1039,9 @@
       }
 
       .os-tab.active {
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        background: var(--pill-subtle-bg);
+        color: var(--heading);
+        font-weight: 600;
       }
 
       .version-pill {
@@ -1153,21 +1184,22 @@
 
       .quick-copy-btn {
         flex-shrink: 0;
-        border: 1px solid var(--invert-bg);
-        background: var(--invert-bg);
-        color: var(--invert-text);
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
         font-family: inherit;
-        font-size: 0.75rem;
+        font-size: 0.74rem;
         font-weight: 500;
-        padding: 0.42rem 0.78rem;
+        padding: 0.36rem 0.72rem;
         border-radius: 8px;
         cursor: pointer;
-        transition: background 0.15s ease, border-color 0.15s ease;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
       }
 
       .quick-copy-btn:hover {
-        background: var(--invert-bg-hover);
-        border-color: var(--invert-bg-hover);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
       }
 
       .post-dl-banner[hidden],
@@ -1342,9 +1374,12 @@
 
       .verify-note {
         margin: 0;
+        padding: 0.55rem 1rem 0.65rem;
+        border-top: 1px solid var(--border-subtle);
         font-size: 0.72rem;
-        line-height: 1.48;
+        line-height: 1.5;
         color: var(--text-muted);
+        background: var(--surface-subtle);
       }
 
       .verify-note[hidden] {
@@ -1523,29 +1558,27 @@
         background: var(--pill-subtle-bg);
       }
 
-      /* FAQ section */
+      /* FAQ section (below the fold) */
       .faq-section {
-        padding-top: 0.5rem;
-        padding-bottom: 2.25rem;
+        padding-top: 3rem;
+        padding-bottom: 2.5rem;
       }
 
-      .faq-heading {
-        margin: 0 0 0.85rem;
-        font-size: 1.05rem;
+      .section-kicker {
+        margin: 0 0 1rem;
+        font-size: 0.74rem;
         font-weight: 600;
-        color: var(--heading);
-        letter-spacing: -0.015em;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-muted);
       }
 
       .faq-list {
-        border: 1px solid var(--border);
-        border-radius: 1rem;
-        overflow: hidden;
-        background: var(--surface);
+        border-top: 1px solid var(--border);
       }
 
-      .faq-item + .faq-item {
-        border-top: 1px solid var(--border-subtle);
+      .faq-item {
+        border-bottom: 1px solid var(--border);
       }
 
       .faq-item > summary {
@@ -1554,12 +1587,12 @@
         align-items: center;
         justify-content: space-between;
         gap: 0.75rem;
-        padding: 0.88rem 1.05rem;
-        font-size: 0.86rem;
+        padding: 0.92rem 0.15rem;
+        font-size: 0.88rem;
         font-weight: 500;
         color: var(--heading);
         cursor: pointer;
-        transition: background 0.15s ease;
+        transition: color 0.15s ease;
       }
 
       .faq-item > summary::-webkit-details-marker {
@@ -1567,7 +1600,7 @@
       }
 
       .faq-item > summary:hover {
-        background: var(--surface-hover);
+        color: var(--text-sub);
       }
 
       .faq-chevron {
@@ -1583,10 +1616,11 @@
 
       .faq-answer {
         margin: 0;
-        padding: 0 1.05rem 0.95rem;
-        font-size: 0.82rem;
+        padding: 0 0.15rem 1rem;
+        font-size: 0.83rem;
         line-height: 1.62;
         color: var(--text-sub);
+        max-width: 44rem;
       }
 
       .faq-answer code {
@@ -1604,58 +1638,159 @@
         text-underline-offset: 2px;
       }
 
-      .promo-wrap {
-        padding-bottom: 0.95rem;
+      /* Sponsored by section (below the fold) */
+      .sponsors-section {
+        padding-top: 0.5rem;
+        padding-bottom: 2.5rem;
       }
 
-      .promo-bar {
+      .sponsors-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.75rem;
+      }
+
+      .sponsor-card {
+        display: flex;
+        flex-direction: column;
+        justify-content: space-between;
+        gap: 0.55rem;
+        padding: 0.95rem 1.05rem;
+        border-radius: 0.9rem;
+        border: 1px solid var(--sp-border);
+        background: var(--sp-bg);
+        text-decoration: none;
+        color: var(--text);
+        transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), border-color 0.18s ease, box-shadow 0.18s ease;
+      }
+
+      .sponsor-card:hover {
+        transform: translateY(-2px);
+        border-color: var(--sp-border-hover);
+        box-shadow: 0 6px 20px var(--sp-shadow);
+      }
+
+      .sponsor-top {
         display: flex;
         align-items: center;
         justify-content: space-between;
-        gap: 0.55rem 1rem;
-        flex-wrap: wrap;
-        padding: 0.65rem 0.95rem;
-        border: 1px solid var(--border);
-        border-radius: 10px;
-        background: var(--surface-subtle);
-        color: var(--text-sub);
-        text-decoration: none;
-        font-size: 0.8125rem;
-        line-height: 1.45;
-        transition: border-color 0.15s ease, background 0.15s ease;
+        gap: 0.5rem;
       }
 
-      .promo-bar:hover {
-        border-color: var(--border-hover);
-        background: var(--pill-subtle-bg);
-      }
-
-      .promo-copy strong {
-        color: var(--heading);
-        font-weight: 500;
-      }
-
-      .promo-cta {
+      .sponsor-title-row {
         display: inline-flex;
         align-items: center;
-        gap: 0.3rem;
-        color: var(--heading);
-        font-size: 0.76rem;
-        font-weight: 500;
-        white-space: nowrap;
+        gap: 0.45rem;
+        min-width: 0;
+      }
+
+      .sponsor-dot {
+        width: 0.52rem;
+        height: 0.52rem;
+        border-radius: 9999px;
+        background: var(--sp-accent);
         flex-shrink: 0;
       }
 
-      .promo-cta svg {
-        transition: transform 0.15s ease;
+      .sponsor-name {
+        font-size: 0.88rem;
+        font-weight: 600;
+        color: var(--heading);
+        letter-spacing: -0.01em;
       }
 
-      .promo-bar:hover .promo-cta svg {
-        transform: translate(1.5px, -1.5px);
+      .sponsor-arrow {
+        color: var(--sp-accent);
+        flex-shrink: 0;
+        transition: transform 0.16s ease;
+      }
+
+      .sponsor-card:hover .sponsor-arrow {
+        transform: translate(2px, -2px);
+      }
+
+      .sponsor-desc {
+        margin: 0;
+        font-size: 0.8rem;
+        line-height: 1.45;
+        color: var(--text-sub);
+      }
+
+      .sponsor-domain {
+        display: inline-flex;
+        align-self: flex-start;
+        padding: 0.14rem 0.48rem;
+        border-radius: 9999px;
+        background: var(--sp-pill-bg);
+        color: var(--sp-pill-text);
+        font-size: 0.69rem;
+        font-weight: 500;
+      }
+
+      .sponsor-intro {
+        --sp-bg: linear-gradient(145deg, #fffbeb 0%, #fef3c7 100%);
+        --sp-border: #fde68a;
+        --sp-border-hover: #f59e0b;
+        --sp-accent: #d97706;
+        --sp-pill-bg: rgba(217, 119, 6, 0.12);
+        --sp-pill-text: #92400e;
+        --sp-shadow: rgba(217, 119, 6, 0.12);
+      }
+
+      .sponsor-mentat {
+        --sp-bg: linear-gradient(145deg, #eff6ff 0%, #dbeafe 100%);
+        --sp-border: #bfdbfe;
+        --sp-border-hover: #3b82f6;
+        --sp-accent: #2563eb;
+        --sp-pill-bg: rgba(37, 99, 235, 0.11);
+        --sp-pill-text: #1e40af;
+        --sp-shadow: rgba(37, 99, 235, 0.12);
+      }
+
+      .sponsor-supergreen {
+        --sp-bg: linear-gradient(145deg, #f0fdf4 0%, #dcfce7 100%);
+        --sp-border: #bbf7d0;
+        --sp-border-hover: #16a34a;
+        --sp-accent: #15803d;
+        --sp-pill-bg: rgba(21, 128, 61, 0.11);
+        --sp-pill-text: #166534;
+        --sp-shadow: rgba(21, 128, 61, 0.12);
+      }
+
+      html.dark .sponsor-intro {
+        --sp-bg: linear-gradient(145deg, rgba(245, 158, 11, 0.13) 0%, rgba(217, 119, 6, 0.05) 100%);
+        --sp-border: rgba(245, 158, 11, 0.28);
+        --sp-border-hover: rgba(251, 191, 36, 0.55);
+        --sp-accent: #fbbf24;
+        --sp-pill-bg: rgba(245, 158, 11, 0.16);
+        --sp-pill-text: #fcd34d;
+        --sp-shadow: rgba(0, 0, 0, 0.32);
+      }
+
+      html.dark .sponsor-mentat {
+        --sp-bg: linear-gradient(145deg, rgba(59, 130, 246, 0.14) 0%, rgba(37, 99, 235, 0.05) 100%);
+        --sp-border: rgba(59, 130, 246, 0.28);
+        --sp-border-hover: rgba(96, 165, 250, 0.55);
+        --sp-accent: #60a5fa;
+        --sp-pill-bg: rgba(59, 130, 246, 0.16);
+        --sp-pill-text: #93c5fd;
+        --sp-shadow: rgba(0, 0, 0, 0.32);
+      }
+
+      html.dark .sponsor-supergreen {
+        --sp-bg: linear-gradient(145deg, rgba(34, 197, 94, 0.13) 0%, rgba(21, 128, 61, 0.05) 100%);
+        --sp-border: rgba(34, 197, 94, 0.28);
+        --sp-border-hover: rgba(74, 222, 128, 0.55);
+        --sp-accent: #4ade80;
+        --sp-pill-bg: rgba(34, 197, 94, 0.16);
+        --sp-pill-text: #86efac;
+        --sp-shadow: rgba(0, 0, 0, 0.32);
       }
 
       footer.wrap {
-        padding-bottom: 1.5rem;
+        padding-top: 1.25rem;
+        padding-bottom: 1.75rem;
+        border-top: 1px solid var(--border-subtle);
         font-size: 0.74rem;
         color: var(--text-faint);
         display: flex;
@@ -1682,7 +1817,7 @@
         color: var(--footer-link-hover);
       }
 
-      /* Large desktop screens: balanced 2-column viewport-fit stage with zero scroll */
+      /* Large desktop screens: balanced 2-column viewport-fit stage with FAQ & sponsors below the fold */
       @media (min-width: 960px) {
         .wrap {
           max-width: 66rem;
@@ -1690,29 +1825,52 @@
           padding-right: 2.25rem;
         }
 
+        .above-fold {
+          min-height: 100vh;
+          min-height: 100svh;
+        }
+
         header.wrap {
-          padding-top: 1.75rem;
+          padding-top: 1.65rem;
         }
 
         main.wrap {
-          padding-top: clamp(2rem, 9vh, 6.5rem);
-          padding-bottom: 2.75rem;
+          flex: 1;
+          padding-top: 1.75rem;
+          padding-bottom: 1.5rem;
           display: grid;
-          grid-template-columns: minmax(0, 1.04fr) minmax(0, 1fr);
-          column-gap: clamp(2.25rem, 4.5vw, 4.25rem);
+          grid-template-columns: minmax(0, 1.02fr) minmax(0, 1fr);
+          column-gap: clamp(2.5rem, 5vw, 4.5rem);
+          align-content: center;
           align-items: start;
+        }
+
+        .fold-cue {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          gap: 0.35rem;
+          padding-bottom: 1.1rem;
+          font-size: 0.72rem;
+          color: var(--text-faint);
+          text-decoration: none;
+          transition: color 0.15s ease;
+        }
+
+        .fold-cue:hover {
+          color: var(--text-sub);
         }
 
         .col-left {
           display: flex;
           flex-direction: column;
-          gap: 1.65rem;
+          gap: 1.5rem;
         }
 
         .col-right {
           display: flex;
           flex-direction: column;
-          gap: 1rem;
+          gap: 0.9rem;
         }
 
         .hero,
@@ -1723,65 +1881,48 @@
         }
 
         h1 {
-          font-size: clamp(2.35rem, 3.6vw, 3rem);
+          font-size: clamp(2.2rem, 3.2vw, 2.75rem);
         }
 
         .sub {
           font-size: 0.97rem;
-          max-width: 30rem;
+          max-width: 28rem;
         }
 
-        .faq-grid {
-          display: grid;
-          grid-template-columns: repeat(2, minmax(0, 1fr));
-          gap: 0.75rem;
+        .faq-section {
+          padding-top: 3.75rem;
+          padding-bottom: 3rem;
         }
 
-        .faq-list {
-          border: 0;
-          border-radius: 0;
-          background: transparent;
-          overflow: visible;
-        }
-
-        .faq-item {
-          border: 1px solid var(--border);
-          border-radius: 0.9rem;
-          background: var(--surface);
-          overflow: hidden;
-        }
-
-        .faq-item + .faq-item {
-          border-top: 1px solid var(--border);
+        .sponsors-grid {
+          grid-template-columns: repeat(3, minmax(0, 1fr));
+          gap: 0.9rem;
         }
 
         footer.wrap {
-          padding-bottom: 1.65rem;
+          padding-bottom: 2rem;
         }
       }
 
       @media (min-width: 960px) and (max-height: 760px) {
         header.wrap {
-          padding-top: 1.25rem;
+          padding-top: 1.2rem;
         }
 
         main.wrap {
-          padding-top: clamp(1rem, 4vh, 2.25rem);
+          padding-top: 1rem;
           padding-bottom: 0.75rem;
         }
 
-        .promo-wrap {
-          padding-bottom: 0.65rem;
-        }
-
-        footer.wrap {
-          padding-bottom: 1.15rem;
+        .fold-cue {
+          padding-bottom: 0.75rem;
         }
       }
     </style>
   </head>
   <body>
     <div class="page">
+      <div class="above-fold">
       <header class="wrap">
         <a class="brand" href="/">
           <img class="brand-mark" src="/favicon.svg" alt="retype" />
@@ -1845,7 +1986,7 @@
           <section class="hero">
             <h1>Fix typos and wrong layouts automatically.</h1>
             <p class="sub">
-              100% local desktop autocorrect for Linux, macOS, and Windows. A ~3 MB native Rust binary with sub-millisecond inference (&lt;1ms per word) that fixes typos in context while leaving slang and code untouched, and automatically switches English/Hebrew or English/Russian when those keyboard layouts are installed.
+              Local desktop autocorrect for Linux, macOS, and Windows. Fixes typos in context and switches English, Hebrew, or Russian layouts on the fly.
             </p>
             <div class="actions">
               <a
@@ -1877,28 +2018,28 @@
           <section class="highlights" aria-label="Highlights">
             <div class="feat-grid">
               <button class="feat-chip" type="button" data-feat="typos" aria-expanded="false" aria-controls="feat-panel">
-                <span>Zero-FP autocorrect</span>
+                <span>Smart autocorrect</span>
                 <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 5v14" />
                   <path d="M5 12h14" />
                 </svg>
               </button>
               <button class="feat-chip" type="button" data-feat="midword" aria-expanded="false" aria-controls="feat-panel">
-                <span>EN ↔ HE &amp; EN ↔ RU</span>
+                <span>EN ↔ HE &amp; RU</span>
                 <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 5v14" />
                   <path d="M5 12h14" />
                 </svg>
               </button>
               <button class="feat-chip" type="button" data-feat="privacy" aria-expanded="false" aria-controls="feat-panel">
-                <span>100% local &amp; auditable</span>
+                <span>100% local</span>
                 <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 5v14" />
                   <path d="M5 12h14" />
                 </svg>
               </button>
               <button class="feat-chip" type="button" data-feat="taskbar" aria-expanded="false" aria-controls="feat-panel">
-                <span>Shortcuts &amp; quick pause</span>
+                <span>Quick pause</span>
                 <svg class="feat-chip-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 5v14" />
                   <path d="M5 12h14" />
@@ -1950,16 +2091,16 @@
                 </div>
 
                 <div class="watch-try-cta" aria-label="Interactive sandbox shortcuts">
-                  <span class="watch-try-label">Try it yourself:</span>
+                  <span class="watch-try-label">Try:</span>
                   <div class="watch-try-actions">
                     <button class="watch-try-pill" type="button" data-watch-sample="akuo "><code>akuo</code> &rarr; שלום</button>
                     <button class="watch-try-pill" type="button" data-watch-sample="ghbdtn "><code>ghbdtn</code> &rarr; привет</button>
-                    <button id="watch-open-try-btn" class="watch-try-open" type="button">Open sandbox &rarr;</button>
+                    <button id="watch-open-try-btn" class="watch-try-open" type="button">Sandbox &rarr;</button>
                   </div>
                 </div>
 
                 <div class="trace-bar mono">
-                  <span id="trace-event" class="trace-event">Rust · CharGRU-LM · TypoMLP · ContextGRU-LM · &lt;1ms · 100% local</span>
+                  <span id="trace-event" class="trace-event">Local Rust · &lt;1ms · offline</span>
                   <span id="trace-badge" class="trace-pill" style="display: none"></span>
                 </div>
               </div>
@@ -2091,10 +2232,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then allow Accessibility.
-                </p>
-                <p id="verify-note" class="verify-note">
-                  Want to test offline before granting Accessibility permission? Run <code>retype test "definately wroks teh akuo"</code> (with Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (from the <code>.dmg</code>).
+                  Unsigned build: click <strong>Allow Anyway</strong> in <strong>Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then grant Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>MIT open source</span>
@@ -2104,7 +2242,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Security &amp; privacy
+                    Security
                   </a>
                   <span aria-hidden="true">&middot;</span>
                   <a
@@ -2112,7 +2250,7 @@
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    Source code
+                    Source
                   </a>
                 </div>
               </div>
@@ -2120,12 +2258,15 @@
 
             <details id="source-details" class="source-details">
               <summary class="details-toggle">
-                <span>Install from source / terminal</span>
+                <span>CLI, offline test &amp; build from source</span>
                 <svg class="details-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="m6 9 6 6 6-6" />
                 </svg>
               </summary>
               <div class="source-body">
+                <p id="verify-note" class="verify-note">
+                  Test offline before Accessibility: <code>retype test "definately wroks teh akuo"</code> (Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (<code>.dmg</code>).
+                </p>
                 <div class="source-cmd-head">
                   <span id="source-os-label">macOS (Terminal)</span>
                   <button id="copy-btn" class="copy-btn" type="button">Copy</button>
@@ -2152,106 +2293,159 @@
         </div>
       </main>
 
-      <section class="faq-section wrap" aria-labelledby="faq-title">
-        <h2 id="faq-title" class="faq-heading">Frequently asked questions</h2>
-        <div class="faq-list faq-grid">
+      <a class="fold-cue" href="#faq" aria-label="Scroll to FAQ and sponsors">
+        <span>FAQ</span>
+        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </a>
+      </div>
+
+      <div class="below-fold">
+      <section class="faq-section wrap" id="faq" aria-labelledby="faq-title">
+        <h2 id="faq-title" class="section-kicker">FAQ</h2>
+        <div class="faq-list">
           <details class="faq-item">
             <summary>
-              <span>How does Retype fix wrong English/Hebrew and English/Russian keyboard layouts automatically?</span>
+              <span>How does automatic layout switching work?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Retype runs small local neural models (<code>CharGRU-LM</code>, <code>TypoMLP</code>, and <code>ContextGRU-LM</code>) inside a ~3 MB native Rust binary with under 1ms inference per word. Hebrew and Russian layout switching activate automatically only when those keyboard layouts are installed on your computer. When you start typing Hebrew or Russian on an English layout (like <code>akuo</code> or <code>ghbdtn</code>) or English on a Hebrew/Russian layout (like <code>יקךךם</code> or <code>руддщ</code>), Retype detects the mismatch, switches your OS keyboard layout, and replays the exact physical keystrokes (<code>שלום</code>, <code>привет</code>, or <code>hello</code>) without pressing Alt+Shift.
+              Small local neural models inside a ~3 MB Rust binary (&lt;1ms per word) watch your typing. Hebrew and Russian switching activate only if those layouts are installed. Type <code>akuo</code>, <code>ghbdtn</code>, or <code>יקךךם</code> and Retype flips the OS layout and replays <code>שלום</code>, <code>привет</code>, or <code>hello</code> without Alt+Shift.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>Does Retype send my keystrokes to the cloud?</span>
+              <span>Does Retype send keystrokes to the cloud?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              No. Normal typing, layout switching, and autocorrect run 100% locally and offline on your computer with zero background network calls or telemetry. Update checks are off by default (manual via <code>retype update --check</code> or opt-in via <code>retype updates on</code>). Recent keystrokes stay only in a short in-memory buffer and are never written to disk unless you explicitly double-tap <code>Right Ctrl</code> to report a missed fix&mdash;which first runs strict offline PII checks and can be disabled completely with <code>retype reporting off</code>. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              No. Everything runs 100% locally and offline with zero telemetry or background calls. Update checks are off by default (<code>retype update --check</code> or <code>retype updates on</code>). Keystrokes stay in a short memory buffer and only leave if you double-tap <code>Right Ctrl</code> to report a missed fix (with offline PII checks, or disable via <code>retype reporting off</code>). See <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>How is Retype different from Punto Switcher, Caramba Switcher, Kavanati, or Unfumble?</span>
+              <span>How is it different from Punto Switcher, Caramba, Kavanati, or Unfumble?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Retype is free, MIT open-source (every line is auditable on GitHub), runs 100% offline locally on your machine, includes contextual English typo autocorrect alongside automatic English/Hebrew and English/Russian layout switching, and supports Linux (including Ubuntu and GNOME Wayland), macOS (Apple Silicon and Intel), and Windows.
+              Free, MIT open-source, 100% offline, and works on Linux (including GNOME Wayland), macOS, and Windows. Handles English typo autocorrect alongside EN/HE and EN/RU layout switching. <a href="/alternatives/">Full comparison</a>.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>Does it work for English-only autocorrect without Hebrew or Russian?</span>
+              <span>Does it work for English only?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Yes. If you only have an English keyboard layout installed, Retype works out of the box as a local desktop autocorrect that fixes keyboard swaps (<code>wroks</code> &rarr; <code>works</code>), spelling slips (<code>definately</code> &rarr; <code>definitely</code>), missing spaces, and real-word context errors (<code>where ware you</code> &rarr; <code>where are you</code>) while leaving slang, URLs, and code untouched. You can also toggle layout switching (<code>retype switching off</code>) or typo fixes (<code>retype typos off</code>) independently.
+              Yes. With English alone, it fixes swaps (<code>wroks</code> &rarr; <code>works</code>), spelling slips (<code>definately</code> &rarr; <code>definitely</code>), missing spaces, and context errors (<code>where ware you</code> &rarr; <code>where are you</code>) while leaving code and URLs alone. Toggle modules anytime with <code>retype switching off</code> or <code>retype typos off</code>.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>How do I undo a fix, pause Retype, or report a missed typo?</span>
+              <span>How do I pause, ignore a word, or report a miss?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Double-tap <code>Right Shift</code> anytime (or click the system tray / menu bar icon) to pause or resume Retype, and run <code>retype ignore &lt;word&gt;</code> to permanently skip any specific word. If Retype misses a typo or makes an unwanted change, double-tap <code>Right Ctrl</code> to capture a local diagnostic snapshot (with offline PII checks before any optional upload, or keep reports local-only with <code>retype reporting off</code>).
+              Double-tap <code>Right Shift</code> (or click the tray icon) to pause or resume. Run <code>retype ignore &lt;word&gt;</code> to skip a word permanently. Double-tap <code>Right Ctrl</code> to log a missed fix.
             </p>
           </details>
 
           <details class="faq-item">
             <summary>
-              <span>Why does macOS or Windows show a security warning on first open?</span>
+              <span>Why is there a security warning on first open?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Early prebuilt releases are not yet signed with paid Apple or Microsoft developer certificates. On Windows, click <strong>More info &rarr; Run anyway</strong>. On macOS, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>) and grant Accessibility permission. Because Retype is open-source, you can also build it directly from source on GitHub.
+              Prebuilt releases aren&rsquo;t signed with paid Apple or Microsoft certificates yet. On Windows, click <strong>More info &rarr; Run anyway</strong>. On macOS, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr /Applications/Retype.app</code>) and grant Accessibility. You can also build from source on GitHub.
             </p>
           </details>
         </div>
       </section>
 
-      <aside class="promo-wrap wrap" aria-label="Intro network">
-        <a
-          class="promo-bar"
-          href="https://heyintro.me/he?utm_source=retype&amp;utm_medium=footer"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          <span class="promo-copy">
-            <strong>Hebrew-speaking professional?</strong>
-            Check out Intro, our warm-intro network on WhatsApp.
-          </span>
-          <span class="promo-cta mono">
-            <span>heyintro.me/he</span>
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7" />
-              <path d="M7 7h10v10" />
-            </svg>
-          </span>
-        </a>
-      </aside>
+      <section class="sponsors-section wrap" aria-labelledby="sponsors-title">
+        <h2 id="sponsors-title" class="section-kicker">Sponsored by</h2>
+        <div class="sponsors-grid">
+          <a
+            class="sponsor-card sponsor-intro"
+            href="https://heyintro.me?utm_source=retype&amp;utm_medium=sponsor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <div class="sponsor-top">
+              <span class="sponsor-title-row">
+                <span class="sponsor-dot" aria-hidden="true"></span>
+                <span class="sponsor-name">Intro</span>
+              </span>
+              <svg class="sponsor-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </div>
+            <p class="sponsor-desc">Networking in Israeli tech &amp; industry</p>
+            <span class="sponsor-domain mono">heyintro.me</span>
+          </a>
+
+          <a
+            class="sponsor-card sponsor-mentat"
+            href="https://prompt2bot.com/mentat?utm_source=retype&amp;utm_medium=sponsor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <div class="sponsor-top">
+              <span class="sponsor-title-row">
+                <span class="sponsor-dot" aria-hidden="true"></span>
+                <span class="sponsor-name">Mentat</span>
+              </span>
+              <svg class="sponsor-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </div>
+            <p class="sponsor-desc">Best WhatsApp personal assistant</p>
+            <span class="sponsor-domain mono">prompt2bot.com/mentat</span>
+          </a>
+
+          <a
+            class="sponsor-card sponsor-supergreen"
+            href="https://supergreen.cc?utm_source=retype&amp;utm_medium=sponsor"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            <div class="sponsor-top">
+              <span class="sponsor-title-row">
+                <span class="sponsor-dot" aria-hidden="true"></span>
+                <span class="sponsor-name">Supergreen</span>
+              </span>
+              <svg class="sponsor-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M7 17 17 7" />
+                <path d="M7 7h10v10" />
+              </svg>
+            </div>
+            <p class="sponsor-desc">WhatsApp &amp; social integration</p>
+            <span class="sponsor-domain mono">supergreen.cc</span>
+          </a>
+        </div>
+      </section>
 
       <footer class="wrap">
-        <span>MIT Open Source · Native Rust (&lt;1ms) · 100% local · Right Shift ×2 to toggle · Linux, macOS &amp; Windows</span>
+        <span>MIT Open Source · 100% local · Linux, macOS &amp; Windows</span>
         <div class="footer-links">
           <a href="/alternatives/">Alternatives</a>
           <a href="/linux/">Linux</a>
@@ -2267,10 +2461,11 @@
             target="_blank"
             rel="noopener noreferrer"
           >
-            github.com/uriva/retype
+            GitHub
           </a>
         </div>
       </footer>
+      </div>
     </div>
 
     <script src="/demo-engine.js"></script>
@@ -2326,13 +2521,13 @@
       // Progressive disclosure: interactive highlights
       const FEATURE_DETAILS = {
         typos:
-          'Works out of the box with English alone in a ~3 MB native Rust binary (&lt;1ms per word, zero lag spikes). Physical keyboard alignment + <code>TypoMLP</code> + <code>ContextGRU-LM</code> fix swaps (<code>wroks</code>), spellings (<code>definately</code>), missing spaces, and real-word slips (<code>where ware you</code>) while leaving slang, URLs, and code untouched.',
+          '~3 MB native Rust binary (&lt;1ms per word). Fixes swaps (<code>wroks</code>), spelling slips (<code>definately</code>), missing spaces, and context errors (<code>where ware you</code>) while leaving code, URLs, and slang untouched.',
         midword:
-          'Have Hebrew or Russian installed too? Retype detects your OS keyboard layouts automatically and switches wrong-layout words live (<code>akuo</code> → <code>שלום</code>, <code>ghbdtn</code> → <code>привет</code>, <code>руддщ</code> → <code>hello</code>), handles <code>Enter</code>-sent chat messages, and leaves English-only setups untouched.',
+          'Activates automatically when Hebrew or Russian is installed. Flips wrong-layout words live (<code>akuo</code> &rarr; <code>שלום</code>, <code>ghbdtn</code> &rarr; <code>привет</code>, <code>руддщ</code> &rarr; <code>hello</code>) without Alt+Shift.',
         privacy:
-          'Normal typing and autocorrect run 100% locally with zero background network calls or telemetry (test offline before granting Accessibility permission with <code>retype test</code>). Want to help improve retype? By default, nothing leaves your machine unless you double-tap <code>Right Ctrl</code> after a missed correction (the taskbar icon spins to confirm). You can also opt in to <code>"auto_report_on_edit": true</code> in <code>config.json</code> to auto-capture when you fix text with <code>Left</code>/<code>Right</code> arrow keys + <code>Backspace</code>/<code>Delete</code> (with a 15s cooldown). Either way, offline checks block personal info and secrets before anything uploads (or run <code>retype reporting off</code> to stay local-only). Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
+          '100% local with zero background calls or telemetry. Nothing leaves your machine unless you double-tap <code>Right Ctrl</code> to report a miss (with offline PII checks, or disable with <code>retype reporting off</code>). <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
         taskbar:
-          'Fixes Hebrew <code>Ctrl+c</code> / <code>Ctrl+v</code> chords automatically on Linux, lives in your taskbar/menu bar on every OS, and pauses anytime with double-tap <code>Right Shift</code>.',
+          'Fixes Hebrew <code>Ctrl+c</code>/<code>Ctrl+v</code> chords on Linux, sits quietly in your menu bar or tray, and pauses anytime with double-tap <code>Right Shift</code>.',
       };
 
       const featChips = document.querySelectorAll(".feat-chip");
@@ -2402,13 +2597,13 @@
           ],
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           firstOpenHtml:
-            'Open the <code>.dmg</code> (or install via Homebrew above), drag <strong>Retype</strong> to <strong>Applications</strong>, and double-click to launch in the menu bar. Because this early release isn&rsquo;t Apple-signed yet, click <strong>Allow Anyway</strong> in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then allow Accessibility.',
+            'Unsigned build: click <strong>Allow Anyway</strong> in <strong>Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then grant Accessibility.',
           firstOpenFallbackHtml:
-            "Extract and run <code>./retype run</code>. Because this early release isn&rsquo;t Apple-signed yet, allow it in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>), then allow Accessibility.",
+            "Unsigned build: allow in <strong>Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>), then grant Accessibility.",
           verifyHtml:
-            'Want to test offline before granting Accessibility permission? Run <code>retype test "definately wroks teh akuo"</code> (with Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (from the <code>.dmg</code>).',
+            'Test offline before Accessibility: <code>retype test "definately wroks teh akuo"</code> (Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (<code>.dmg</code>).',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "Native Rust binary (CoreGraphics + Carbon TIS). Works with English alone, English + Hebrew, or English + Russian. For Homebrew installs, upgrade with brew upgrade --cask retype. For source builds, grant Accessibility to Terminal, click Quit & Reopen if prompted, then run retype run again.",
+          note: "Native Rust binary (CoreGraphics + Carbon TIS). Upgrade Homebrew installs with brew upgrade --cask retype.",
           update: "retype update",
           uninstall: "cd retype && ./uninstall.sh --purge",
         },
@@ -2428,13 +2623,13 @@
             },
           ],
           firstOpenHtml:
-            "Double-click the installer to set up Retype &mdash; no terminal or admin password needed (optional Start with Windows). Because this early release isn&rsquo;t signed yet, if Windows shows <strong>&ldquo;Windows protected your PC&rdquo;</strong>, click <strong>More info &rarr; Run anyway</strong>.",
+            "Unsigned build, no admin needed. If SmartScreen shows, click <strong>More info &rarr; Run anyway</strong>.",
           firstOpenFallbackHtml:
-            "Extract and run <code>retype.exe run</code> (no admin password needed). Because this early release isn&rsquo;t signed yet, if Windows shows <strong>&ldquo;Windows protected your PC&rdquo;</strong>, click <strong>More info &rarr; Run anyway</strong>.",
+            "Extract and run <code>retype.exe run</code>. If SmartScreen shows, click <strong>More info &rarr; Run anyway</strong>.",
           verifyHtml:
-            'Want to test offline first? Run <code>retype.exe test "definately wroks teh akuo"</code>.',
+            'Test offline: <code>retype.exe test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Native Rust binary (Win32 hook + SendInput + direct HKL layout switch). Works with English alone, English + Hebrew, or English + Russian. No admin privileges required.",
+          note: "Native Rust binary (Win32 hook + SendInput + HKL switch). No admin privileges required.",
           update: "cd retype && .\\target\\release\\retype.exe update",
           uninstall: "rmdir /s /q retype",
         },
@@ -2460,11 +2655,11 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'Double-click the <code>.deb</code> on Ubuntu / Debian, or run the one-line command on any Linux distro. Installs the native binary, udev rule, and systemd user service and starts <code>retype</code> immediately (GNOME Wayland &amp; X11). <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.',
+            'GNOME Wayland &amp; X11, starts via systemd. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>',
           verifyHtml:
-            'Want to test offline first? Run <code>retype test "definately wroks teh akuo"</code>.',
+            'Test offline: <code>retype test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
-          note: "Builds from source (requires Rust / Cargo). Native Rust binary (evdev + uinput + IBus). Installs systemd user service and udev rule, no logout needed.",
+          note: "Builds from source (requires Rust). Native Rust binary (evdev + uinput + IBus), no logout needed.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           uninstall: "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall",
         },
@@ -2967,7 +3162,7 @@
         let buf = "";
         textEl.textContent = "";
         badgeEl.style.display = "none";
-        traceEl.textContent = "CharGRU-LM · TypoMLP · ContextGRU-LM · 100% local";
+        traceEl.textContent = "Local Rust · <1ms · offline";
         statusEl.textContent = "typing…";
 
         const setLayout = (lang, flash = false) => {
