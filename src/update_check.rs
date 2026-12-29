@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 use std::env;
 use std::io::Read;
+#[cfg(not(target_os = "windows"))]
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
@@ -118,7 +119,7 @@ pub fn is_update_check_disabled_by_env() -> bool {
 /// Validate that `url` uses HTTPS (with a non-empty host), or HTTP on localhost when allowed.
 pub fn is_allowed_url(url: &str, allow_localhost_http: bool) -> bool {
     let trimmed = url.trim();
-    if trimmed.is_empty() || trimmed.chars().any(char::is_whitespace) {
+    if trimmed.is_empty() || trimmed.chars().any(|c| c.is_whitespace() || c.is_control()) {
         return false;
     }
     let Some(scheme_end) = trimmed.find("://") else {
@@ -351,6 +352,40 @@ pub fn format_update_cli_hint(
     }
 }
 
+#[cfg(target_os = "windows")]
+fn open_url_windows(target: &str) -> bool {
+    use std::ffi::c_void;
+    use std::ptr;
+
+    #[link(name = "shell32")]
+    extern "system" {
+        fn ShellExecuteW(
+            hwnd: *mut c_void,
+            lp_operation: *const u16,
+            lp_file: *const u16,
+            lp_parameters: *const u16,
+            lp_directory: *const u16,
+            n_show_cmd: i32,
+        ) -> *mut c_void;
+    }
+
+    const SW_SHOWNORMAL: i32 = 1;
+    let op: Vec<u16> = "open\0".encode_utf16().collect();
+    let file: Vec<u16> = target.encode_utf16().chain(std::iter::once(0)).collect();
+    // ShellExecuteW returns a value > 32 on success.
+    let rc = unsafe {
+        ShellExecuteW(
+            ptr::null_mut(),
+            op.as_ptr(),
+            file.as_ptr(),
+            ptr::null(),
+            ptr::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    (rc as usize) > 32
+}
+
 /// Open the validated HTTPS release/download URL in the user's default browser.
 pub fn open_download_url(url: Option<&str>) -> bool {
     let candidate = url.unwrap_or_default().trim();
@@ -360,32 +395,33 @@ pub fn open_download_url(url: Option<&str>) -> bool {
         DEFAULT_DOWNLOAD_URL
     };
 
-    #[cfg(target_os = "macos")]
-    let mut cmd = {
-        let mut c = Command::new("open");
-        c.arg(target);
-        c
-    };
-
     #[cfg(target_os = "windows")]
-    let mut cmd = {
-        let mut c = Command::new("cmd");
-        c.args(["/C", "start", "", target]);
-        c
-    };
+    {
+        open_url_windows(target)
+    }
 
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
-    let mut cmd = {
-        let mut c = Command::new("xdg-open");
-        c.arg(target);
-        c
-    };
+    #[cfg(not(target_os = "windows"))]
+    {
+        #[cfg(target_os = "macos")]
+        let mut cmd = {
+            let mut c = Command::new("open");
+            c.arg(target);
+            c
+        };
 
-    cmd.stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-        .is_ok()
+        #[cfg(not(target_os = "macos"))]
+        let mut cmd = {
+            let mut c = Command::new("xdg-open");
+            c.arg(target);
+            c
+        };
+
+        cmd.stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .is_ok()
+    }
 }
 
 #[cfg(test)]
@@ -430,6 +466,8 @@ mod tests {
         assert!(!is_allowed_url("http://127.0.0.1:8080/version.json", false));
         assert!(!is_allowed_url("file:///etc/passwd", true));
         assert!(!is_allowed_url("https://", false));
+        assert!(!is_allowed_url("https://retype.uriv.me/\0evil", false));
+        assert!(!is_allowed_url("https://retype.uriv.me/\x1b[31m", false));
     }
 
     #[test]
