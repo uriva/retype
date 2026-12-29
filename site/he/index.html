@@ -1063,6 +1063,7 @@
       }
 
       .quick-cmd-box {
+        grid-column: 1 / -1;
         display: flex;
         align-items: center;
         gap: 0.55rem;
@@ -1251,7 +1252,8 @@
         color: var(--text);
       }
 
-      .first-open-note code {
+      .first-open-note code,
+      .verify-note code {
         direction: ltr;
         unicode-bidi: isolate;
         color: var(--text-code);
@@ -1260,6 +1262,45 @@
         background: var(--pill-subtle-bg);
         padding: 0.05rem 0.24rem;
         border-radius: 4px;
+      }
+
+      .inline-cmd-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.24rem;
+        vertical-align: baseline;
+        direction: ltr;
+      }
+
+      .inline-copy-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: "Heebo", sans-serif;
+        font-size: 0.67rem;
+        font-weight: 500;
+        line-height: 1.25;
+        padding: 0.08rem 0.38rem;
+        border-radius: 5px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .inline-copy-btn:hover {
+        color: var(--heading);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .verify-note {
+        margin: 0;
+        font-size: 0.74rem;
+        line-height: 1.52;
+        color: var(--text-muted);
+      }
+
+      .verify-note[hidden] {
+        display: none;
       }
 
       .trust-line {
@@ -1942,6 +1983,11 @@
                     <span class="dl-btn-sub mono">macOS .dmg · x64</span>
                   </span>
                 </a>
+                <div class="quick-cmd-box" aria-label="התקנה דרך Homebrew">
+                  <span class="quick-cmd-prompt mono" aria-hidden="true">$</span>
+                  <code class="quick-cmd-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+                  <button class="quick-copy-btn" type="button">העתקה</button>
+                </div>
               </div>
 
               <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
@@ -1976,7 +2022,10 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  פותחים את קובץ ה-<code>.dmg</code>, גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים &mdash; בלי טרמינל. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> ואז מאשרים Accessibility.
+                  פותחים את קובץ ה-<code>.dmg</code> (או מתקינים דרך Homebrew למעלה), גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <span class="inline-cmd-wrap" dir="ltr"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="העתקת פקודת אישור macOS">העתקה</button></span>), ואז מאשרים Accessibility.
+                </p>
+                <p id="verify-note" class="verify-note">
+                  רוצים לבדוק אופליין לפני אישור Accessibility? הריצו <code>retype test "definately wroks teh akuo"</code> (בהתקנת Homebrew) או <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (מתוך ה-<code>.dmg</code>).
                 </p>
                 <div class="trust-line">
                   <span>קוד פתוח MIT</span>
@@ -2282,12 +2331,16 @@
               ],
             },
           ],
+          quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
+          quickCmdLabel: "התקנה דרך Homebrew",
           firstOpenHtml:
-            "פותחים את קובץ ה-<code>.dmg</code>, גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים &mdash; בלי טרמינל. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> ואז מאשרים Accessibility.",
+            'פותחים את קובץ ה-<code>.dmg</code> (או מתקינים דרך Homebrew למעלה), גוררים את <strong>Retype</strong> לתיקיית <strong>Applications</strong> ומפעילים בלחיצה כפולה בשורת התפריטים. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, לוחצים <strong>Allow Anyway</strong> ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <span class="inline-cmd-wrap" dir="ltr"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="העתקת פקודת אישור macOS">העתקה</button></span>), ואז מאשרים Accessibility.',
           firstOpenFallbackHtml:
             "מחלצים ומריצים <code>./retype run</code>. בגלל שהגרסה המוקדמת עוד לא חתומה על ידי Apple, מאשרים ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או מריצים <code>xattr -cr ./retype</code>) ואז מאשרים Accessibility.",
+          verifyHtml:
+            'רוצים לבדוק אופליין לפני אישור Accessibility? הריצו <code>retype test "definately wroks teh akuo"</code> (בהתקנת Homebrew) או <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (מתוך ה-<code>.dmg</code>).',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד או בעברית + אנגלית. מאשרים Accessibility לטרמינל, לוחצים Quit & Reopen אם מופיע, ומריצים שוב retype run.",
+          note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד, עברית + אנגלית, או רוסית + אנגלית. בהתקנת Homebrew מעדכנים עם brew upgrade --cask retype. בבנייה מקוד המקור מאשרים Accessibility לטרמינל, לוחצים Quit & Reopen אם מופיע, ומריצים שוב retype run.",
           update: "retype update",
           uninstall: "cd retype && ./uninstall.sh --purge",
         },
@@ -2310,6 +2363,8 @@
             'לוחצים פעמיים על קובץ ההתקנה &mdash; בלי טרמינל ובלי סיסמת מנהל (כולל אפשרות להפעלה אוטומטית עם Windows). בגלל שהגרסה המוקדמת עוד לא חתומה, אם מופיע <strong>"Windows protected your PC"</strong> לוחצים <strong>More info &rarr; Run anyway</strong>.',
           firstOpenFallbackHtml:
             'מחלצים ומריצים <code>retype.exe run</code> (בלי סיסמת מנהל). בגלל שהגרסה המוקדמת עוד לא חתומה, אם מופיע <strong>"Windows protected your PC"</strong> לוחצים <strong>More info &rarr; Run anyway</strong>.',
+          verifyHtml:
+            'רוצים לבדוק אופליין קודם? הריצו <code>retype.exe test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
           note: "קובץ Rust מקומי (Win32 hook + SendInput + החלפת פריסת HKL ישירה). עובד באנגלית בלבד או בעברית + אנגלית, בלי צורך בהרשאות מנהל.",
           update: "cd retype && .\\target\\release\\retype.exe update",
@@ -2338,6 +2393,8 @@
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
             'לוחצים פעמיים על קובץ ה-<code>.deb</code> ב-Ubuntu / Debian, או מריצים את פקודת השורה האחת בכל הפצת Linux. מתקין את הקובץ המוכן, כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד (GNOME Wayland ו-X11). <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">צפייה בסקריפט</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
+          verifyHtml:
+            'רוצים לבדוק אופליין קודם? הריצו <code>retype test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
           note: "בונה מקוד המקור (דורש Rust / Cargo). קובץ Rust מקומי (evdev + uinput + IBus). מתקין שירות systemd וכלל udev בלי צורך בהתנתקות.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
@@ -2347,6 +2404,7 @@
 
       const downloadButtonsEl = document.getElementById("download-buttons");
       const firstOpenNoteEl = document.getElementById("first-open-note");
+      const verifyNoteEl = document.getElementById("verify-note");
       const releaseVersionLink = document.getElementById("release-version-link");
       const sourceDetailsEl = document.getElementById("source-details");
       const sourceOsLabelEl = document.getElementById("source-os-label");
@@ -2401,6 +2459,16 @@
       }
       if (postDlBrewCopyBtn) {
         postDlBrewCopyBtn.addEventListener("click", () => copyText(BREW_INSTALL_CMD, postDlBrewCopyBtn));
+      }
+      if (firstOpenNoteEl) {
+        firstOpenNoteEl.addEventListener("click", (e) => {
+          const btn =
+            e && e.target && typeof e.target.closest === "function"
+              ? e.target.closest(".inline-copy-btn[data-copy]")
+              : null;
+          if (!btn || !btn.dataset.copy) return;
+          copyText(btn.dataset.copy, btn);
+        });
       }
       if (installCard) {
         installCard.addEventListener("click", (e) => {
@@ -2491,7 +2559,7 @@
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 || cfg.quickCmd ? " single" : "");
+          "dl-grid" + (buttons.length <= 1 ? " single" : "");
         const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
@@ -2525,6 +2593,9 @@
         if (cfg.quickCmd) {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
+          if (cfg.quickCmdLabel) {
+            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
           prompt.setAttribute("aria-hidden", "true");
@@ -2549,6 +2620,15 @@
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml
             : cfg.firstOpenHtml;
+        if (verifyNoteEl) {
+          if (cfg.verifyHtml) {
+            verifyNoteEl.innerHTML = cfg.verifyHtml;
+            verifyNoteEl.hidden = false;
+          } else {
+            verifyNoteEl.innerHTML = "";
+            verifyNoteEl.hidden = true;
+          }
+        }
         if (os === "linux") {
           updateLinuxExtraLinks();
         }

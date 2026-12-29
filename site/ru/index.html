@@ -1255,6 +1255,33 @@
         border-radius: 4px;
       }
 
+      .inline-cmd-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.24rem;
+        vertical-align: baseline;
+      }
+
+      .inline-copy-btn {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.65rem;
+        font-weight: 500;
+        line-height: 1.25;
+        padding: 0.08rem 0.38rem;
+        border-radius: 5px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .inline-copy-btn:hover {
+        color: var(--heading);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
       .verify-note {
         margin: 0;
         font-size: 0.72rem;
@@ -2044,7 +2071,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr /Applications/Retype.app</code>) и выдайте разрешение Accessibility.
+                  Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте разрешение Accessibility.
                 </p>
                 <p id="verify-note" class="verify-note">
                   Хотите проверить офлайн до выдачи Accessibility? Выполните <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (при установке через Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (из <code>.dmg</code>).
@@ -2409,7 +2436,7 @@
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           quickCmdLabel: "Установка через Homebrew",
           firstOpenHtml:
-            "Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr /Applications/Retype.app</code>) и выдайте разрешение Accessibility.",
+            'Откройте <code>.dmg</code> (или установите через Homebrew выше), перетащите <strong>Retype</strong> в <strong>Программы (Applications)</strong> и запустите из строки меню. Поддерживаются стандартные раскладки <strong>Russian</strong> и <strong>Russian - PC</strong>. Если macOS заблокирует первый запуск, нажмите <strong>Всё равно открыть</strong> в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте разрешение Accessibility.',
           firstOpenFallbackHtml:
             "Распакуйте архив и запустите <code>./retype run</code>. Если macOS заблокирует первый запуск, разрешите его в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr ./retype</code>) и выдайте разрешение Accessibility.",
           verifyHtml:
@@ -2534,6 +2561,16 @@
       }
       if (postDlBrewCopyBtn) {
         postDlBrewCopyBtn.addEventListener("click", () => copyText(BREW_INSTALL_CMD, postDlBrewCopyBtn));
+      }
+      if (firstOpenNoteEl) {
+        firstOpenNoteEl.addEventListener("click", (e) => {
+          const btn =
+            e && e.target && typeof e.target.closest === "function"
+              ? e.target.closest(".inline-copy-btn[data-copy]")
+              : null;
+          if (!btn || !btn.dataset.copy) return;
+          copyText(btn.dataset.copy, btn);
+        });
       }
       if (installCard) {
         installCard.addEventListener("click", (e) => {

@@ -13,6 +13,8 @@ Retype следит за набором локально на вашем ком�
 
 **Демо в браузере и сайт:** [retype.uriv.me/ru/](https://retype.uriv.me/ru/) · **Репозиторий:** [github.com/uriva/retype](https://github.com/uriva/retype) · **Безопасность и приватность:** [SECURITY.md](SECURITY.md)
 
+![Демо работы retype: мгновенное переключение раскладки на лету, исправление английских опечаток и ноль ложных срабатываний в коде](docs/demo.gif)
+
 ## Быстрая установка
 
 | Платформа | Установка |
@@ -20,6 +22,8 @@ Retype следит за набором локально на вашем ком�
 | **Windows (64-bit, без прав администратора)** | Скачайте `Setup.exe` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или с [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) |
 | **macOS (Apple Silicon и Intel)** | Скачайте `.dmg` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) или установите через Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
 | **Linux (Ubuntu / Debian, Wayland и X11)** | Скачайте `.deb` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или выполните:<br>`curl -fsSL https://retype.uriv.me/install.sh \| sh` |
+
+> **Первый запуск на macOS (неподписанный ранний релиз):** нажмите **Всё равно открыть** в **Системных настройках → Конфиденциальность и безопасность** (или выполните `xattr -cr /Applications/Retype.app`), затем выдайте разрешение **Accessibility** — подробнее в [Заметках по установке](#заметки-по-установке).
 
 ## Почему Retype вместо Punto Switcher / Caramba Switcher
 
@@ -78,6 +82,8 @@ retype reporting off|on                      # Хранить отчёты то�
 retype updates on|off                        # Включить или выключить периодическую анонимную проверку обновлений (выкл. по умолчанию)
 retype restart                               # Перезапустить сервис systemd (Linux)
 ```
+
+Если `retype` экономит вам время и спасает от перепечатывания текста в неверной раскладке, поставьте звезду репозиторию на GitHub — это помогает другим пользователям найти проект.
 
 ## Лицензия
 
