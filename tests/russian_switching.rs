@@ -465,3 +465,330 @@ fn timed_typo_helpers_return_none_without_panicking_for_russian() {
         .suggest_context_typo_timed(&prev, &cur, Layout::Ru, &ctx, None, None)
         .is_none());
 }
+
+#[test]
+fn bug1_zero_fp_on_two_char_code_and_punct_tokens() {
+    let det = detector();
+    let layouts = [Layout::Us, Layout::Ru];
+
+    // Explicit 2-char code/punct tokens that previously switched to 2-char Russian fragments
+    let explicit_2char = [
+        "e[", "f[", "j[", "b[", "c[", "e;", "'a", "l'", "[f", ";t", "t`", "a,", "e.", "j,", "b.",
+        "o,", "(b[", "e[/", "b[&", "e[)",
+    ];
+    for tok in explicit_2char {
+        let ks = string_to_keystrokes(tok, Layout::Us).expect(tok);
+        assert!(
+            det.detect_switch(&ks, Layout::Us, &layouts, 0).is_none(),
+            "2-char punct token {tok:?} must NOT switch to RU"
+        );
+        assert!(
+            det.detect_prefix(&ks, Layout::Us, &layouts, 0).is_none(),
+            "2-char punct token {tok:?} must NOT mid-word switch to RU"
+        );
+    }
+
+    // Exhaustive sweep over all 2-char ASCII letter + punct / punct + letter pairs
+    let puncts = "[]{}';:,./<>`~\"?!@$^&";
+    for ch in 'a'..='z' {
+        for p in puncts.chars() {
+            for tok in [format!("{ch}{p}"), format!("{p}{ch}")] {
+                let Some(ks) = string_to_keystrokes(&tok, Layout::Us) else {
+                    continue;
+                };
+                assert!(
+                    det.detect_switch(&ks, Layout::Us, &layouts, 0).is_none(),
+                    "Exhaustive 2-char punct FP on {tok:?}"
+                );
+            }
+        }
+    }
+
+    // Multi-word sequence of 2-char punct fragments must also stay US
+    let seq: Vec<_> = ["e[", "f["]
+        .into_iter()
+        .map(|w| string_to_keystrokes(w, Layout::Us).unwrap())
+        .collect();
+    assert!(
+        det.detect_sequence(&seq, Layout::Us, &layouts, 0).is_none(),
+        "2-char punct sequence must NOT switch to RU"
+    );
+
+    // Valid 3+ char Russian words with punctuation keys and 2-char pure-letter words still switch
+    for (typed_us, expected_ru) in [
+        ("'nj", "это"),
+        ("[jhjij", "хорошо"),
+        ("vj;yj", "можно"),
+        ("k.,k.", "люблю"),
+        ("`krf", "ёлка"),
+        ("e;t", "уже"),
+        (";bpym", "жизнь"),
+        (",jkmit", "больше"),
+        ("yt", "не"),
+        ("yf", "на"),
+    ] {
+        let ks = string_to_keystrokes(typed_us, Layout::Us).expect(typed_us);
+        let dec = det.detect_switch(&ks, Layout::Us, &layouts, 0);
+        assert_eq!(
+            dec.as_ref().map(|d| (d.to_layout, d.to_text.as_str())),
+            Some((Layout::Ru, expected_ru)),
+            "Expected US->RU {typed_us:?} -> {expected_ru:?}, got {dec:?}"
+        );
+    }
+}
+
+#[test]
+fn bug2_shifted_cyrillic_and_russian_punctuation_us_to_ru() {
+    let det = detector();
+    let us_ru = [Layout::Us, Layout::Ru];
+    let trilingual = [Layout::Us, Layout::Il, Layout::Ru];
+    let us_il = [Layout::Us, Layout::Il];
+
+    let positive_cases = [
+        ("<jkmit", "Больше"),
+        (">hbq", "Юрий"),
+        ("~krf", "Ёлка"),
+        (":bpym", "Жизнь"),
+        ("{jhjij", "Хорошо"),
+        ("\"nj", "Это"),
+        (">hf", "Юра"),
+        ("ltkf&", "дела?"),
+        ("rfr$", "как;"),
+        ("ghbdtn^", "привет:"),
+        ("@ghbdtn@", "\"привет\""),
+        ("@ghbdtn", "\"привет"),
+        ("ghbdtn@", "привет\""),
+        ("ltkf&@", "дела?\""),
+        ("<jkmit&", "Больше?"),
+    ];
+
+    for (typed_us, expected_ru) in positive_cases {
+        let ks = string_to_keystrokes(typed_us, Layout::Us).expect(typed_us);
+        for layouts in [us_ru.as_slice(), trilingual.as_slice()] {
+            let dec = det.detect_switch(&ks, Layout::Us, layouts, 0);
+            assert_eq!(
+                dec.as_ref().map(|d| (d.to_layout, d.to_text.as_str())),
+                Some((Layout::Ru, expected_ru)),
+                "Expected US->RU {typed_us:?} -> {expected_ru:?} under {layouts:?}, got {dec:?}"
+            );
+        }
+    }
+
+    // Multi-word quoted Russian question (`"как дела?"`)
+    let seq: Vec<_> = ["@rfr", "ltkf&@"]
+        .into_iter()
+        .map(|w| string_to_keystrokes(w, Layout::Us).unwrap())
+        .collect();
+    let seq_dec = det.detect_sequence(&seq, Layout::Us, &us_ru, 0);
+    assert_eq!(
+        seq_dec.as_ref().map(|d| (d.to_layout, d.to_text.as_str())),
+        Some((Layout::Ru, "\"как дела?\""))
+    );
+
+    // EN+HE without Russian must never relax non-prose guards for RU shifted chars
+    for tok in [
+        "<jkmit", ">hbq", "~krf", ":bpym", "ltkf&", "rfr$", "ghbdtn^", "@ghbdtn@",
+    ] {
+        let ks = string_to_keystrokes(tok, Layout::Us).expect(tok);
+        assert!(
+            det.detect_switch(&ks, Layout::Us, &us_il, 0).is_none(),
+            "EN+HE must keep {tok:?} untouched"
+        );
+    }
+
+    // HTML tags, shell vars, emails, URLs, key:value, :emoji:, vim commands, code & ALL-CAPS acronyms
+    let must_stay_us = [
+        "<div>",
+        "</div>",
+        "<span>",
+        "</span>",
+        "<p>",
+        "<br/>",
+        "<T>",
+        "<ID>",
+        "<DIV>",
+        "<SPAN>",
+        "<Vec<u8>>",
+        "x<y",
+        "a>b",
+        "a->b",
+        "a=>b",
+        "$HOME",
+        "$PATH",
+        "$USER",
+        "$WT",
+        "$foo",
+        "${foo}",
+        "foo$",
+        "end$",
+        "word$",
+        "foo@bar.com",
+        "user@example.org",
+        "@user",
+        "@admin",
+        "@here",
+        "@channel",
+        "@hello@",
+        "https://example.com",
+        "http://localhost:8080",
+        "~/config",
+        "~/.bashrc",
+        "~user",
+        "key:value",
+        "foo:bar",
+        "std::vec",
+        "vj:yj",
+        ":emoji:",
+        ":smile:",
+        ":OK:",
+        ":wq",
+        ":q",
+        ":q!",
+        ":set",
+        ":tab",
+        "&mut",
+        "&ref",
+        "a&b",
+        "foo&",
+        "cmd&",
+        "^foo",
+        "a^b",
+        "CFG",
+        "SQL",
+        "API",
+        "CLI",
+        "URL",
+        "SSH",
+        "HTTP",
+        "JSON",
+        "HTML",
+    ];
+    for tok in must_stay_us {
+        let Some(ks) = string_to_keystrokes(tok, Layout::Us) else {
+            continue;
+        };
+        for layouts in [us_ru.as_slice(), trilingual.as_slice()] {
+            assert!(
+                det.detect_switch(&ks, Layout::Us, layouts, 0).is_none(),
+                "False positive on {tok:?} under {layouts:?}"
+            );
+            assert!(
+                det.detect_prefix(&ks, Layout::Us, layouts, 0).is_none(),
+                "False positive mid-word on {tok:?} under {layouts:?}"
+            );
+        }
+    }
+}
+
+#[test]
+fn bug3_russian_mid_word_prefix_and_ru_to_us_domain() {
+    let det = detector();
+    let layouts = [Layout::Us, Layout::Ru];
+    let trilingual = [Layout::Us, Layout::Il, Layout::Ru];
+
+    // US->RU mid-word prefix switching when Russian-letter keys `.`, `:`, `,`, `<` appear
+    for (typed_us, expected_ru) in [
+        ("k.,k.", "люблю"),
+        ("k.,jd", "любов"),
+        ("k.lb", "люди"),
+        ("levf.", "думаю"),
+        (":bpym", "Жизнь"),
+        ("<jkmi", "Больш"),
+        (",jkmi", "больш"),
+        ("cgfcb,", "спасиб"),
+    ] {
+        let ks = string_to_keystrokes(typed_us, Layout::Us).expect(typed_us);
+        for ls in [layouts.as_slice(), trilingual.as_slice()] {
+            let dec = det.detect_prefix(&ks, Layout::Us, ls, 0);
+            assert_eq!(
+                dec.as_ref().map(|d| (d.to_layout, d.to_text.as_str())),
+                Some((Layout::Ru, expected_ru)),
+                "Expected US->RU mid-word {typed_us:?} -> {expected_ru:?} under {ls:?}, got {dec:?}"
+            );
+        }
+    }
+
+    // URLs, paths, decimals, domains, filenames, and word+punct must NOT mid-word switch
+    for safe_us in [
+        "3.14",
+        "0.5",
+        "./install.sh",
+        "../foo",
+        "https://example.com",
+        "google.com",
+        "self.wf",
+        "app.rs",
+        "main.py",
+        "user.name",
+        "hello.",
+        "hello,",
+        "world,",
+        "key:val",
+        "foo:bar",
+        "<div>",
+        ":emoji:",
+        "x<y",
+        "a>b",
+        "~/config",
+    ] {
+        let Some(ks) = string_to_keystrokes(safe_us, Layout::Us) else {
+            continue;
+        };
+        assert!(
+            det.detect_prefix(&ks, Layout::Us, &layouts, 0).is_none(),
+            "False positive mid-word switch on {safe_us:?}"
+        );
+    }
+
+    // RU->US domain parity (Cyrillic-typed domains switch cleanly to US)
+    for (typed_ru, expected_us) in [
+        ("пщщпдуюсщь", "google.com"),
+        ("пшергиюсщь", "github.com"),
+        ("нфтвучюкг", "yandex.ru"),
+        ("ьфшдюкг", "mail.ru"),
+        ("куензуюгкшмюьу", "retype.uriv.me"),
+    ] {
+        let ks = string_to_keystrokes(typed_ru, Layout::Ru).expect(typed_ru);
+        for ls in [layouts.as_slice(), trilingual.as_slice()] {
+            let dec = det.detect_switch(&ks, Layout::Ru, ls, 0);
+            assert_eq!(
+                dec.as_ref().map(|d| (d.to_layout, d.to_text.as_str())),
+                Some((Layout::Us, expected_us)),
+                "Expected RU->US domain {typed_ru:?} -> {expected_us:?} under {ls:?}, got {dec:?}"
+            );
+        }
+    }
+
+    // Real Russian words containing `ю` (including OOV / inflected forms) must stay Russian
+    for ru_word in [
+        "люблю",
+        "люди",
+        "бюджет",
+        "компьютер",
+        "интервью",
+        "союз",
+        "приют",
+        "каюта",
+        "июнь",
+        "июль",
+        "сюжет",
+        "меню",
+        "плюс",
+        "ключ",
+        "юрист",
+        "думаю",
+        "знаю",
+        "воюем",
+        "плюем",
+        "клюем",
+        "перевоюем",
+        "выплюем",
+        "плюше",
+    ] {
+        let ks = string_to_keystrokes(ru_word, Layout::Ru).expect(ru_word);
+        assert!(
+            det.detect_switch(&ks, Layout::Ru, &layouts, 0).is_none(),
+            "Real Russian word {ru_word:?} must NOT switch to US domain"
+        );
+    }
+}
