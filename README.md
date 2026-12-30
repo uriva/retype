@@ -120,7 +120,7 @@ cd retype
 ./install.sh
 retype run
 ```
-Grant Accessibility permission to your terminal in **System Settings → Privacy & Security → Accessibility**. If macOS asks to **Quit & Reopen** Terminal, reopen it and run `retype run` again (keep that Terminal window open or minimized while using it). Make sure your Hebrew input source is standard **Hebrew** or **Hebrew - PC** (not Hebrew - QWERTY).
+Grant Accessibility permission to your terminal in **System Settings → Privacy & Security → Accessibility**. If macOS asks to **Quit & Reopen** Terminal, reopen it and run `retype run` again (keep that Terminal window open or minimized while using it). If you use Hebrew or Russian layout switching, make sure your input source is standard **Hebrew** / **Hebrew - PC** (not Hebrew - QWERTY) or **Russian** / **Russian - PC** (not Phonetic).
 
 #### Windows
 ```powershell
@@ -237,7 +237,7 @@ The minimal landing page at [retype.uriv.me](https://retype.uriv.me) lives in `s
 npx wrangler deploy
 ```
 
-If `retype` saves you from retyping sentences in the wrong layout, consider starring the repo on GitHub so other bilingual typists can find it.
+If `retype` saves you from retyping sentences in the wrong layout, consider starring the repo on GitHub so more people can find it.
 
 ## License
 

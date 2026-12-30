@@ -2203,7 +2203,7 @@
               <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
                 <div class="post-dl-top">
                   <p id="post-dl-msg" class="post-dl-msg">
-                    Download started. If Retype saves you a few retyped sentences, a GitHub star helps more bilingual typists discover it.
+                    Download started. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it.
                   </p>
                   <button id="post-dl-dismiss" class="post-dl-dismiss" type="button" aria-label="Dismiss">&times;</button>
                 </div>
@@ -2232,7 +2232,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Unsigned build: click <strong>Open Anyway</strong> (or <strong>Allow Anyway</strong>) in <strong>Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then grant Accessibility.
+                  Unsigned build: click <strong>Open Anyway</strong> (or <strong>Allow Anyway</strong>) in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then grant Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>MIT open source</span>
@@ -2598,13 +2598,13 @@
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           quickCmdLabel: "Install via Homebrew",
           firstOpenHtml:
-            'Unsigned build: click <strong>Open Anyway</strong> (or <strong>Allow Anyway</strong>) in <strong>Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then grant Accessibility.',
+            'Unsigned build: click <strong>Open Anyway</strong> (or <strong>Allow Anyway</strong>) in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Copy Gatekeeper command">Copy</button></span>), then grant Accessibility.',
           firstOpenFallbackHtml:
-            "Unsigned build: allow in <strong>Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>), then grant Accessibility.",
+            "Unsigned build: allow in <strong>System Settings &rarr; Privacy &amp; Security</strong> (or run <code>xattr -cr ./retype</code>), then grant Accessibility.",
           verifyHtml:
             'Test offline before Accessibility: <code>retype test "definately wroks teh akuo"</code> (Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (<code>.dmg</code>).',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "Native Rust binary (CoreGraphics + Carbon TIS). Upgrade Homebrew installs with brew upgrade --cask retype (uninstall .dmg by dragging Retype.app to Trash). After upgrading an unsigned build, if the menu bar shows ⇄ !, toggle Retype off and back on in Privacy & Security -> Accessibility.",
+          note: "Native Rust binary (CoreGraphics + Carbon TIS). Upgrade Homebrew installs with brew upgrade --cask retype (uninstall .dmg by dragging Retype.app to Trash). After upgrading an unsigned build, if the menu bar shows ⇄ !, toggle Retype off and back on in System Settings -> Privacy & Security -> Accessibility.",
           update: "brew upgrade --cask retype",
           uninstall: "brew uninstall --cask retype",
         },
@@ -2710,8 +2710,8 @@
         if (postDlMsgEl) {
           postDlMsgEl.textContent =
             lastPostDlTrigger === "copy"
-              ? "Install command copied. If Retype saves you a few retyped sentences, a GitHub star helps more bilingual typists discover it."
-              : "Download started. If Retype saves you a few retyped sentences, a GitHub star helps more bilingual typists discover it.";
+              ? "Install command copied. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it."
+              : "Download started. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it.";
         }
         syncPostDownloadBrew();
         postDlBannerEl.hidden = false;
