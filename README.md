@@ -17,7 +17,7 @@
 
 | Platform | Install |
 | --- | --- |
-| **macOS (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
+| **macOS 12+ (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` (requires macOS 12 Monterey or later) |
 | **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
 | **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
@@ -76,6 +76,8 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
 Prebuilt installers for every OS are linked in [Quick Install](#quick-install) above (no terminal or build tools required). Platform-specific setup notes and portable archives:
 
 ### macOS (Apple Silicon & Intel)
+
+Requires **macOS 12 Monterey or later**.
 
 - **Homebrew Cask:**
   ```bash
