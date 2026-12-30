@@ -305,22 +305,46 @@ pub fn set_linux_desktop_autostart_at(
     Ok(())
 }
 
+/// Return `true` when `path` is inside a mounted macOS DMG volume (`/Volumes/...`)
+/// or an App Translocation sandbox (`.../AppTranslocation/...`).
+pub fn is_path_in_dmg_or_translocated(path: &Path) -> bool {
+    if path.starts_with("/Volumes/") {
+        return true;
+    }
+    path.components()
+        .any(|c| c.as_os_str() == "AppTranslocation")
+}
+
+/// Return `true` on macOS when the current executable is running from a mounted DMG
+/// volume (`/Volumes/...`) or Gatekeeper App Translocation path. Always `false` elsewhere.
+pub fn is_running_from_dmg() -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        if let Ok(exe) = env::current_exe() {
+            if is_path_in_dmg_or_translocated(&exe) {
+                return true;
+            }
+            if let Ok(canon) = fs::canonicalize(&exe) {
+                if is_path_in_dmg_or_translocated(&canon) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    {
+        false
+    }
+}
+
 /// Return `true` if Start-at-Login is supported on this platform and install location.
 pub fn is_autostart_supported() -> bool {
     #[cfg(target_os = "macos")]
     {
-        // Avoid writing a LaunchAgent pointing into a transient mounted DMG volume.
-        if let Ok(exe) = env::current_exe() {
-            if exe.starts_with("/Volumes/") {
-                return false;
-            }
-            if let Ok(canon) = fs::canonicalize(&exe) {
-                if canon.starts_with("/Volumes/") {
-                    return false;
-                }
-            }
-        }
-        true
+        // Avoid writing a LaunchAgent pointing into a transient mounted DMG or translocated app.
+        !is_running_from_dmg()
     }
 
     #[cfg(any(target_os = "linux", target_os = "windows"))]
@@ -607,5 +631,40 @@ mod tests {
         assert!(!plist.exists());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dmg_and_app_translocation_paths_are_detected() {
+        assert!(is_path_in_dmg_or_translocated(Path::new(
+            "/Volumes/Retype/Retype.app/Contents/MacOS/retype"
+        )));
+        assert!(is_path_in_dmg_or_translocated(Path::new(
+            "/Volumes/Retype 0.3.30/Retype.app/Contents/MacOS/retype"
+        )));
+        assert!(is_path_in_dmg_or_translocated(Path::new(
+            "/private/var/folders/ab/cd/T/AppTranslocation/1234-5678/d/Retype.app/Contents/MacOS/retype"
+        )));
+        assert!(is_path_in_dmg_or_translocated(Path::new(
+            "/var/folders/xx/yy/T/AppTranslocation/UUID/d/Retype.app/Contents/MacOS/retype"
+        )));
+
+        assert!(!is_path_in_dmg_or_translocated(Path::new(
+            "/Applications/Retype.app/Contents/MacOS/retype"
+        )));
+        assert!(!is_path_in_dmg_or_translocated(Path::new(
+            "/Users/alice/Applications/Retype.app/Contents/MacOS/retype"
+        )));
+        assert!(!is_path_in_dmg_or_translocated(Path::new(
+            "/opt/homebrew/bin/retype"
+        )));
+        assert!(!is_path_in_dmg_or_translocated(Path::new(
+            "/Users/alice/Volumes/Retype.app"
+        )));
+        assert!(!is_path_in_dmg_or_translocated(Path::new(
+            "/Users/alice/NotAppTranslocation/Retype.app"
+        )));
+
+        #[cfg(not(target_os = "macos"))]
+        assert!(!is_running_from_dmg());
     }
 }

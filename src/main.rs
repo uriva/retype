@@ -12,7 +12,7 @@ use retype::detector_switch::strip_outer_punct;
 use retype::ipc::send_ipc;
 use retype::keycodes::{render_keystrokes, string_to_keystrokes, KeyStroke, Layout};
 use retype::reports::{format_report_summary_line, load_reports, reports_path};
-use retype::tray::{toggle_hotkey_label, TOGGLE_HOTKEY_OPTIONS};
+use retype::tray::{send_macos_notification, toggle_hotkey_label, TOGGLE_HOTKEY_OPTIONS};
 use retype::update_check::{fetch_latest_version, format_update_cli_hint, DEFAULT_DOWNLOAD_URL};
 
 fn print_help() {
@@ -83,13 +83,23 @@ fn hide_sole_owner_windows_console() {
 #[cfg(not(target_os = "windows"))]
 fn hide_sole_owner_windows_console() {}
 
+const ALREADY_RUNNING_MAC_NOTICE: &str = "Retype is already running in the menu bar (⇄).";
+
 fn cmd_run() -> ExitCode {
     hide_sole_owner_windows_console();
+    if send_ipc("status").is_some() {
+        eprintln!("Error: Retype is already running");
+        send_macos_notification("Retype", ALREADY_RUNNING_MAC_NOTICE);
+        return ExitCode::FAILURE;
+    }
     let cfg = Config::load();
     match RetypeDaemon::new(cfg).and_then(|mut d| d.run()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("Error: {e}");
+            if e.kind() == std::io::ErrorKind::AddrInUse {
+                send_macos_notification("Retype", ALREADY_RUNNING_MAC_NOTICE);
+            }
             ExitCode::FAILURE
         }
     }

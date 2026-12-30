@@ -12,6 +12,15 @@ fn open_macos_accessibility_settings() {
         .spawn();
 }
 
+/// Compute whether the menu bar should show the Accessibility warning (`⇄ !`).
+///
+/// On macOS, requires both TCC trust (`ax_trusted`) and a live `CGEventTap` (`tap_active`),
+/// because after an app upgrade macOS can return a stale `AXIsProcessTrusted() == true`
+/// while `CGEventTapCreate` still returns `NULL` until the user toggles Retype off & on.
+fn needs_accessibility_state(ax_trusted: bool, tap_active: bool) -> bool {
+    !ax_trusted || !tap_active
+}
+
 pub(super) struct Desktop {
     tray: TrayHandle,
     state: Arc<Mutex<TrayState>>,
@@ -19,19 +28,21 @@ pub(super) struct Desktop {
     messages: Receiver<String>,
     /// Start-at-Login as last read from the system (read at startup and after each toggle).
     autostart_supported: bool,
+    running_from_dmg: bool,
     autostart_enabled: Arc<AtomicBool>,
     last_switch_count: u64,
     last_report_hint_shown: bool,
 }
 
 impl RetypeDaemon {
-    fn tray_state(&self, layout: Layout) -> TrayState {
+    fn tray_state(&self, layout: Layout, tap_active: bool) -> TrayState {
         let usage = self.usage_state.lock().unwrap();
         let latest = &usage.latest_known_version;
         #[cfg(target_os = "macos")]
-        let needs_accessibility = !crate::platform_mac::is_accessibility_trusted(false);
+        let ax_trusted = crate::platform_mac::is_accessibility_trusted(false);
         #[cfg(not(target_os = "macos"))]
-        let needs_accessibility = false;
+        let ax_trusted = true;
+        let needs_accessibility = needs_accessibility_state(ax_trusted, tap_active);
         TrayState {
             enabled: self.enabled,
             layout_switching: self.config.layout_switching,
@@ -153,13 +164,15 @@ impl Desktop {
         }
     }
 
-    pub(super) fn new(daemon: &RetypeDaemon, layout: Layout) -> Self {
+    pub(super) fn new(daemon: &RetypeDaemon, layout: Layout, tap_active: bool) -> Self {
+        let running_from_dmg = crate::autostart::is_running_from_dmg();
         let autostart_supported = crate::autostart::is_autostart_supported();
         let autostart_enabled = Arc::new(AtomicBool::new(
             autostart_supported && crate::autostart::is_autostart_enabled(),
         ));
-        let mut initial = daemon.tray_state(layout);
+        let mut initial = daemon.tray_state(layout, tap_active);
         initial.autostart_supported = autostart_supported;
+        initial.running_from_dmg = running_from_dmg;
         initial.autostart_enabled = autostart_enabled.load(Ordering::SeqCst);
         let state = Arc::new(Mutex::new(initial));
         let (actions_tx, actions) = mpsc::channel();
@@ -187,13 +200,14 @@ impl Desktop {
             actions,
             messages,
             autostart_supported,
+            running_from_dmg,
             autostart_enabled,
             last_switch_count: daemon.switch_count,
             last_report_hint_shown,
         }
     }
 
-    pub(super) fn tick(&mut self, daemon: &mut RetypeDaemon, layout: Layout) {
+    pub(super) fn tick(&mut self, daemon: &mut RetypeDaemon, layout: Layout, tap_active: bool) {
         self.tray.pump();
         for action in self.actions.try_iter() {
             daemon.apply_command(&action);
@@ -216,8 +230,9 @@ impl Desktop {
         if std::mem::take(&mut daemon.pending_tray_shake) {
             self.tray.shake();
         }
-        let mut next = daemon.tray_state(layout);
+        let mut next = daemon.tray_state(layout, tap_active);
         next.autostart_supported = self.autostart_supported;
+        next.running_from_dmg = self.running_from_dmg;
         next.autostart_enabled = self.autostart_enabled.load(Ordering::SeqCst);
         let mut state = self.state.lock().unwrap();
         if *state != next {
@@ -235,7 +250,7 @@ mod tests {
     #[test]
     fn desktop_controller_wires_report_hotkey_and_auto_report() {
         let mut daemon = RetypeDaemon::new(Config::default()).unwrap();
-        let state = Arc::new(Mutex::new(daemon.tray_state(Layout::Us)));
+        let state = Arc::new(Mutex::new(daemon.tray_state(Layout::Us, true)));
         let (actions_tx, actions_rx) = mpsc::channel();
         let (notify_tx, notify_rx) = mpsc::channel();
         let ctrl = Desktop::build_controller(
@@ -262,11 +277,36 @@ mod tests {
         assert_eq!(daemon.config.report_hotkey, "pause");
         assert!(daemon.config.auto_report_on_edit);
 
-        let refreshed = daemon.tray_state(Layout::Us);
+        let refreshed = daemon.tray_state(Layout::Us, true);
         assert_eq!(refreshed.report_hotkey, "pause");
         assert!(refreshed.auto_report_on_edit);
         assert_eq!(notify_rx.try_recv().unwrap(), "Auto-report on edit: ON");
         assert!(ctrl.open_github_url.is_some());
+    }
+
+    #[test]
+    fn failed_event_tap_marks_needs_accessibility() {
+        assert!(!needs_accessibility_state(true, true));
+        assert!(needs_accessibility_state(true, false));
+        assert!(needs_accessibility_state(false, true));
+        assert!(needs_accessibility_state(false, false));
+
+        let cfg = Config {
+            tray_enabled: false,
+            ..Config::default()
+        };
+        let daemon = RetypeDaemon::new(cfg).unwrap();
+
+        let failed = daemon.tray_state(Layout::Us, false);
+        assert!(failed.needs_accessibility);
+
+        let active = daemon.tray_state(Layout::Us, true);
+        let expected_when_active =
+            cfg!(target_os = "macos") && !crate::platform_mac::is_accessibility_trusted(false);
+        assert_eq!(active.needs_accessibility, expected_when_active);
+
+        let desktop = Desktop::new(&daemon, Layout::Us, false);
+        assert!(desktop.state.lock().unwrap().needs_accessibility);
     }
 
     #[test]
@@ -282,7 +322,7 @@ mod tests {
             st.report_hint_shown = false;
             st.star_hint_shown = false;
         }
-        let mut desktop = Desktop::new(&daemon, Layout::Us);
+        let mut desktop = Desktop::new(&daemon, Layout::Us, true);
 
         // Correction #25 happens on the same tick as report_hint_shown -> defer star hint.
         daemon.switch_count += 1;
@@ -291,17 +331,17 @@ mod tests {
             st.correction_count = 25;
             st.report_hint_shown = true;
         }
-        desktop.tick(&mut daemon, Layout::Us);
+        desktop.tick(&mut daemon, Layout::Us, true);
         assert!(!daemon.usage_state.lock().unwrap().star_hint_shown);
 
         // Idle tick without a new correction does not fire it immediately.
-        desktop.tick(&mut daemon, Layout::Us);
+        desktop.tick(&mut daemon, Layout::Us, true);
         assert!(!daemon.usage_state.lock().unwrap().star_hint_shown);
 
         // Next correction triggers the one-time star milestone hint.
         daemon.switch_count += 1;
         daemon.usage_state.lock().unwrap().correction_count = 26;
-        desktop.tick(&mut daemon, Layout::Us);
+        desktop.tick(&mut daemon, Layout::Us, true);
         assert!(daemon.usage_state.lock().unwrap().star_hint_shown);
 
         // Further corrections never re-queue the notification.

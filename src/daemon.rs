@@ -1943,7 +1943,7 @@ impl RetypeDaemon {
         };
         self.start_update_checker();
 
-        let mut desktop = Desktop::new(self, backend.current_layout());
+        let mut desktop = Desktop::new(self, backend.current_layout(), true);
 
         // Refuse to grab keyboards if another remapper (e.g. kanata/xremap/keyd) already
         // exclusively grabbed our own virtual keyboard — otherwise keys loop and typing dies.
@@ -2007,7 +2007,7 @@ impl RetypeDaemon {
             if ipc_ready {
                 self.handle_ipc(&listener, lay, &backend.keyboard_names());
             }
-            desktop.tick(self, lay);
+            desktop.tick(self, lay, true);
         }
 
         let _ = std::fs::remove_file(control_socket_path());
@@ -2101,7 +2101,8 @@ impl RetypeDaemon {
         self.start_update_checker();
         install_signal_handlers();
 
-        let mut desktop = Desktop::new(self, backend.current_layout());
+        let initial_layout = backend.current_layout();
+        let mut desktop = Desktop::new(self, initial_layout, backend.monitor.has_devices());
         eprintln!("[INFO] retype (Rust v{VERSION}) started on macOS");
         backend.monitor.set_enabled(self.enabled);
         let mut last_layout_sync = Instant::now();
@@ -2127,7 +2128,7 @@ impl RetypeDaemon {
             let lay = backend.current_layout();
             let kbs = backend.keyboard_names();
             self.handle_ipc(&listener, lay, &kbs);
-            desktop.tick(self, lay);
+            desktop.tick(self, lay, backend.monitor.has_devices());
             backend.monitor.set_enabled(self.enabled);
         }
         backend.monitor.close();
@@ -2228,7 +2229,7 @@ impl RetypeDaemon {
         };
         self.start_update_checker();
 
-        let mut desktop = Desktop::new(self, backend.current_layout());
+        let mut desktop = Desktop::new(self, backend.current_layout(), true);
         eprintln!("[INFO] retype (Rust v{VERSION}) started on Windows");
         backend.monitor.set_enabled(self.enabled);
         let mut last_layout_sync = Instant::now();
@@ -2258,7 +2259,7 @@ impl RetypeDaemon {
                     .reply
                     .send(self.build_status_json(layout, &backend.keyboard_names()));
             }
-            desktop.tick(self, layout);
+            desktop.tick(self, layout, true);
             backend.monitor.set_enabled(self.enabled);
         }
         backend.monitor.close();

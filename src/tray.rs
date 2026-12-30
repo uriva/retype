@@ -49,10 +49,43 @@ pub const ID_UPDATE_AVAILABLE: i32 = 11;
 pub const ID_CHECK_UPDATES: i32 = 12;
 pub const ID_STAR_GITHUB: i32 = 13;
 pub const ID_LAYOUT_SWITCHING: i32 = 14;
+pub const ID_AUTOSTART_HINT: i32 = 15;
+pub const ID_ACCESSIBILITY_HINT: i32 = 16;
 pub const ID_HOTKEY_BASE: i32 = 100; // 100 + index in TOGGLE_HOTKEY_OPTIONS
 
 const LAYOUT_SWITCHING_LABEL: &str = "Auto-Switch Wrong Keyboard Layout";
 const STAR_GITHUB_LABEL: &str = "Star on GitHub";
+const AUTOSTART_DMG_HINT_LABEL: &str = "Move Retype.app to Applications for Start at Login";
+const ACCESSIBILITY_UPGRADE_HINT_LABEL: &str =
+    "After an update, toggle Retype off & on in Accessibility";
+
+fn format_macos_notification_script(title: &str, body: &str) -> String {
+    let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
+    format!(
+        "display notification \"{}\" with title \"{}\"",
+        esc(body),
+        esc(title)
+    )
+}
+
+/// Show a macOS notification synchronously via `osascript` (no-op on non-macOS or in CI).
+///
+/// Uses `.status()` with null stdio so LaunchServices does not reap the notification
+/// process before delivery when a duplicate app launch exits immediately.
+pub fn send_macos_notification(title: &str, body: &str) -> bool {
+    if !cfg!(target_os = "macos") || std::env::var_os("CI").is_some() {
+        return false;
+    }
+    let script = format_macos_notification_script(title, body);
+    std::process::Command::new("osascript")
+        .args(["-e", &script])
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
 
 /// Snapshot of daemon state rendered by the native tray menu and status indicator.
 #[derive(Debug, Clone, PartialEq)]
@@ -64,6 +97,7 @@ pub struct TrayState {
     pub layout: String,
     pub correction_count: u64,
     pub autostart_supported: bool,
+    pub running_from_dmg: bool,
     pub autostart_enabled: bool,
     pub needs_accessibility: bool,
     pub report_hotkey: String,
@@ -82,6 +116,7 @@ impl Default for TrayState {
             layout: "?".to_string(),
             correction_count: 0,
             autostart_supported: false,
+            running_from_dmg: false,
             autostart_enabled: false,
             needs_accessibility: false,
             report_hotkey: "double_rctrl".to_string(),
@@ -390,6 +425,14 @@ pub fn build_menu_entries(ctrl: &TrayController, st: &TrayState) -> Vec<TrayMenu
             children: Vec::new(),
         });
         entries.push(TrayMenuEntry {
+            id: ID_ACCESSIBILITY_HINT,
+            label: ACCESSIBILITY_UPGRADE_HINT_LABEL.to_string(),
+            enabled: false,
+            checked: None,
+            is_separator: false,
+            children: Vec::new(),
+        });
+        entries.push(TrayMenuEntry {
             id: ID_SEP2,
             label: String::new(),
             enabled: false,
@@ -497,6 +540,15 @@ pub fn build_menu_entries(ctrl: &TrayController, st: &TrayState) -> Vec<TrayMenu
             label: "Start at Login".to_string(),
             enabled: true,
             checked: Some(st.autostart_enabled),
+            is_separator: false,
+            children: Vec::new(),
+        });
+    } else if !st.autostart_supported && st.running_from_dmg {
+        entries.push(TrayMenuEntry {
+            id: ID_AUTOSTART_HINT,
+            label: AUTOSTART_DMG_HINT_LABEL.to_string(),
+            enabled: false,
+            checked: None,
             is_separator: false,
             children: Vec::new(),
         });
@@ -1155,6 +1207,12 @@ mod mac_tray {
                     menu,
                     true,
                 );
+                self.add_item(
+                    ID_ACCESSIBILITY_HINT,
+                    ACCESSIBILITY_UPGRADE_HINT_LABEL,
+                    menu,
+                    false,
+                );
                 Self::add_sep(menu);
                 self.add_item(ID_QUIT, "Quit retype", menu, true);
             } else {
@@ -1180,6 +1238,8 @@ mod mac_tray {
 
                 if self.ctrl.set_autostart.is_some() && st.autostart_supported {
                     self.add_item(ID_AUTOSTART, "Start at Login", menu, true);
+                } else if !st.autostart_supported && st.running_from_dmg {
+                    self.add_item(ID_AUTOSTART_HINT, AUTOSTART_DMG_HINT_LABEL, menu, false);
                 }
                 if self.ctrl.has_report_settings() {
                     self.add_item(ID_REPORT_SETTINGS, "Issue Reporting…", menu, true);
@@ -1332,12 +1392,7 @@ mod mac_tray {
         }
 
         fn show_notification(&mut self, title: &str, message: &str) -> bool {
-            let esc = |s: &str| s.replace('\\', "\\\\").replace('"', "\\\"");
-            let script = format!(
-                "display notification \"{}\" with title \"{}\"",
-                esc(message),
-                esc(title)
-            );
+            let script = format_macos_notification_script(title, message);
             Command::new("osascript")
                 .args(["-e", &script])
                 .spawn()
@@ -2187,5 +2242,109 @@ mod tests {
         assert!(clicked_update.load(Ordering::SeqCst));
         assert!(clicked_check.load(Ordering::SeqCst));
         assert!(clicked_github.load(Ordering::SeqCst));
+    }
+
+    #[test]
+    fn macos_notification_script_escapes_quotes_and_backslashes() {
+        let script = format_macos_notification_script(
+            r#"Retype "Test""#,
+            r#"Retype is already running in \menu bar (⇄)."#,
+        );
+        assert_eq!(
+            script,
+            r#"display notification "Retype is already running in \\menu bar (⇄)." with title "Retype \"Test\"""#
+        );
+        #[cfg(not(target_os = "macos"))]
+        assert!(!send_macos_notification("Retype", "Already running"));
+    }
+
+    #[test]
+    fn menu_shows_dmg_autostart_hint_when_running_from_dmg() {
+        let ctrl = TrayController {
+            get_state: Arc::new(TrayState::default),
+            set_enabled: Arc::new(|_| {}),
+            set_layout_switching: Arc::new(|_| {}),
+            set_minor_typo_correction: Arc::new(|_| {}),
+            set_toggle_hotkey: Arc::new(|_| {}),
+            request_quit: Arc::new(|| {}),
+            set_autostart: None,
+            open_accessibility_settings: None,
+            set_report_hotkey: None,
+            set_auto_report_on_edit: None,
+            open_update_url: None,
+            check_for_updates: None,
+            open_github_url: None,
+        };
+
+        let st = TrayState {
+            autostart_supported: false,
+            running_from_dmg: true,
+            ..TrayState::default()
+        };
+        let entries = build_menu_entries(&ctrl, &st);
+        let hint = entries
+            .iter()
+            .find(|e| e.id == ID_AUTOSTART_HINT)
+            .expect("expected DMG autostart hint entry");
+        assert_eq!(
+            hint.label,
+            "Move Retype.app to Applications for Start at Login"
+        );
+        assert!(!hint.enabled);
+        assert_eq!(hint.checked, None);
+        assert!(!entries.iter().any(|e| e.id == ID_AUTOSTART));
+        assert_ne!(ID_AUTOSTART_HINT, ID_STATUS);
+        assert_ne!(ID_AUTOSTART_HINT, ID_AUTOSTART);
+        assert!(!ctrl.handle_menu_action(ID_AUTOSTART_HINT));
+
+        // Non-DMG install without autostart omits the DMG hint.
+        let non_dmg = TrayState {
+            autostart_supported: false,
+            running_from_dmg: false,
+            ..TrayState::default()
+        };
+        let non_dmg_entries = build_menu_entries(&ctrl, &non_dmg);
+        assert!(!non_dmg_entries.iter().any(|e| e.id == ID_AUTOSTART_HINT));
+    }
+
+    #[test]
+    fn menu_shows_accessibility_upgrade_hint_right_below_open_settings() {
+        let ctrl = TrayController {
+            get_state: Arc::new(TrayState::default),
+            set_enabled: Arc::new(|_| {}),
+            set_layout_switching: Arc::new(|_| {}),
+            set_minor_typo_correction: Arc::new(|_| {}),
+            set_toggle_hotkey: Arc::new(|_| {}),
+            request_quit: Arc::new(|| {}),
+            set_autostart: None,
+            open_accessibility_settings: Some(Arc::new(|| {})),
+            set_report_hotkey: None,
+            set_auto_report_on_edit: None,
+            open_update_url: None,
+            check_for_updates: None,
+            open_github_url: None,
+        };
+
+        let st = TrayState {
+            needs_accessibility: true,
+            ..TrayState::default()
+        };
+        let entries = build_menu_entries(&ctrl, &st);
+        let open_idx = entries
+            .iter()
+            .position(|e| e.id == ID_OPEN_ACCESSIBILITY)
+            .expect("expected Open Accessibility Settings item");
+        let hint = &entries[open_idx + 1];
+        assert_eq!(hint.id, ID_ACCESSIBILITY_HINT);
+        assert_eq!(
+            hint.label,
+            "After an update, toggle Retype off & on in Accessibility"
+        );
+        assert!(!hint.enabled);
+        assert_eq!(hint.checked, None);
+        assert_ne!(ID_ACCESSIBILITY_HINT, ID_STATUS);
+        assert_ne!(ID_ACCESSIBILITY_HINT, ID_OPEN_ACCESSIBILITY);
+        assert_ne!(ID_ACCESSIBILITY_HINT, ID_AUTOSTART_HINT);
+        assert!(!ctrl.handle_menu_action(ID_ACCESSIBILITY_HINT));
     }
 }
