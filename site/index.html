@@ -129,7 +129,7 @@
             "name": "How do I undo a fix, pause Retype, or report a missed typo?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Double-tap Right Shift anytime (or click the system tray / menu bar icon) to pause or resume Retype, and run retype ignore <word> to permanently skip any specific word. If Retype misses a typo or makes an unwanted change, double-tap Right Ctrl to capture a local diagnostic snapshot (with offline PII checks before any optional upload, or keep reports local-only with retype reporting off)."
+              "text": "Double-tap Right Option on macOS (or Right Alt on Windows and Linux) right after any automatic layout switch or typo fix to revert it and stop repeating that swap during the session (configurable via undo_hotkey in config.json). Double-tap Right Shift anytime (or click the system tray / menu bar icon) to pause or resume Retype, and run retype ignore <word> to permanently skip any specific word. If Retype misses a typo or makes an unwanted change, double-tap Right Ctrl to capture a local diagnostic snapshot (with offline PII checks before any optional upload, or keep reports local-only with retype reporting off)."
             }
           },
           {
@@ -2355,13 +2355,13 @@
 
           <details class="faq-item">
             <summary>
-              <span>How do I pause, ignore a word, or report a miss?</span>
+              <span>How do I undo a fix, pause Retype, or report a miss?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Double-tap <code>Right Shift</code> (or click the tray icon) to pause or resume. Run <code>retype ignore &lt;word&gt;</code> to skip a word permanently. Double-tap <code>Right Ctrl</code> to log a missed fix.
+              Double-tap <code>Right Option</code> (macOS) or <code>Right Alt</code> (Windows &amp; Linux) right after an automatic fix to revert it and avoid repeating that swap during the session (configurable via <code>undo_hotkey</code> in <code>config.json</code>). Double-tap <code>Right Shift</code> (or click the tray icon) to pause or resume, run <code>retype ignore &lt;word&gt;</code> to skip a word permanently, or double-tap <code>Right Ctrl</code> to log a missed fix.
             </p>
           </details>
 

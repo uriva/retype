@@ -127,10 +127,10 @@
           },
           {
             "@type": "Question",
-            "name": "איך משהים, מתעלמים ממילה או מדווחים על תיקון שפוספס?",
+            "name": "איך מבטלים תיקון, משהים, מתעלמים ממילה או מדווחים על תיקון שפוספס?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "לחיצה כפולה על Right Shift (או לחיצה על האייקון במגש המערכת / שורת התפריטים) משהה או מחזירה את retype בכל רגע, והפקודה retype ignore <word> מחריגה מילה מסוימת לצמיתות. אם תיקון פוספס או הוחלף בטעות, לחיצה כפולה על Right Ctrl שומרת דוח מקומי (עם בדיקת פרטיות אופליין לפני כל שליחה, או מקומי בלבד עם retype reporting off)."
+              "text": "לחיצה כפולה על Right Option ב-macOS (או Right Alt ב-Windows ו-Linux) מיד אחרי תיקון אוטומטי מבטלת אותו ומונעת חזרה על אותה החלפה במהלך ההפעלה (ניתן להתאמה דרך undo_hotkey בקובץ config.json). לחיצה כפולה על Right Shift (או לחיצה על האייקון במגש המערכת / שורת התפריטים) משהה או מחזירה את retype בכל רגע, והפקודה retype ignore <word> מחריגה מילה מסוימת לצמיתות. אם תיקון פוספס או הוחלף בטעות, לחיצה כפולה על Right Ctrl שומרת דוח מקומי (עם בדיקת פרטיות אופליין לפני כל שליחה, או מקומי בלבד עם retype reporting off)."
             }
           },
           {
@@ -2285,13 +2285,13 @@
 
           <details class="faq-item">
             <summary>
-              <span>איך משהים, מחריגים מילה או מדווחים?</span>
+              <span>איך מבטלים תיקון, משהים, מחריגים מילה או מדווחים?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              לחיצה כפולה על <code>Right Shift</code> משהה או מחזירה. <code>retype ignore &lt;word&gt;</code> מחריגה מילה לצמיתות. לחיצה כפולה על <code>Right Ctrl</code> מתעדת תיקון שפוספס.
+              לחיצה כפולה על <code>Right Option</code> ב-macOS (או <code>Right Alt</code> ב-Windows ו-Linux) מיד אחרי תיקון אוטומטי מבטלת אותו ומונעת חזרה על אותה החלפה במהלך ההפעלה (ניתן להתאמה דרך <code>undo_hotkey</code> ב-<code>config.json</code>). לחיצה כפולה על <code>Right Shift</code> משהה או מחזירה, <code>retype ignore &lt;word&gt;</code> מחריגה מילה לצמיתות, ולחיצה כפולה על <code>Right Ctrl</code> מתעדת תיקון שפוספס.
             </p>
           </details>
 

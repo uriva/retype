@@ -127,10 +127,10 @@
           },
           {
             "@type": "Question",
-            "name": "Как поставить Retype на паузу, добавить слово в исключения или сообщить об ошибке?",
+            "name": "Как отменить замену, поставить Retype на паузу, добавить исключение или сообщить об ошибке?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Дважды нажмите Right Shift (или выберите паузу в значке трея / строки меню), чтобы мгновенно приостановить или возобновить работу. Команда retype ignore <слово> навсегда добавит слово в исключения, а retype typos off или retype switching off отключают модули раздельно. Двойное нажатие Right Ctrl сохраняет диагностический снимок для разбора пропущенного исправления."
+              "text": "Дважды нажмите Right Option (macOS) или Right Alt (Windows и Linux) сразу после автоисправления, чтобы откатить последнюю замену и не повторять её в текущей сессии (настраивается через undo_hotkey в config.json). Дважды нажмите Right Shift (или выберите паузу в значке трея / строки меню), чтобы мгновенно приостановить или возобновить работу. Команда retype ignore <слово> навсегда добавит слово в исключения, а retype typos off или retype switching off отключают модули раздельно. Двойное нажатие Right Ctrl сохраняет диагностический снимок для разбора пропущенного исправления."
             }
           },
           {
@@ -2375,13 +2375,13 @@
 
           <details class="faq-item">
             <summary>
-              <span>Как поставить на паузу или добавить слово в исключения?</span>
+              <span>Как отменить замену, поставить на паузу или сообщить об ошибке?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Двойной <code>Right Shift</code> (или значок в трее) ставит на паузу. <code>retype ignore &lt;слово&gt;</code> добавляет исключение, а <code>retype typos off</code> / <code>retype switching off</code> отключают модули раздельно.
+              Двойной <code>Right Option</code> (macOS) или <code>Right Alt</code> (Windows и Linux) сразу после автоисправления откатывает последнюю замену и не повторяет её в этой сессии (настраивается через <code>undo_hotkey</code> в <code>config.json</code>). Двойной <code>Right Shift</code> (или значок в трее) ставит на паузу, <code>retype ignore &lt;слово&gt;</code> добавляет исключение, <code>retype typos off</code> / <code>retype switching off</code> отключают модули раздельно, а двойной <code>Right Ctrl</code> сохраняет диагностический отчёт о пропущенном исправлении.
             </p>
           </details>
 
