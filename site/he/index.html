@@ -2162,7 +2162,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  גרסה לא חתומה: לחצו <strong>Open Anyway</strong> (או <strong>Allow Anyway</strong>) ב-<strong>Privacy &amp; Security</strong> (או הריצו <span class="inline-cmd-wrap" dir="ltr"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="העתקת פקודת אישור macOS">העתקה</button></span>), ואז אשרו Accessibility.
+                  גרסה לא חתומה: לחצו <strong>Open Anyway</strong> (או <strong>Allow Anyway</strong>) ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או הריצו <span class="inline-cmd-wrap" dir="ltr"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="העתקת פקודת אישור macOS">העתקה</button></span>), ואז אשרו Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>קוד פתוח MIT</span>
@@ -2528,13 +2528,13 @@
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           quickCmdLabel: "התקנה דרך Homebrew",
           firstOpenHtml:
-            'גרסה לא חתומה: לחצו <strong>Open Anyway</strong> (או <strong>Allow Anyway</strong>) ב-<strong>Privacy &amp; Security</strong> (או הריצו <span class="inline-cmd-wrap" dir="ltr"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="העתקת פקודת אישור macOS">העתקה</button></span>), ואז אשרו Accessibility.',
+            'גרסה לא חתומה: לחצו <strong>Open Anyway</strong> (או <strong>Allow Anyway</strong>) ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או הריצו <span class="inline-cmd-wrap" dir="ltr"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="העתקת פקודת אישור macOS">העתקה</button></span>), ואז אשרו Accessibility.',
           firstOpenFallbackHtml:
-            "גרסה לא חתומה: אשרו ב-<strong>Privacy &amp; Security</strong> (או הריצו <code>xattr -cr ./retype</code>), ואז אשרו Accessibility.",
+            "גרסה לא חתומה: אשרו ב-<strong>System Settings &rarr; Privacy &amp; Security</strong> (או הריצו <code>xattr -cr ./retype</code>), ואז אשרו Accessibility.",
           verifyHtml:
             'בדיקה אופליין לפני אישור Accessibility: הריצו <code>retype test "definately wroks teh akuo"</code> (Homebrew) או <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (<code>.dmg</code>).',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד, עברית + אנגלית, או רוסית + אנגלית. בהתקנת Homebrew מעדכנים עם brew upgrade --cask retype (בהתקנת .dmg גוררים את Retype.app לפח כדי להסיר). אם אחרי עדכון מופיע בשורת התפריטים ⇄ !, מכבים ומדליקים מחדש את Retype תחת Privacy & Security -> Accessibility. בבנייה מקוד המקור מאשרים Accessibility לטרמינל, לוחצים Quit & Reopen אם מופיע, ומריצים שוב retype run.",
+          note: "קובץ Rust מקומי (CoreGraphics + Carbon TIS). עובד באנגלית בלבד, עברית + אנגלית, או רוסית + אנגלית. בהתקנת Homebrew מעדכנים עם brew upgrade --cask retype (בהתקנת .dmg גוררים את Retype.app לפח כדי להסיר). אם אחרי עדכון מופיע בשורת התפריטים ⇄ !, מכבים ומדליקים מחדש את Retype תחת System Settings -> Privacy & Security -> Accessibility. בבנייה מקוד המקור מאשרים Accessibility לטרמינל, לוחצים Quit & Reopen אם מופיע, ומריצים שוב retype run.",
           update: "brew upgrade --cask retype",
           uninstall: "brew uninstall --cask retype",
         },
