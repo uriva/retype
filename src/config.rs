@@ -121,6 +121,7 @@ pub struct Config {
     pub minor_typo_correction: bool,
     pub toggle_hotkey: String,
     pub report_hotkey: String,
+    pub undo_hotkey: String,
     pub auto_report_on_edit: bool,
     pub report_toast: bool,
     pub reporting_enabled: bool,
@@ -149,6 +150,7 @@ impl Default for Config {
             minor_typo_correction: true,
             toggle_hotkey: "double_rshift".to_string(),
             report_hotkey: "double_rctrl".to_string(),
+            undo_hotkey: "double_ralt".to_string(),
             auto_report_on_edit: false,
             report_toast: true,
             reporting_enabled: true,
@@ -172,17 +174,17 @@ impl Config {
             "toggle" => self.enabled = !self.enabled,
             "pause" => self.enabled = false,
             "resume" => self.enabled = true,
-            "hotkey" | "report_hotkey" => {
+            "hotkey" | "report_hotkey" | "undo_hotkey" => {
                 if !crate::tray::TOGGLE_HOTKEY_OPTIONS
                     .iter()
                     .any(|(key, _)| *key == arg)
                 {
                     return false;
                 }
-                if cmd == "hotkey" {
-                    self.toggle_hotkey = arg.into();
-                } else {
-                    self.report_hotkey = arg.into();
+                match cmd {
+                    "hotkey" => self.toggle_hotkey = arg.into(),
+                    "report_hotkey" => self.report_hotkey = arg.into(),
+                    _ => self.undo_hotkey = arg.into(),
                 }
             }
             _ => {
@@ -370,8 +372,17 @@ mod tests {
         assert_eq!(cfg.toggle_hotkey, "double_lshift");
         assert!(cfg.apply_setting("report_hotkey pause"));
         assert_eq!(cfg.report_hotkey, "pause");
+        assert_eq!(cfg.undo_hotkey, "double_ralt");
+        assert!(cfg.apply_setting("undo_hotkey scrolllock"));
+        assert_eq!(cfg.undo_hotkey, "scrolllock");
+        assert!(cfg.apply_setting("undo_hotkey none"));
+        assert_eq!(cfg.undo_hotkey, "none");
         assert!(!cfg.apply_setting("hotkey bogus_key"));
         assert!(!cfg.apply_setting("report_hotkey bogus_key"));
+        assert!(!cfg.apply_setting("undo_hotkey bogus_key"));
+
+        let legacy: Config = serde_json::from_str("{}").unwrap();
+        assert_eq!(legacy.undo_hotkey, "double_ralt");
     }
 
     #[test]

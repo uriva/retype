@@ -167,6 +167,62 @@ fn install_signal_handlers() {
 
 /// Maximum idle gap before an unfinished `word_buf` is treated as stale (e.g. after switching apps/tabs).
 const STALE_WORD_GAP: Duration = Duration::from_secs(4);
+/// Maximum age of an automatic replacement that can still be reverted via `undo_hotkey`.
+const STALE_UNDO_GAP: Duration = Duration::from_secs(6);
+
+fn hotkey_key_code(id: &str) -> Option<u16> {
+    match id {
+        "double_rshift" => Some(KEY_RIGHTSHIFT),
+        "double_lshift" => Some(KEY_LEFTSHIFT),
+        "double_rctrl" => Some(KEY_RIGHTCTRL),
+        "double_lctrl" => Some(KEY_LEFTCTRL),
+        "double_ralt" => Some(KEY_RIGHTALT),
+        "scrolllock" => Some(crate::keycodes::KEY_SCROLLLOCK),
+        "pause" => Some(crate::keycodes::KEY_PAUSE),
+        _ => None,
+    }
+}
+
+fn normalize_replay_keystroke(ks: KeyStroke) -> KeyStroke {
+    if ks.code == crate::keycodes::KEY_KPENTER {
+        KeyStroke::new(crate::keycodes::KEY_ENTER, ks.shift)
+    } else {
+        ks
+    }
+}
+
+#[derive(Debug, Clone)]
+enum UndoKind {
+    Switch {
+        from_text: String,
+        to_text: String,
+    },
+    Typo {
+        from_text: String,
+        to_text: String,
+    },
+}
+
+#[derive(Debug, Clone)]
+struct LastReplacement {
+    /// Exact original physical keystrokes to replay in `from_layout` (including any
+    /// back-corrected prefix words and trailing trigger key).
+    orig_keys: Vec<KeyStroke>,
+    /// Exact number of screen characters emitted by the replacement (to delete on undo).
+    replaced_char_count: usize,
+    from_layout: Layout,
+    to_layout: Layout,
+    /// Present for mid-word / idle replacements so continuing to type that word stays suppressed.
+    restored_word_buf: Option<Vec<KeyStroke>>,
+    /// Original physical keystrokes of the current word (without back-prefix or trigger).
+    orig_word_keys: Vec<KeyStroke>,
+    /// Trailing trigger key for word-boundary replacements (`None` for mid-word / idle).
+    trigger: Option<KeyStroke>,
+    prev_words_before: VecDeque<String>,
+    prev_word_entry_before: Option<(Vec<KeyStroke>, KeyStroke, Layout)>,
+    kind: UndoKind,
+    at: Instant,
+}
 
 /// Tracks single-key hotkeys (on keydown) and double-tap modifier hotkeys (on standalone keyup).
 /// Firing double-taps only on unchorded releases prevents false toggles when hesitating on Shift
@@ -186,16 +242,12 @@ impl HotkeyTracker {
     }
 
     fn on_event(&mut self, id: &str, code: u16, val: i32) -> bool {
-        let key = match id {
-            "double_rshift" => KEY_RIGHTSHIFT,
-            "double_lshift" => KEY_LEFTSHIFT,
-            "double_rctrl" => KEY_RIGHTCTRL,
-            "double_lctrl" => KEY_LEFTCTRL,
-            "double_ralt" => KEY_RIGHTALT,
-            "scrolllock" => return val == 1 && code == crate::keycodes::KEY_SCROLLLOCK,
-            "pause" => return val == 1 && code == crate::keycodes::KEY_PAUSE,
-            _ => return false,
+        let Some(key) = hotkey_key_code(id) else {
+            return false;
         };
+        if matches!(id, "scrolllock" | "pause") {
+            return val == 1 && code == key;
+        }
         if code != key {
             if val == 1 {
                 if self.active_down {
@@ -320,8 +372,12 @@ pub struct RetypeDaemon {
     last_typo_fix: Option<(String, String, Instant)>,
     typo_bs_count: u8,
     suppressed_typos: FxHashSet<(String, String)>,
+    suppressed_switches: FxHashSet<(String, Layout)>,
+    last_replacement: Option<LastReplacement>,
+    undo_suppressed_word: bool,
     toggle_hotkey: HotkeyTracker,
     report_hotkey: HotkeyTracker,
+    undo_hotkey: HotkeyTracker,
     edit_report_armed_at: Option<Instant>,
     last_auto_report_at: Option<Instant>,
     pending_tray_shake: bool,
@@ -392,8 +448,12 @@ impl RetypeDaemon {
             last_typo_fix: None,
             typo_bs_count: 0,
             suppressed_typos: FxHashSet::default(),
+            suppressed_switches: FxHashSet::default(),
+            last_replacement: None,
+            undo_suppressed_word: false,
             toggle_hotkey: HotkeyTracker::default(),
             report_hotkey: HotkeyTracker::default(),
+            undo_hotkey: HotkeyTracker::default(),
             edit_report_armed_at: None,
             last_auto_report_at: None,
             pending_tray_shake: false,
@@ -414,7 +474,21 @@ impl RetypeDaemon {
         self.poison_undo_rem = None;
         self.mid_switched = false;
         self.idle_corrected = false;
+        self.undo_suppressed_word = false;
         self.last_key_at = None;
+    }
+
+    fn is_switch_suppressed(&self, dec: &SwitchDecision) -> bool {
+        self.suppressed_switches
+            .contains(&(dec.from_text.to_lowercase(), dec.from_layout))
+    }
+
+    fn is_cur_word_switch_suppressed(&self, cur_layout: Layout) -> bool {
+        if self.suppressed_switches.is_empty() || self.word_buf.is_empty() {
+            return false;
+        }
+        let rendered = render_keystrokes(&self.word_buf, cur_layout).to_lowercase();
+        self.suppressed_switches.contains(&(rendered, cur_layout))
     }
 
     fn build_word_timing(&self, trigger_down_us: Option<u64>) -> Option<WordTiming> {
@@ -668,11 +742,13 @@ impl RetypeDaemon {
     }
 
     /// Retype the current word, and any preceding words it back-corrects, in `dec.to_layout`.
+    #[allow(clippy::too_many_arguments)]
     fn switch_word<B: PlatformBackend>(
         &mut self,
         backend: &mut B,
         dec: &SwitchDecision,
         trigger: Option<KeyStroke>,
+        applied_trigger: Option<KeyStroke>,
         label: &str,
         kind: &str,
     ) -> bool {
@@ -683,13 +759,25 @@ impl RetypeDaemon {
             self.collect_back_correctable_prefix(dec.from_layout, dec.to_layout, &dec.to_text)
         };
         let mut keys = Vec::new();
+        let mut orig_keys = Vec::new();
         let mut backspaces = self.word_buf.len();
         for (orig_pk, fixed_pk, pt) in &back_prefix {
             backspaces += orig_pk.len() + 1;
             keys.extend_from_slice(fixed_pk);
             keys.push(*pt);
+            orig_keys.extend_from_slice(orig_pk);
+            orig_keys.push(*pt);
         }
         keys.extend_from_slice(&self.word_buf);
+        orig_keys.extend_from_slice(&self.word_buf);
+        let norm_trigger = applied_trigger.map(normalize_replay_keystroke);
+        if let Some(trig) = norm_trigger {
+            orig_keys.push(trig);
+        }
+        let replaced_char_count = keys.len() + usize::from(applied_trigger.is_some());
+        let prev_words_before = self.prev_words.clone();
+        let prev_word_entry_before = self.prev_word_entry.clone();
+        let orig_word_keys = self.word_buf.clone();
         let edit = Edit { backspaces, keys, trigger, switch_to: Some(dec.to_layout) };
         if !self.apply_edit(backend, &edit) {
             return false;
@@ -717,6 +805,22 @@ impl RetypeDaemon {
             &dec.reason,
             timing_json,
         );
+        self.last_replacement = Some(LastReplacement {
+            orig_keys,
+            replaced_char_count,
+            from_layout: dec.from_layout,
+            to_layout: dec.to_layout,
+            restored_word_buf: applied_trigger.is_none().then(|| orig_word_keys.clone()),
+            orig_word_keys,
+            trigger: norm_trigger,
+            prev_words_before,
+            prev_word_entry_before,
+            kind: UndoKind::Switch {
+                from_text: dec.from_text.clone(),
+                to_text: dec.to_text.clone(),
+            },
+            at: Instant::now(),
+        });
         eprintln!(
             "[INFO] {label} [{} -> {}] ({}): {:?} -> {:?} (back_prefix={})",
             dec.from_layout.as_str(),
@@ -744,13 +848,23 @@ impl RetypeDaemon {
         td: &TypoDecision,
         backspaces: usize,
         keys: Vec<KeyStroke>,
+        mut orig_keys: Vec<KeyStroke>,
         trigger: Option<KeyStroke>,
+        applied_trigger: Option<KeyStroke>,
         label: &str,
         kind: &str,
         timing: Option<serde_json::Value>,
     ) -> bool {
+        let replaced_char_count = keys.len() + usize::from(applied_trigger.is_some());
+        let prev_words_before = self.prev_words.clone();
+        let prev_word_entry_before = self.prev_word_entry.clone();
+        let orig_word_keys = self.word_buf.clone();
         if !self.apply_edit(backend, &Edit { backspaces, keys, trigger, switch_to: None }) {
             return false;
+        }
+        let norm_trigger = applied_trigger.map(normalize_replay_keystroke);
+        if let Some(trig) = norm_trigger {
+            orig_keys.push(trig);
         }
         self.record_switch(
             kind,
@@ -763,12 +877,127 @@ impl RetypeDaemon {
         );
         self.last_typo_fix = Some((td.from_text.clone(), td.to_text.clone(), Instant::now()));
         self.typo_bs_count = 0;
+        self.last_replacement = Some(LastReplacement {
+            orig_keys,
+            replaced_char_count,
+            from_layout: td.layout,
+            to_layout: td.layout,
+            restored_word_buf: applied_trigger.is_none().then(|| orig_word_keys.clone()),
+            orig_word_keys,
+            trigger: norm_trigger,
+            prev_words_before,
+            prev_word_entry_before,
+            kind: UndoKind::Typo {
+                from_text: td.from_text.clone(),
+                to_text: td.to_text.clone(),
+            },
+            at: Instant::now(),
+        });
         eprintln!(
             "[INFO] {label} [{}] ({}): {:?} -> {:?}",
             td.layout.as_str(),
             td.reason,
             td.from_text,
             td.to_text
+        );
+        true
+    }
+
+    /// Revert the most recent automatic replacement if still fresh and unmodified.
+    fn try_undo_last_replacement<B: PlatformBackend>(&mut self, backend: &mut B) -> bool {
+        let Some(last) = self.last_replacement.take() else {
+            return false;
+        };
+        if last.at.elapsed() > STALE_UNDO_GAP {
+            return false;
+        }
+        backend.invalidate_layout_cache();
+        if backend.current_layout() != last.to_layout {
+            return false;
+        }
+        let edit = Edit {
+            backspaces: last.replaced_char_count,
+            keys: last.orig_keys,
+            trigger: None,
+            switch_to: (last.from_layout != last.to_layout).then_some(last.from_layout),
+        };
+        if !self.apply_edit(backend, &edit) {
+            return false;
+        }
+        let (from_text, to_text) = match last.kind {
+            UndoKind::Switch { from_text, to_text } => {
+                self.suppressed_switches
+                    .insert((from_text.to_lowercase(), last.from_layout));
+                (from_text, to_text)
+            }
+            UndoKind::Typo { from_text, to_text } => {
+                self.suppressed_typos
+                    .insert((from_text.clone(), to_text.clone()));
+                (from_text, to_text)
+            }
+        };
+
+        self.prev_words = last.prev_words_before;
+        self.prev_ambig_words.clear();
+        self.prev_word_timing = None;
+        self.last_typo_fix = None;
+        self.typo_bs_count = 0;
+
+        if let Some(restored_buf) = last.restored_word_buf {
+            self.clear_word();
+            self.word_buf = restored_buf;
+            self.undo_suppressed_word = true;
+            self.mid_switched = true;
+            self.idle_corrected = true;
+            self.prev_word_entry = last.prev_word_entry_before;
+        } else {
+            self.clear_word();
+            let restored_word = render_keystrokes(&last.orig_word_keys, last.from_layout);
+            self.push_prev_word(restored_word);
+            self.prev_word_entry = last
+                .trigger
+                .filter(|t| t.code == KEY_SPACE)
+                .map(|trig| (last.orig_word_keys, trig, last.from_layout));
+        }
+
+        self.switch_count = self.switch_count.saturating_sub(1);
+        {
+            let mut state = self.usage_state.lock().unwrap();
+            state.correction_count = state.correction_count.saturating_sub(1);
+            if last.from_layout == last.to_layout {
+                state.typo_count = state.typo_count.saturating_sub(1);
+            } else {
+                state.layout_count = state.layout_count.saturating_sub(1);
+            }
+        }
+        if self.recent_switches.front().is_some_and(|rs| {
+            rs.from == last.from_layout.as_str()
+                && rs.to == last.to_layout.as_str()
+                && rs.from_text == from_text
+                && rs.to_text == to_text
+        }) {
+            self.recent_switches.pop_front();
+        }
+        self.flight_recorder.record_decision(
+            "undo",
+            last.to_layout.as_str(),
+            last.from_layout.as_str(),
+            &to_text,
+            &from_text,
+            "undo_hotkey",
+            self.prev_words.len(),
+            None,
+            None,
+            None,
+            None,
+            None,
+        );
+        eprintln!(
+            "[INFO] Undo [{} -> {}]: {:?} -> {:?}",
+            last.to_layout.as_str(),
+            last.from_layout.as_str(),
+            to_text,
+            from_text
         );
         true
     }
@@ -846,6 +1075,7 @@ impl RetypeDaemon {
             || !self.enabled
             || self.buf_poisoned
             || self.idle_corrected
+            || self.undo_suppressed_word
             || self.word_buf.len() < 2
             || self.held_shift
             || self.held_non_shift_mod
@@ -860,6 +1090,9 @@ impl RetypeDaemon {
         }
         self.idle_corrected = true;
         let cur_layout = backend.current_layout();
+        if self.is_cur_word_switch_suppressed(cur_layout) {
+            return;
+        }
 
         let idle_core_len = strip_outer_punct(&render_keystrokes(&self.word_buf, cur_layout), cur_layout)
             .chars()
@@ -881,7 +1114,9 @@ impl RetypeDaemon {
                 &self.enabled_layouts,
                 ctx_words,
             ) {
-                if self.switch_word(backend, &dec, None, "Idle switch", "idle_switch") {
+                if !self.is_switch_suppressed(&dec)
+                    && self.switch_word(backend, &dec, None, None, "Idle switch", "idle_switch")
+                {
                     self.mid_switched = true;
                 }
                 return;
@@ -910,11 +1145,17 @@ impl RetypeDaemon {
                 ) {
                     if let Some(new_keys) = self.typo_keys(&td) {
                         let del_len = prev_keys.len() + 1 + self.word_buf.len();
+                        let mut orig_keys = Vec::with_capacity(del_len);
+                        orig_keys.extend_from_slice(&prev_keys);
+                        orig_keys.push(prev_trig);
+                        orig_keys.extend_from_slice(&self.word_buf);
                         if !self.fix_typo(
                             backend,
                             &td,
                             del_len,
                             new_keys.clone(),
+                            orig_keys,
+                            None,
                             None,
                             "Idle space-shift fix",
                             "idle_typo_fix",
@@ -953,11 +1194,14 @@ impl RetypeDaemon {
             ) {
                 if let Some(new_keys) = self.typo_keys(&td) {
                     let old_len = self.word_buf.len();
+                    let orig_keys = self.word_buf.clone();
                     if !self.fix_typo(
                         backend,
                         &td,
                         old_len,
                         new_keys.clone(),
+                        orig_keys,
+                        None,
                         None,
                         "Idle typo fix",
                         "idle_typo_fix",
@@ -993,11 +1237,19 @@ impl RetypeDaemon {
             return;
         };
         let del_len = self.word_buf.len() + if replaces_prev { prev_keys.len() + 1 } else { 0 };
+        let mut orig_keys = Vec::with_capacity(del_len);
+        if replaces_prev {
+            orig_keys.extend_from_slice(&prev_keys);
+            orig_keys.push(prev_trig);
+        }
+        orig_keys.extend_from_slice(&self.word_buf);
         if !self.fix_typo(
             backend,
             &td,
             del_len,
             new_keys.clone(),
+            orig_keys,
+            None,
             None,
             "Idle context typo fix",
             "idle_typo_fix",
@@ -1144,6 +1396,46 @@ impl RetypeDaemon {
             backend.notify("retype", state_label);
         }
 
+        let undo_key = hotkey_key_code(&self.config.undo_hotkey);
+        if val != 0 && Some(code) != undo_key {
+            self.last_replacement = None;
+        }
+        if !self.enabled {
+            self.last_replacement = None;
+            self.undo_hotkey.reset();
+        } else if self.undo_hotkey.on_event(&self.config.undo_hotkey, code, val) {
+            // Update modifier state and release the hotkey key before applying the undo edit
+            // so the OS never sees the undo modifier held while backspaces/keys are injected.
+            if is_shift_key(code) {
+                self.held_shift = val != 0;
+            } else if is_non_shift_modifier(code) {
+                if val != 0 {
+                    self.held_mods.insert(code);
+                } else {
+                    self.held_mods.remove(&code);
+                    if matches!(
+                        code,
+                        crate::keycodes::KEY_LEFTMETA
+                            | crate::keycodes::KEY_RIGHTMETA
+                            | crate::keycodes::KEY_LEFTALT
+                            | crate::keycodes::KEY_RIGHTALT
+                    ) {
+                        backend.invalidate_layout_cache();
+                    }
+                }
+                self.held_non_shift_mod = !self.held_mods.is_empty();
+                if !self.held_non_shift_mod {
+                    self.ctrl_had_partial_word = false;
+                }
+            }
+            backend.forward_raw(code, val);
+            let did_undo = self.try_undo_last_replacement(backend);
+            if !did_undo && is_non_shift_modifier(code) {
+                self.clear_word();
+            }
+            return;
+        }
+
         if is_shift_key(code) {
             self.held_shift = val != 0;
             // Late-shift symbol fix: Shift pressed within 35ms after unshifted symbol (e.g. '/' -> '?')
@@ -1168,6 +1460,7 @@ impl RetypeDaemon {
                                     true
                                 };
                                 if fixed {
+                                    self.last_replacement = None;
                                     if let Some(last) = self.word_buf.last_mut() {
                                         if last.code == sym_code && !last.shift {
                                             last.shift = true;
@@ -1452,7 +1745,9 @@ impl RetypeDaemon {
             {
                 let cur_layout = backend.current_layout();
                 let ctx_words = self.context_word_count(cur_layout);
-                let switch_dec = fixable
+                let switch_suppressed =
+                    self.undo_suppressed_word || self.is_cur_word_switch_suppressed(cur_layout);
+                let switch_dec = (fixable && !switch_suppressed)
                     .then(|| {
                         self.detector.detect_switch(
                             &self.word_buf,
@@ -1462,6 +1757,7 @@ impl RetypeDaemon {
                         )
                     })
                     .flatten()
+                    .filter(|dec| !self.is_switch_suppressed(dec))
                     .filter(|dec| {
                         if !self.buf_poisoned {
                             return true;
@@ -1478,7 +1774,14 @@ impl RetypeDaemon {
                             && self.detector.wf(dec.to_layout).zipf(&to_low) >= 4.0
                     });
                 if let Some(dec) = switch_dec {
-                    if self.switch_word(backend, &dec, edit_trigger, "Auto-switch", "switch") {
+                    if self.switch_word(
+                        backend,
+                        &dec,
+                        edit_trigger,
+                        Some(trigger_ks),
+                        "Auto-switch",
+                        "switch",
+                    ) {
                         self.update_prev_word_entry(&dec.to_text, trigger_ks, dec.to_layout);
                         self.prev_word_timing = None;
                         self.push_prev_word(dec.to_text);
@@ -1489,7 +1792,11 @@ impl RetypeDaemon {
                     return;
                 }
 
-                if !self.buf_poisoned && self.config.minor_typo_correction && fixable {
+                if !self.buf_poisoned
+                    && !switch_suppressed
+                    && self.config.minor_typo_correction
+                    && fixable
+                {
                     let prev_vec: Vec<String> = self.prev_words.iter().cloned().collect();
                     let prev_timing = self.prev_word_timing.clone();
 
@@ -1511,12 +1818,18 @@ impl RetypeDaemon {
                             ) {
                                 if let Some(new_keys) = self.typo_keys(&td) {
                                     let del_len = prev_keys.len() + 1 + self.word_buf.len();
+                                    let mut orig_keys = Vec::with_capacity(del_len);
+                                    orig_keys.extend_from_slice(&prev_keys);
+                                    orig_keys.push(prev_trig);
+                                    orig_keys.extend_from_slice(&self.word_buf);
                                     if self.fix_typo(
                                         backend,
                                         &td,
                                         del_len,
                                         new_keys,
+                                        orig_keys,
                                         edit_trigger,
+                                        Some(trigger_ks),
                                         "Space-shift fix",
                                         "typo_fix",
                                         cur_timing_json.clone(),
@@ -1549,12 +1862,20 @@ impl RetypeDaemon {
                                 if let Some(new_keys) = self.typo_keys(&td) {
                                     let del_len = self.word_buf.len()
                                         + if replaces_prev { prev_keys.len() + 1 } else { 0 };
+                                    let mut orig_keys = Vec::with_capacity(del_len);
+                                    if replaces_prev {
+                                        orig_keys.extend_from_slice(&prev_keys);
+                                        orig_keys.push(prev_trig);
+                                    }
+                                    orig_keys.extend_from_slice(&self.word_buf);
                                     if !self.fix_typo(
                                         backend,
                                         &td,
                                         del_len,
                                         new_keys,
+                                        orig_keys,
                                         edit_trigger,
+                                        Some(trigger_ks),
                                         "Context typo fix",
                                         "typo_fix",
                                         cur_timing_json.clone(),
@@ -1604,12 +1925,15 @@ impl RetypeDaemon {
                     if let Some(td) = typo {
                         if let Some(new_keys) = self.typo_keys(&td) {
                             let old_len = self.word_buf.len();
+                            let orig_keys = self.word_buf.clone();
                             if self.fix_typo(
                                 backend,
                                 &td,
                                 old_len,
                                 new_keys,
+                                orig_keys,
                                 edit_trigger,
+                                Some(trigger_ks),
                                 "Minor typo fix",
                                 "typo_fix",
                                 cur_timing_json.clone(),
@@ -1755,19 +2079,31 @@ impl RetypeDaemon {
 
                 if self.config.mid_word_switch
                     && !self.mid_switched
+                    && !self.undo_suppressed_word
                     && self.word_buf.len() >= 4
                 {
                     let cur_layout = backend.current_layout();
-                    let ctx_words = self.context_word_count(cur_layout);
-                    if let Some(dec) = self.detector.detect_prefix(
-                        &self.word_buf,
-                        cur_layout,
-                        &self.enabled_layouts,
-                        ctx_words,
-                    ) {
-                        // One attempt per word: if it can't be applied, the word boundary retries.
-                        self.mid_switched = true;
-                        self.switch_word(backend, &dec, None, "Mid-word switch", "mid_word_switch");
+                    if !self.is_cur_word_switch_suppressed(cur_layout) {
+                        let ctx_words = self.context_word_count(cur_layout);
+                        if let Some(dec) = self.detector.detect_prefix(
+                            &self.word_buf,
+                            cur_layout,
+                            &self.enabled_layouts,
+                            ctx_words,
+                        ) {
+                            if !self.is_switch_suppressed(&dec) {
+                                // One attempt per word: if it can't be applied, the word boundary retries.
+                                self.mid_switched = true;
+                                self.switch_word(
+                                    backend,
+                                    &dec,
+                                    None,
+                                    None,
+                                    "Mid-word switch",
+                                    "mid_word_switch",
+                                );
+                            }
+                        }
                     }
                 }
             }
@@ -1796,6 +2132,7 @@ impl RetypeDaemon {
             "minor_typo_correction": self.config.minor_typo_correction,
             "toggle_hotkey": self.config.toggle_hotkey,
             "report_hotkey": self.config.report_hotkey,
+            "undo_hotkey": self.config.undo_hotkey,
             "check_updates": self.config.check_updates,
             "update_available": upd_avail,
             "latest_version": latest,
@@ -1826,6 +2163,7 @@ impl RetypeDaemon {
         if layouts != self.enabled_layouts {
             self.enabled_layouts = layouts;
             self.clear_word();
+            self.last_replacement = None;
             self.prev_ambig_words.clear();
             self.prev_word_entry = None;
         }
@@ -1844,6 +2182,7 @@ impl RetypeDaemon {
                     self.enabled_layouts = layouts;
                     self.enabled = self.config.enabled;
                     self.clear_word();
+                    self.last_replacement = None;
                     self.line_words_from_start = None;
                     self.clean_bs_grace = 0;
                     self.prev_ambig_words.clear();
@@ -1853,6 +2192,7 @@ impl RetypeDaemon {
                 }
                 self.toggle_hotkey.reset();
                 self.report_hotkey.reset();
+                self.undo_hotkey.reset();
                 self.check_updates_enabled
                     .store(self.config.check_updates, Ordering::SeqCst);
                 #[cfg(not(test))]
@@ -2276,6 +2616,7 @@ mod tests {
         layout: Layout,
         screen: String,
         layout_switches: usize,
+        shift: bool,
     }
 
     impl MockBackend {
@@ -2284,6 +2625,7 @@ mod tests {
                 layout,
                 screen: String::new(),
                 layout_switches: 0,
+                shift: false,
             }
         }
     }
@@ -2298,6 +2640,10 @@ mod tests {
             true
         }
         fn forward_raw(&mut self, code: u16, value: i32) {
+            if is_shift_key(code) {
+                self.shift = value != 0;
+                return;
+            }
             if value != 1 {
                 return;
             }
@@ -2305,12 +2651,18 @@ mod tests {
                 self.screen.pop();
             } else if code == KEY_SPACE {
                 self.screen.push(' ');
-            } else if let Some((ch, _)) = map_key(code, self.layout) {
-                self.screen.push(ch);
+            } else if is_enter_key(code) {
+                self.screen.push('\n');
+            } else if let Some((lo, hi)) = map_key(code, self.layout) {
+                self.screen.push(if self.shift { hi } else { lo });
             }
         }
         fn release_all_held(&mut self) -> Vec<u16> {
-            Vec::new()
+            if std::mem::take(&mut self.shift) {
+                vec![KEY_LEFTSHIFT]
+            } else {
+                Vec::new()
+            }
         }
         fn send_backspaces(&mut self, count: usize) {
             for _ in 0..count {
@@ -2318,11 +2670,26 @@ mod tests {
             }
         }
         fn send_keystrokes(&mut self, keys: &[KeyStroke]) {
-            self.screen.push_str(&render_keystrokes(keys, self.layout));
+            for ks in keys {
+                if ks.code == KEY_SPACE {
+                    self.screen.push(' ');
+                } else if is_enter_key(ks.code) {
+                    self.screen.push('\n');
+                } else if let Some((lo, hi)) = map_key(ks.code, self.layout) {
+                    self.screen.push(if ks.shift { hi } else { lo });
+                }
+            }
         }
         fn notify(&self, _title: &str, _message: &str) {}
         fn keyboard_names(&self) -> Vec<String> {
             vec!["Mock".to_string()]
+        }
+    }
+
+    fn tap_double_ralt(daemon: &mut RetypeDaemon, backend: &mut impl PlatformBackend) {
+        for _ in 0..2 {
+            daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 1), backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 0), backend);
         }
     }
 
@@ -3839,5 +4206,331 @@ mod tests {
         type_text(&mut daemon2, &mut backend2, "caht ");
         assert_eq!(backend2.layout, Layout::Us);
         assert_eq!(backend2.screen, "chat ");
+    }
+
+    #[test]
+    fn quick_undo_word_boundary_switch_reverts_and_suppresses_for_session() {
+        let mut daemon = make_test_daemon();
+        daemon.config.mid_word_switch = false;
+        let mut backend = MockBackend::new(Layout::Us);
+        let initial_corr = daemon.usage_state.lock().unwrap().correction_count;
+
+        type_text(&mut daemon, &mut backend, "akuo ");
+        assert_eq!(backend.layout, Layout::Il);
+        assert_eq!(backend.screen, "שלום ");
+        assert_eq!(daemon.switch_count, 1);
+        assert_eq!(daemon.recent_switches.len(), 1);
+
+        tap_double_ralt(&mut daemon, &mut backend);
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "akuo ");
+        assert_eq!(daemon.switch_count, 0);
+        assert_eq!(
+            daemon.usage_state.lock().unwrap().correction_count,
+            initial_corr
+        );
+        assert!(daemon.recent_switches.is_empty());
+        assert_eq!(daemon.prev_words.back().map(String::as_str), Some("akuo"));
+
+        // Typing `akuo ` again in the same session stays suppressed (neither switches nor typo-fixes).
+        type_text(&mut daemon, &mut backend, "akuo ");
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "akuo akuo ");
+    }
+
+    #[test]
+    fn quick_undo_shifted_punctuation_switch_survives_shift_release() {
+        let mut daemon = make_test_daemon();
+        daemon.config.mid_word_switch = false;
+        let mut backend = MockBackend::new(Layout::Us);
+
+        // Type `akuo!` (Shift down -> `1` down -> `1` up -> Shift up)
+        type_text(&mut daemon, &mut backend, "akuo!");
+        assert_eq!(backend.layout, Layout::Il);
+        assert_eq!(backend.screen, "שלום!");
+
+        // Releasing Shift after `!` must NOT invalidate undo.
+        tap_double_ralt(&mut daemon, &mut backend);
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "akuo!");
+    }
+
+    #[test]
+    fn quick_undo_enter_triggered_switch_replays_enter() {
+        let mut daemon = make_test_daemon();
+        daemon.config.mid_word_switch = false;
+        let mut backend = MockBackend::new(Layout::Us);
+
+        type_text(&mut daemon, &mut backend, "akuo");
+        daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 1), &mut backend);
+        daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 0), &mut backend);
+        assert_eq!(backend.layout, Layout::Il);
+        assert_eq!(backend.screen, "שלום\n");
+
+        tap_double_ralt(&mut daemon, &mut backend);
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "akuo\n");
+    }
+
+    #[test]
+    fn quick_undo_mid_word_switch_restores_word_buf_and_suppresses_rest_of_word() {
+        let mut daemon = make_test_daemon();
+        assert!(daemon.config.mid_word_switch);
+        let mut backend = MockBackend::new(Layout::Us);
+
+        type_text(&mut daemon, &mut backend, "akuo");
+        assert_eq!(backend.layout, Layout::Il);
+        assert_eq!(backend.screen, "שלום");
+
+        tap_double_ralt(&mut daemon, &mut backend);
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "akuo");
+        assert!(daemon.undo_suppressed_word);
+        assert_eq!(render_keystrokes(&daemon.word_buf, Layout::Us), "akuo");
+
+        // Continuing to type the same word and hitting Space must NOT re-switch or typo-fix it.
+        type_text(&mut daemon, &mut backend, "x ");
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.screen, "akuox ");
+        assert!(!daemon.undo_suppressed_word);
+
+        // Next unrelated wrong-layout word still switches normally.
+        type_text(&mut daemon, &mut backend, "xccv ");
+        assert_eq!(backend.layout, Layout::Il);
+        assert_eq!(backend.screen, "akuox סבבה ");
+    }
+
+    #[test]
+    fn quick_undo_retroactive_back_corrected_multiword_switch_restores_full_text() {
+        // Equal-length back-correction: `to t,v ` -> `אם אתה ` -> undo -> `to t,v `
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+
+            type_text(&mut daemon, &mut backend, "to t,v ");
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "אם אתה ");
+
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.layout, Layout::Us);
+            assert_eq!(backend.screen, "to t,v ");
+            assert_eq!(
+                daemon.prev_words.iter().cloned().collect::<Vec<_>>(),
+                vec!["to".to_string(), "t,v".to_string()]
+            );
+        }
+
+        // Length-changing back-correction (IL -> US): `טאםו בשמ ` (`ytou can `) -> `you can ` -> undo -> `טאםו בשמ `
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Il);
+            type_text(&mut daemon, &mut backend, "ytou can ");
+            assert_eq!(backend.layout, Layout::Us);
+            assert_eq!(backend.screen, "you can ");
+
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "טאםו בשמ ");
+        }
+    }
+
+    #[test]
+    fn quick_undo_minor_typo_fix_reverts_and_suppresses_for_session() {
+        {
+            let mut daemon = make_test_daemon();
+            let mut backend = MockBackend::new(Layout::Us);
+
+            type_text(&mut daemon, &mut backend, "teh ");
+            assert_eq!(backend.screen, "the ");
+
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.layout, Layout::Us);
+            assert_eq!(backend.screen, "teh ");
+
+            // Typing `teh ` again in the session is suppressed.
+            type_text(&mut daemon, &mut backend, "teh ");
+            assert_eq!(backend.screen, "teh teh ");
+        }
+
+        // Idle minor typo fix undo restores word_buf and stays suppressed through Space.
+        {
+            let mut daemon = make_test_daemon();
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "definately");
+            daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));
+            daemon.try_idle_correction(&mut backend);
+            assert_eq!(backend.screen, "definitely");
+
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.screen, "definately");
+            type_text(&mut daemon, &mut backend, " ");
+            assert_eq!(backend.screen, "definately ");
+        }
+    }
+
+    #[test]
+    fn quick_undo_invalidation_edge_cases() {
+        // 1. Typing another key invalidates undo.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "teh a");
+            assert_eq!(backend.screen, "the a");
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.screen, "the a");
+        }
+
+        // 2. Double-undo does nothing on the second double-tap.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "akuo ");
+            assert_eq!(backend.screen, "שלום ");
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.screen, "akuo ");
+            assert_eq!(backend.layout, Layout::Us);
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.screen, "akuo ");
+            assert_eq!(backend.layout, Layout::Us);
+        }
+
+        // 3. Chorded Right Alt + key (AltGr) does NOT trigger undo.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "teh ");
+            assert_eq!(backend.screen, "the ");
+            // Tap 1 clean, then Tap 2 chorded with KEY_E (AltGr+E).
+            daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 0), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_E, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_E, 0), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 0), &mut backend);
+            assert!(backend.screen.starts_with("the "));
+        }
+
+        // 4. Stale replacement (> 6s) does not undo.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "akuo ");
+            assert_eq!(backend.screen, "שלום ");
+            daemon.last_replacement.as_mut().unwrap().at =
+                Instant::now() - (STALE_UNDO_GAP + Duration::from_secs(1));
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "שלום ");
+        }
+
+        // 5. Manual layout switch invalidates undo.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "akuo ");
+            assert_eq!(backend.layout, Layout::Il);
+            backend.layout = Layout::Us; // External/manual OS layout switch
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.screen, "שלום ");
+        }
+
+        // 6. `undo_hotkey: "none"` disables undo completely.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            daemon.config.undo_hotkey = "none".to_string();
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "akuo ");
+            assert_eq!(backend.layout, Layout::Il);
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "שלום ");
+        }
+
+        // 7. Pausing clears undo state and ignores undo hotkey.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "akuo ");
+            daemon.apply_command("pause");
+            assert!(daemon.last_replacement.is_none());
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "שלום ");
+        }
+    }
+
+    #[test]
+    fn quick_undo_works_on_passive_macos_batch_backend() {
+        use crate::platform_mac::{evdev_to_mac, MacRawKey, CG_FLAG_ALTERNATE};
+
+        let double_roption = |mac: &mut SimulatedMacBackend| {
+            let ralt = evdev_to_mac(KEY_RIGHTALT).unwrap();
+            for _ in 0..2 {
+                mac.tap_receive(MacRawKey::flags_changed(ralt, CG_FLAG_ALTERNATE), 0);
+                mac.tap_receive(MacRawKey::flags_changed(ralt, 0), 0);
+            }
+        };
+
+        // Word-boundary switch + shifted punctuation (`akuo!`) + undo on macOS CGEventTap backend.
+        {
+            let mut daemon = TestDaemon::new(false);
+            let mut mac = SimulatedMacBackend::new(Layout::Us);
+            mac.type_physical("akuo!");
+            mac.drain_daemon(&mut daemon.0);
+            assert_eq!(mac.layout, Layout::Il);
+            assert_eq!(mac.screen, "שלום!");
+
+            double_roption(&mut mac);
+            mac.drain_daemon(&mut daemon.0);
+            assert_eq!(mac.layout, Layout::Us);
+            assert_eq!(mac.screen, "akuo!");
+            assert!(!mac.hook.is_holding(Instant::now()));
+        }
+
+        // Mid-word switch + undo + continue typing on macOS CGEventTap backend.
+        {
+            let mut daemon = TestDaemon::new(true);
+            let mut mac = SimulatedMacBackend::new(Layout::Us);
+            mac.type_physical("akuo");
+            mac.drain_daemon(&mut daemon.0);
+            assert_eq!(mac.layout, Layout::Il);
+            assert_eq!(mac.screen, "שלום");
+
+            double_roption(&mut mac);
+            mac.drain_daemon(&mut daemon.0);
+            assert_eq!(mac.layout, Layout::Us);
+            assert_eq!(mac.screen, "akuo");
+
+            mac.type_physical("x ");
+            mac.drain_daemon(&mut daemon.0);
+            assert_eq!(mac.layout, Layout::Us);
+            assert_eq!(mac.screen, "akuox ");
+        }
+    }
+
+    #[test]
+    fn quick_undo_works_on_passive_windows_style_batch_backend() {
+        let (mut daemon, mut app) = (TestDaemon::new(false), FakeBackend::new(PASSIVE));
+        app.press("akuo ");
+        daemon.run(&mut app);
+        assert_eq!((app.text.as_str(), app.layout), ("שלום ", Layout::Il));
+
+        // Double-tap Right Alt reverts cleanly via replace_batch.
+        for _ in 0..2 {
+            app.queue.push_back(KeyEvent::untimed(KEY_RIGHTALT, 1));
+            app.queue.push_back(KeyEvent::untimed(KEY_RIGHTALT, 0));
+        }
+        daemon.run(&mut app);
+        assert_eq!((app.text.as_str(), app.layout), ("akuo ", Layout::Us));
+        assert!(!app.holding);
     }
 }
