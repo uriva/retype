@@ -2246,7 +2246,7 @@
                   Тест офлайн до выдачи Accessibility: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (<code>.dmg</code>).
                 </p>
                 <div class="source-cmd-head">
-                  <span id="source-os-label">macOS (Homebrew или сборка)</span>
+                  <span id="source-os-label">macOS (терминал, сборка из исходников)</span>
                   <button id="copy-btn" class="copy-btn" type="button">Копировать</button>
                 </div>
                 <pre id="install-cmd" class="cmd-pre mono"></pre>
@@ -2467,7 +2467,7 @@
       <footer class="wrap">
         <span>Открытый код MIT · 100% офлайн · Linux, macOS и Windows</span>
         <div class="footer-links">
-          <a href="/alternatives/">Alternatives</a>
+          <a href="/ru/alternatives/">Сравнение и аналоги</a>
           <a href="/linux/">Linux</a>
           <a
             href="https://github.com/uriva/retype/blob/main/README.ru.md"
@@ -2599,7 +2599,7 @@
       const OS_CONFIG = {
         mac: {
           heroLabel: "Скачать для macOS",
-          sourceLabel: "macOS (Homebrew или терминал)",
+          sourceLabel: "macOS (терминал, сборка из исходников)",
           buttons: [
             {
               key: "macArm64",
@@ -2630,8 +2630,8 @@
             "Неподписанная сборка: разрешите в <strong>Системные настройки &rarr; Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr ./retype</code>) и выдайте Accessibility.",
           verifyHtml:
             'Тест офлайн до выдачи Accessibility: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (<code>.dmg</code>).',
-          cmd: "brew tap uriva/retype https://github.com/uriva/retype\nbrew install --cask retype",
-          note: "Нативный бинарник Rust (CoreGraphics + Carbon TIS). Используйте стандартную русскую раскладку (Russian или Russian - PC, не фонетическую). Выдайте разрешение Универсальный доступ (Accessibility); если после обновления неподписанной сборки в строке меню отображается ⇄ !, выключите и снова включите Retype в Системные настройки -> Конфиденциальность и безопасность -> Accessibility. Для удаления .dmg перетащите Retype.app в Корзину.",
+          cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
+          note: "Требуется macOS 12 Monterey или новее. Нативный бинарник Rust (CoreGraphics + Carbon TIS). Используйте стандартную русскую раскладку (Russian или Russian - PC, не фонетическую). Выдайте разрешение Универсальный доступ (Accessibility); если после обновления неподписанной сборки в строке меню отображается ⇄ !, выключите и снова включите Retype в Системные настройки -> Конфиденциальность и безопасность -> Accessibility. Для удаления .dmg перетащите Retype.app в Корзину.",
           update: "brew upgrade --cask retype",
           uninstall: "brew uninstall --cask retype",
         },
@@ -2659,9 +2659,9 @@
           verifyHtml:
             'Тест офлайн: <code>retype.exe test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора. Обновление через Scoop: scoop update retype (удаление: scoop uninstall retype).",
-          update: "cd retype && .\\target\\release\\retype.exe update",
-          uninstall: "rmdir /s /q retype",
+          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора. Установку из Scoop обновляйте через scoop update retype и удаляйте через scoop uninstall retype (для Setup .exe запустите новый установщик поверх или удалите через Параметры Windows -> Приложения).",
+          update: "scoop update retype",
+          uninstall: "scoop uninstall retype",
         },
         linux: {
           heroLabel: "Установить на Linux",

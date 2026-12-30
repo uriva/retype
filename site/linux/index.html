@@ -867,6 +867,79 @@
         border-color: var(--invert-bg-hover);
       }
 
+      .post-dl-banner[hidden] {
+        display: none;
+      }
+
+      .post-dl-banner {
+        display: flex;
+        flex-direction: column;
+        gap: 0.55rem;
+        padding: 0.7rem 0.82rem;
+        border-radius: 11px;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+      }
+
+      .post-dl-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 0.6rem;
+      }
+
+      .post-dl-msg {
+        margin: 0;
+        font-size: 0.74rem;
+        line-height: 1.48;
+        color: var(--text-sub);
+      }
+
+      .post-dl-dismiss {
+        flex-shrink: 0;
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-size: 1rem;
+        line-height: 1;
+        padding: 0.08rem 0.25rem;
+        border-radius: 6px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .post-dl-dismiss:hover {
+        color: var(--heading);
+        background: var(--surface-hover);
+      }
+
+      .post-dl-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+      }
+
+      .post-dl-star-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        padding: 0.38rem 0.72rem;
+        border-radius: 8px;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-size: 0.75rem;
+        font-weight: 500;
+        text-decoration: none;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .post-dl-star-btn:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
       .dl-disclosure {
         padding-top: 0.65rem;
         border-top: 1px solid var(--border-subtle);
@@ -1500,6 +1573,29 @@
                 </a>
               </div>
 
+              <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
+                <div class="post-dl-top">
+                  <p id="post-dl-msg" class="post-dl-msg">
+                    Download started. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it.
+                  </p>
+                  <button id="post-dl-dismiss" class="post-dl-dismiss" type="button" aria-label="Dismiss">&times;</button>
+                </div>
+                <div class="post-dl-actions">
+                  <a
+                    id="post-dl-star-link"
+                    class="post-dl-star-btn"
+                    href="https://github.com/uriva/retype"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                    </svg>
+                    <span>Star on GitHub</span>
+                  </a>
+                </div>
+              </div>
+
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
                   Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), or run the one-line installer on Fedora, Arch, or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on GNOME Wayland and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.
@@ -1770,7 +1866,39 @@ cd retype &amp;&amp; ./install.sh</pre>
       const copyBtn = document.getElementById("copy-btn");
       const copyUpdateBtn = document.getElementById("copy-update-btn");
       const copyUninstallBtn = document.getElementById("copy-uninstall-btn");
+      const postDlBannerEl = document.getElementById("post-download-star");
+      const postDlMsgEl = document.getElementById("post-dl-msg");
+      const postDlDismissBtn = document.getElementById("post-dl-dismiss");
       let latestRelease = null;
+      let postDlDismissed = false;
+
+      function showPostDownloadBanner(triggerKind) {
+        if (!postDlBannerEl || postDlDismissed) return;
+        const isCopy = triggerKind === "copy";
+        if (postDlMsgEl) {
+          postDlMsgEl.textContent = isCopy
+            ? "Install command copied. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it."
+            : "Download started. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it.";
+        }
+        postDlBannerEl.hidden = false;
+      }
+
+      if (postDlDismissBtn && postDlBannerEl) {
+        postDlDismissBtn.addEventListener("click", () => {
+          postDlDismissed = true;
+          postDlBannerEl.hidden = true;
+        });
+      }
+      if (installCard) {
+        installCard.addEventListener("click", (e) => {
+          const hit =
+            e && e.target && typeof e.target.closest === "function"
+              ? e.target.closest(".dl-btn, #linux-tar-link, .quick-copy-btn")
+              : null;
+          if (!hit) return;
+          showPostDownloadBanner(hit.classList.contains("quick-copy-btn") ? "copy" : "download");
+        });
+      }
 
       function findReleaseAsset(pattern, assetKey) {
         if (!latestRelease || !Array.isArray(latestRelease.assets)) return null;
@@ -1806,6 +1934,10 @@ cd retype &amp;&amp; ./install.sh</pre>
       function updateLinuxExtraLinks() {
         const tarLink = document.getElementById("linux-tar-link");
         if (!tarLink) return;
+        if (!tarLink.dataset.starBound) {
+          tarLink.dataset.starBound = "1";
+          tarLink.addEventListener("click", () => showPostDownloadBanner("download"));
+        }
         const tarAsset = findReleaseAsset(LINUX_TAR_PATTERN, "linuxTar");
         if (tarAsset && tarAsset.url) {
           tarLink.href = tarAsset.url;
@@ -1850,6 +1982,7 @@ cd retype &amp;&amp; ./install.sh</pre>
             "</span>";
           a.querySelector(".dl-btn-title").textContent = btn.title;
           a.querySelector(".dl-btn-sub").textContent = match.sub;
+          a.addEventListener("click", () => showPostDownloadBanner("download"));
           downloadButtonsEl.appendChild(a);
         });
 
@@ -1866,7 +1999,10 @@ cd retype &amp;&amp; ./install.sh</pre>
         btn.className = "quick-copy-btn";
         btn.type = "button";
         btn.textContent = "Copy";
-        btn.addEventListener("click", () => copyText(LINUX_QUICK_CMD, btn));
+        btn.addEventListener("click", () => {
+          copyText(LINUX_QUICK_CMD, btn);
+          showPostDownloadBanner("copy");
+        });
         box.appendChild(prompt);
         box.appendChild(code);
         box.appendChild(btn);

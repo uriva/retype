@@ -2562,9 +2562,9 @@
           verifyHtml:
             'בדיקה אופליין: <code>retype.exe test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "קובץ Rust מקומי (Win32 hook + SendInput + החלפת פריסת HKL ישירה). עובד באנגלית בלבד, עברית + אנגלית, או רוסית + אנגלית, בלי צורך בהרשאות מנהל. בהתקנת Scoop מעדכנים עם scoop update retype ומסירים עם scoop uninstall retype.",
-          update: "cd retype && .\\target\\release\\retype.exe update",
-          uninstall: "rmdir /s /q retype",
+          note: "קובץ Rust מקומי (Win32 hook + SendInput + החלפת פריסת HKL ישירה). עובד באנגלית בלבד, עברית + אנגלית, או רוסית + אנגלית, בלי צורך בהרשאות מנהל. בהתקנת Scoop מעדכנים עם scoop update retype ומסירים עם scoop uninstall retype (ב-Setup .exe מריצים שוב את המתקין לעדכון או מסירים דרך Settings -> Apps -> Installed apps).",
+          update: "scoop update retype",
+          uninstall: "scoop uninstall retype",
         },
         linux: {
           heroLabel: "התקנה ל-Linux",

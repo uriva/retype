@@ -2604,7 +2604,7 @@
           verifyHtml:
             'Test offline before Accessibility: <code>retype test "definately wroks teh akuo"</code> (Homebrew) or <code>/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"</code> (<code>.dmg</code>).',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh\nretype run",
-          note: "Native Rust binary (CoreGraphics + Carbon TIS). Upgrade Homebrew installs with brew upgrade --cask retype (uninstall .dmg by dragging Retype.app to Trash). After upgrading an unsigned build, if the menu bar shows ⇄ !, toggle Retype off and back on in System Settings -> Privacy & Security -> Accessibility.",
+          note: "Requires macOS 12 Monterey or later. Native Rust binary (CoreGraphics + Carbon TIS). Upgrade Homebrew installs with brew upgrade --cask retype (uninstall .dmg by dragging Retype.app to Trash). After upgrading an unsigned build, if the menu bar shows ⇄ !, toggle Retype off and back on in System Settings -> Privacy & Security -> Accessibility.",
           update: "brew upgrade --cask retype",
           uninstall: "brew uninstall --cask retype",
         },
@@ -2632,9 +2632,9 @@
           verifyHtml:
             'Test offline: <code>retype.exe test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Native Rust binary (Win32 hook + SendInput + HKL switch). No admin privileges required. Upgrade Scoop installs with scoop update retype (uninstall: scoop uninstall retype).",
-          update: "cd retype && .\\target\\release\\retype.exe update",
-          uninstall: "rmdir /s /q retype",
+          note: "Native Rust binary (Win32 hook + SendInput + HKL switch). No admin privileges required. Upgrade Scoop installs with scoop update retype (for Setup .exe, re-run the latest installer to upgrade or uninstall via Windows Settings -> Apps -> Installed apps).",
+          update: "scoop update retype",
+          uninstall: "scoop uninstall retype",
         },
         linux: {
           heroLabel: "Install for Linux",

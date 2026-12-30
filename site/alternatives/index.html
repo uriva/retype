@@ -26,6 +26,7 @@
     <link rel="canonical" href="https://retype.uriv.me/alternatives/" />
     <link rel="alternate" hreflang="en" href="https://retype.uriv.me/alternatives/" />
     <link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/alternatives/" />
+    <link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/alternatives/" />
     <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/alternatives/" />
     <meta
       name="description"
@@ -1547,7 +1548,7 @@
           <nav class="lang-switcher" aria-label="Language">
             <span class="lang-link active" aria-current="page" lang="en">EN</span>
             <a class="lang-link" href="/he/alternatives/" hreflang="he" lang="he">עברית</a>
-            <a class="lang-link" href="/ru/" hreflang="ru" lang="ru">Русский</a>
+            <a class="lang-link" href="/ru/alternatives/" hreflang="ru" lang="ru">Русский</a>
           </nav>
           <button
             id="theme-toggle"
@@ -1752,7 +1753,7 @@
               <div id="post-download-star" class="post-dl-banner" hidden role="status" aria-live="polite">
                 <div class="post-dl-top">
                   <p id="post-dl-msg" class="post-dl-msg">
-                    Download started. If Retype saves you a few retyped sentences, a GitHub star helps more bilingual typists discover it.
+                    Download started. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it.
                   </p>
                   <button id="post-dl-dismiss" class="post-dl-dismiss" type="button" aria-label="Dismiss">&times;</button>
                 </div>
@@ -2019,7 +2020,7 @@
           <a href="/">Home</a>
           <a href="/linux/">Linux</a>
           <a href="/he/alternatives/" hreflang="he" lang="he">עברית</a>
-          <a href="/ru/" hreflang="ru" lang="ru">Русский</a>
+          <a href="/ru/alternatives/" hreflang="ru" lang="ru">Русский</a>
           <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
           <a href="https://github.com/uriva/retype" target="_blank" rel="noopener noreferrer">github.com/uriva/retype</a>
         </div>
@@ -2216,8 +2217,8 @@
         if (postDlMsgEl) {
           postDlMsgEl.textContent =
             lastPostDlTrigger === "copy"
-              ? "Install command copied. If Retype saves you a few retyped sentences, a GitHub star helps more bilingual typists discover it."
-              : "Download started. If Retype saves you a few retyped sentences, a GitHub star helps more bilingual typists discover it.";
+              ? "Install command copied. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it."
+              : "Download started. If Retype saves you a few retyped sentences, a GitHub star helps more people discover it.";
         }
         syncPostDownloadBrew();
         postDlBannerEl.hidden = false;

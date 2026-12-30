@@ -507,6 +507,7 @@ test("site/alternatives/index.html structure, comparison table, SEO metadata, an
     hreflangs: {
       en: "https://retype.uriv.me/alternatives/",
       he: "https://retype.uriv.me/he/alternatives/",
+      ru: "https://retype.uriv.me/ru/alternatives/",
       "x-default": "https://retype.uriv.me/alternatives/",
     },
     starCtaText: "<span>Star on GitHub</span>",
@@ -515,7 +516,9 @@ test("site/alternatives/index.html structure, comparison table, SEO metadata, an
   });
 
   assert.ok(Array.isArray(appSchema.inLanguage) && appSchema.inLanguage.includes("ru"), "site/alternatives/index.html: JSON-LD inLanguage must include ru");
-  assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/alternatives/index.html: missing Russian language switcher link");
+  assert.ok(html.includes('href="/ru/alternatives/" hreflang="ru" lang="ru">Русский</a>'), "site/alternatives/index.html: missing Russian alternatives language switcher link");
+  assert.ok(html.includes("helps more people discover it"), "site/alternatives/index.html: post-download star CTA must use broadened 'more people' copy");
+  assert.ok(!html.includes("bilingual typists"), "site/alternatives/index.html: stale 'bilingual typists' star CTA copy still present");
   assert.ok(html.includes("brew tap uriva/retype https://github.com/uriva/retype"), "site/alternatives/index.html: missing Homebrew Cask command");
   for (const stale of ["focuses today on English/Hebrew", "focuses on English/Hebrew", "need built-in Russian", "like Cyrillic and Arabic"]) {
     assert.ok(!html.includes(stale), `site/alternatives/index.html: stale no-Russian claim "${stale}"`);
@@ -534,6 +537,7 @@ test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SE
     hreflangs: {
       en: "https://retype.uriv.me/alternatives/",
       he: "https://retype.uriv.me/he/alternatives/",
+      ru: "https://retype.uriv.me/ru/alternatives/",
       "x-default": "https://retype.uriv.me/alternatives/",
     },
     isHebrew: true,
@@ -543,7 +547,7 @@ test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SE
   });
 
   assert.ok(Array.isArray(appSchema.inLanguage) && appSchema.inLanguage.includes("ru"), "site/he/alternatives/index.html: JSON-LD inLanguage must include ru");
-  assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/he/alternatives/index.html: missing Russian language switcher link");
+  assert.ok(html.includes('href="/ru/alternatives/" hreflang="ru" lang="ru">Русский</a>'), "site/he/alternatives/index.html: missing Russian alternatives language switcher link");
   assert.ok(html.includes("brew tap uriva/retype https://github.com/uriva/retype"), "site/he/alternatives/index.html: missing Homebrew Cask command");
   for (const stale of ["מתמקד כיום בהחלפה אוטומטית בין עברית לאנגלית", "צריכים מהקופסה רוסית"]) {
     assert.ok(!html.includes(stale), `site/he/alternatives/index.html: stale no-Russian claim "${stale}"`);
@@ -551,8 +555,39 @@ test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SE
 
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/he/alternatives/index.html: missing comparison table");
-  for (const tool of ["הפוך על הפוך", "כוונתי (Kavanati)", "Punto Switcher", "Caramba Switcher", "Unfumble", "Boomkey"]) {
+  for (const tool of ["הפוך על הפוך", "כוונתי (Kavanati)", "Punto Switcher", "Caramba Switcher", "RuSwitcher", "Unfumble", "Boomkey"]) {
     assert.ok(tableMatch[0].includes(tool), `HE alternatives table missing ${tool}`);
+  }
+});
+
+test("site/ru/alternatives/index.html structure, Russian comparison table, SEO metadata, and zero em dashes", () => {
+  const { html, appSchema } = validateHtmlPage("site/ru/alternatives/index.html", {
+    canonical: "https://retype.uriv.me/ru/alternatives/",
+    hreflangs: {
+      en: "https://retype.uriv.me/alternatives/",
+      he: "https://retype.uriv.me/he/alternatives/",
+      ru: "https://retype.uriv.me/ru/alternatives/",
+      "x-default": "https://retype.uriv.me/alternatives/",
+    },
+    isRussian: true,
+    starCtaText: "<span>Звезда на GitHub</span>",
+    requireMacGatekeeperFaq: true,
+    forbidEmDash: true,
+  });
+
+  assert.ok(Array.isArray(appSchema.inLanguage) && appSchema.inLanguage.includes("ru"), "site/ru/alternatives/index.html: JSON-LD inLanguage must include ru");
+  assert.ok(html.includes('href="/alternatives/" hreflang="en" lang="en">EN</a>'), "site/ru/alternatives/index.html: missing EN alternatives language switcher link");
+  assert.ok(html.includes('href="/he/alternatives/" hreflang="he" lang="he">עברית</a>'), "site/ru/alternatives/index.html: missing HE alternatives language switcher link");
+  assert.ok(html.includes("brew tap uriva/retype https://github.com/uriva/retype"), "site/ru/alternatives/index.html: missing Homebrew Cask command");
+  assert.ok(html.includes("scoop bucket add retype https://github.com/uriva/retype; scoop install retype"), "site/ru/alternatives/index.html: missing Windows Scoop command");
+  assert.ok(html.includes('id="post-download-star"'), "site/ru/alternatives/index.html: missing #post-download-star banner");
+  assert.ok(html.includes('retype test --layouts us,ru "ghbdtn [jhjij"'), "site/ru/alternatives/index.html: missing offline retype test verification note");
+  assert.ok(html.includes("retype update --check") && html.includes("retype updates on"), "site/ru/alternatives/index.html: missing offline update policy details");
+
+  const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
+  assert.ok(tableMatch, "site/ru/alternatives/index.html: missing comparison table");
+  for (const tool of ["Retype", "Punto Switcher", "Caramba Switcher", "RuSwitcher", "keyboop", "PolterType"]) {
+    assert.ok(tableMatch[0].includes(tool), `RU alternatives table missing ${tool}`);
   }
 });
 
@@ -566,6 +601,8 @@ test("site/linux/index.html structure, Wayland/evdev/uinput copy, SEO metadata, 
   assert.ok(Array.isArray(appSchema.inLanguage) && appSchema.inLanguage.includes("ru"), "site/linux/index.html: JSON-LD inLanguage must include ru");
   assert.ok(html.includes('href="/ru/" hreflang="ru" lang="ru">Русский</a>'), "site/linux/index.html: missing Russian language switcher link");
   assert.ok(!html.includes("Use retype with English alone or English + Hebrew."), "site/linux/index.html: stale English/Hebrew-only copy");
+  assert.ok(html.includes('id="post-download-star" class="post-dl-banner" hidden'), "site/linux/index.html: missing hidden #post-download-star banner");
+  assert.ok(html.includes("helps more people discover it"), "site/linux/index.html: post-download star CTA must use broadened 'more people' copy");
   for (const term of ["Wayland", "X11", "evdev", "uinput", "xdotool", "ЙЦУКЕН", "curl -fsSL https://retype.uriv.me/install.sh | sh"]) {
     assert.ok(html.includes(term), `site/linux/index.html missing "${term}"`);
   }
@@ -587,6 +624,15 @@ test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, a
 
   assert.ok(html.includes('href="/" hreflang="en" lang="en">EN</a>'), "site/ru/index.html: missing EN language switcher link");
   assert.ok(html.includes('href="/he/" hreflang="he" lang="he">עברית</a>'), "site/ru/index.html: missing HE language switcher link");
+  const footerMatch = html.match(/<footer[\s\S]*?<\/footer>/);
+  assert.ok(footerMatch, "site/ru/index.html: missing footer");
+  assert.ok(footerMatch[0].includes('href="/ru/alternatives/"'), "site/ru/index.html: footer must link to /ru/alternatives/");
+  const macConfigMatch = html.match(/mac:\s*\{[\s\S]*?windows:\s*\{/);
+  assert.ok(macConfigMatch, "site/ru/index.html: missing OS_CONFIG.mac block");
+  assert.ok(
+    macConfigMatch[0].includes('cmd: "git clone https://github.com/uriva/retype.git\\ncd retype && ./install.sh\\nretype run"'),
+    "site/ru/index.html: OS_CONFIG.mac.cmd must show build-from-source snippet instead of duplicating Homebrew"
+  );
   assert.ok(
     html.includes('<a class="fold-cue" href="#compare"'),
     "site/ru/index.html: fold-cue link must point to #compare"
@@ -605,7 +651,7 @@ test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, a
   assert.ok(html.includes("retype updates on"), "site/ru/index.html: missing opt-in update check info");
 });
 
-test("site/sitemap.xml covers all 6 canonical URLs with lastmod 2026-12-28", () => {
+test("site/sitemap.xml covers all 7 canonical URLs with lastmod 2026-12-30", () => {
   const sitemap = fs.readFileSync(path.join(REPO_ROOT, "site/sitemap.xml"), "utf8");
   const expectedUrls = [
     "https://retype.uriv.me/",
@@ -613,35 +659,38 @@ test("site/sitemap.xml covers all 6 canonical URLs with lastmod 2026-12-28", () 
     "https://retype.uriv.me/ru/",
     "https://retype.uriv.me/alternatives/",
     "https://retype.uriv.me/he/alternatives/",
+    "https://retype.uriv.me/ru/alternatives/",
     "https://retype.uriv.me/linux/",
   ];
 
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
-  assert.deepEqual(locs, expectedUrls, "sitemap.xml <loc> list must match all 6 canonical URLs");
+  assert.deepEqual(locs, expectedUrls, "sitemap.xml <loc> list must match all 7 canonical URLs");
 
   const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
-  assert.equal(lastmods.length, 6, "sitemap.xml must include <lastmod> on all 6 URLs");
+  assert.equal(lastmods.length, 7, "sitemap.xml must include <lastmod> on all 7 URLs");
   for (const lm of lastmods) {
-    assert.equal(lm, "2026-12-28", `unexpected lastmod ${lm}`);
+    assert.equal(lm, "2026-12-30", `unexpected lastmod ${lm}`);
   }
 
   for (const href of [
     'hreflang="ru" href="https://retype.uriv.me/ru/"',
     'hreflang="en" href="https://retype.uriv.me/alternatives/"',
     'hreflang="he" href="https://retype.uriv.me/he/alternatives/"',
+    'hreflang="ru" href="https://retype.uriv.me/ru/alternatives/"',
     'hreflang="x-default" href="https://retype.uriv.me/alternatives/"',
   ]) {
     assert.ok(sitemap.includes(href), `sitemap.xml missing ${href}`);
   }
 });
 
-test("Linux .deb download button wires directly to version.json assets.linuxDeb in all 6 pages", async () => {
+test("Linux .deb download button wires directly to version.json assets.linuxDeb in all 7 pages", async () => {
   const allPages = [
     "site/index.html",
     "site/he/index.html",
     "site/ru/index.html",
     "site/alternatives/index.html",
     "site/he/alternatives/index.html",
+    "site/ru/alternatives/index.html",
     "site/linux/index.html",
   ];
   for (const relPath of allPages) {
@@ -770,6 +819,9 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     ["site/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/he/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
     ["site/he/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
+    ["site/ru/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/ru/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
+    ["site/linux/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
   ]) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     assert.ok(
@@ -780,11 +832,13 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
       html.includes('id="post-dl-star-link"') && html.includes('href="https://github.com/uriva/retype"'),
       `${relPath}: missing GitHub star CTA link inside post-download banner`
     );
-    assert.ok(
-      html.includes("brew tap uriva/retype https://github.com/uriva/retype") &&
-        html.includes("brew install --cask retype"),
-      `${relPath}: missing Homebrew Cask snippet inside post-download banner`
-    );
+    if (relPath !== "site/linux/index.html") {
+      assert.ok(
+        html.includes("brew tap uriva/retype https://github.com/uriva/retype") &&
+          html.includes("brew install --cask retype"),
+        `${relPath}: missing Homebrew Cask snippet inside post-download banner`
+      );
+    }
 
     const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
     const mainScript = scripts[scripts.length - 1][1];
@@ -894,7 +948,9 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     if (quickCopyBtn) {
       quickCopyBtn.click();
       assert.equal(banner.hidden, false, `${relPath} (${osUa}): banner should reveal after quick-copy-btn click`);
-      assert.equal(brewEl.hidden, true, `${relPath} (${osUa}): #post-dl-brew must stay hidden after copy click to avoid duplicate Homebrew box`);
+      if (brewEl) {
+        assert.equal(brewEl.hidden, true, `${relPath} (${osUa}): #post-dl-brew must stay hidden after copy click to avoid duplicate Homebrew box`);
+      }
       banner.hidden = true;
     }
 
@@ -903,11 +959,13 @@ test("post-download GitHub Star CTA banner stays hidden initially and reveals on
     assert.ok(firstBtn, `${relPath}: expected rendered .dl-btn`);
     firstBtn.click();
     assert.equal(banner.hidden, false, `${relPath}: banner should reveal after .dl-btn click`);
-    assert.equal(
-      brewEl.hidden,
-      !expectBrewVisibleOnDownload,
-      `${relPath} (${osUa}): unexpected Homebrew snippet visibility on download click`
-    );
+    if (brewEl) {
+      assert.equal(
+        brewEl.hidden,
+        !expectBrewVisibleOnDownload,
+        `${relPath} (${osUa}): unexpected Homebrew snippet visibility on download click`
+      );
+    }
 
     // Dismiss hides banner and keeps it dismissed
     dismissBtn.click();
@@ -924,6 +982,7 @@ test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on 
     { relPath: "site/ru/index.html", allowPhrase: "Всё равно открыть", expectedAriaLabel: "Установка через Homebrew", expectXattrCopy: true },
     { relPath: "site/alternatives/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "Install via Homebrew", expectXattrCopy: true },
     { relPath: "site/he/alternatives/index.html", allowPhrase: "Allow Anyway", expectedAriaLabel: "התקנה דרך Homebrew", expectXattrCopy: true },
+    { relPath: "site/ru/alternatives/index.html", allowPhrase: "Всё равно открыть", expectedAriaLabel: "Установка через Homebrew", expectXattrCopy: true },
   ];
   for (const { relPath, allowPhrase, expectedAriaLabel, expectXattrCopy } of macPages) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
@@ -1096,6 +1155,13 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       winCmd: 'retype.exe test --layouts us,ru "ghbdtn [jhjij"',
       linuxCmd: 'retype test --layouts us,ru "ghbdtn [jhjij"',
     },
+    {
+      relPath: "site/ru/alternatives/index.html",
+      macCmd: 'retype test --layouts us,ru "ghbdtn [jhjij"',
+      macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"',
+      winCmd: 'retype.exe test --layouts us,ru "ghbdtn [jhjij"',
+      linuxCmd: 'retype test --layouts us,ru "ghbdtn [jhjij"',
+    },
   ];
 
   for (const spec of pages) {
@@ -1223,8 +1289,13 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
     assert.ok(verifyNote.innerHTML.includes(spec.winCmd), `${spec.relPath}: Windows #verify-note missing Windows test command`);
     assert.equal(
       updateEl.textContent,
-      "cd retype && .\\target\\release\\retype.exe update",
-      `${spec.relPath}: Windows update command must use .\\target\\release\\retype.exe update`
+      "scoop update retype",
+      `${spec.relPath}: Windows update command must show scoop update retype`
+    );
+    assert.equal(
+      uninstallEl.textContent,
+      "scoop uninstall retype",
+      `${spec.relPath}: Windows uninstall command must show scoop uninstall retype`
     );
     const winDlContainer = byId.get("download-buttons");
     const scoopBox = winDlContainer.children.find((c) => c.className === "quick-cmd-box");
@@ -1466,6 +1537,11 @@ test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose 
       scoopAriaLabel: "התקנה דרך Scoop",
       expectInlineFallbackCopy: true,
     },
+    {
+      relPath: "site/ru/alternatives/index.html",
+      scoopAriaLabel: "Установка через Scoop",
+      expectInlineFallbackCopy: true,
+    },
   ];
   const tarOnlyManifest = {
     version: "0.3.29",
@@ -1639,6 +1715,7 @@ test("Casks/retype.rb, READMEs, site pages, and release workflow stay in sync on
     "site/ru/index.html",
     "site/alternatives/index.html",
     "site/he/alternatives/index.html",
+    "site/ru/alternatives/index.html",
     ".github/workflows/release.yml",
   ]) {
     const text = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
@@ -1649,6 +1726,14 @@ test("Casks/retype.rb, READMEs, site pages, and release workflow stay in sync on
     assert.ok(
       text.includes("⇄ !") && text.includes("Accessibility"),
       `${relPath}: must mention toggling Accessibility if menu bar shows ⇄ ! after upgrading an unsigned build`
+    );
+  }
+
+  for (const relPath of ["README.md", "site/index.html"]) {
+    const text = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      text.includes("macOS 12 Monterey or later"),
+      `${relPath}: must document macOS 12 Monterey or later requirement matching Casks/retype.rb`
     );
   }
 
