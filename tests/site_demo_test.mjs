@@ -427,8 +427,10 @@ test("site/index.html structure, scripts, metadata, FAQs, CTA, and footer links"
   const firstOpenMatch = dlHtml.match(/<p id="first-open-note"[\s\S]*?<\/p>/);
   assert.ok(firstOpenMatch, "site/index.html: missing #first-open-note");
   assert.ok(
-    firstOpenMatch[0].includes("xattr -cr /Applications/Retype.app") && firstOpenMatch[0].includes("Allow Anyway"),
-    "site/index.html: #first-open-note must surface xattr -cr /Applications/Retype.app alongside Allow Anyway"
+    firstOpenMatch[0].includes("xattr -cr /Applications/Retype.app") &&
+      firstOpenMatch[0].includes("Open Anyway") &&
+      firstOpenMatch[0].includes("Allow Anyway"),
+    "site/index.html: #first-open-note must surface xattr -cr /Applications/Retype.app alongside Open Anyway and Allow Anyway"
   );
   assert.ok(
     dlHtml.includes("retype test"),
@@ -1044,8 +1046,10 @@ test("macOS Homebrew Cask one-liner and Gatekeeper xattr note render visibly on 
     }
     assert.ok(
       firstOpenNote.innerHTML.includes("xattr -cr /Applications/Retype.app") &&
+        firstOpenNote.innerHTML.includes("Open Anyway") &&
+        firstOpenNote.innerHTML.includes("Allow Anyway") &&
         firstOpenNote.innerHTML.includes(allowPhrase),
-      `${relPath}: macOS firstOpenHtml must surface xattr -cr /Applications/Retype.app alongside ${allowPhrase}`
+      `${relPath}: macOS firstOpenHtml must surface xattr -cr /Applications/Retype.app alongside Open Anyway, Allow Anyway, and ${allowPhrase}`
     );
     if (expectXattrCopy) {
       assert.ok(
@@ -1610,6 +1614,40 @@ test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose 
     assert.ok(
       noteEl.textContent.includes("scoop update retype") && noteEl.textContent.includes("scoop uninstall retype"),
       `${spec.relPath}: Windows #install-note must mention Scoop update and uninstall commands`
+    );
+  }
+});
+
+test("Casks/retype.rb and READMEs use #{appdir}, Sequoia Open Anyway / Allow Anyway, and ⇄ ! Accessibility note", () => {
+  const cask = fs.readFileSync(path.join(REPO_ROOT, "Casks/retype.rb"), "utf8");
+  assert.ok(cask.includes("xattr -cr #{appdir}/Retype.app"), "Casks/retype.rb: caveats must use #{appdir}/Retype.app");
+  assert.ok(!cask.includes("/Applications/Retype.app"), "Casks/retype.rb: must not hardcode /Applications/Retype.app");
+  assert.ok(
+    cask.includes("Open Anyway") && cask.includes("Allow Anyway"),
+    "Casks/retype.rb: caveats must mention both Open Anyway (Sequoia) and Allow Anyway"
+  );
+  assert.ok(
+    cask.includes("⇄ !") && cask.includes("Accessibility"),
+    "Casks/retype.rb: caveats must mention toggling Accessibility if menu bar shows ⇄ ! after upgrade"
+  );
+
+  for (const relPath of [
+    "README.md",
+    "README.ru.md",
+    "site/index.html",
+    "site/he/index.html",
+    "site/ru/index.html",
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+  ]) {
+    const text = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      text.includes("Open Anyway") && text.includes("Allow Anyway"),
+      `${relPath}: must mention both Open Anyway (Sequoia) and Allow Anyway`
+    );
+    assert.ok(
+      text.includes("⇄ !") && text.includes("Accessibility"),
+      `${relPath}: must mention toggling Accessibility if menu bar shows ⇄ ! after upgrading an unsigned build`
     );
   }
 });

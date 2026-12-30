@@ -21,7 +21,7 @@
 | **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
 | **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
-> **macOS first open (unsigned early release):** Click **Allow Anyway** in **System Settings → Privacy & Security** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission — see [macOS setup notes](#macos-apple-silicon--intel).
+> **macOS first open (unsigned early release):** Click **Open Anyway** (macOS Sequoia) or **Allow Anyway** (older macOS) in **System Settings → Privacy & Security** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission — see [macOS setup notes](#macos-apple-silicon--intel).
 
 Open-source, cross-platform alternative to Punto Switcher, Caramba Switcher, RuSwitcher, Kavanati, Unfumble, Boomkey, and הפוך על הפוך / LangOver — see [Comparison & Alternatives](https://retype.uriv.me/alternatives/).
 
@@ -83,7 +83,7 @@ Prebuilt installers for every OS are linked in [Quick Install](#quick-install) a
   brew install --cask retype
   ```
 - **Direct `.dmg` installer:** Open **`Retype-v<version>-macos-arm64.dmg`** (Apple Silicon M1–M4) or **`Retype-v<version>-macos-x64.dmg`** (Intel), drag **Retype** into **Applications**, and launch it in the menu bar.
-- **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Allow Anyway** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission when prompted. If you use Hebrew or Russian layout switching, make sure your input source is standard **Hebrew** / **Hebrew - PC** (not Hebrew - QWERTY) or **Russian** / **Russian - PC** (not Phonetic).
+- **First-time opening (unsigned early release):** If macOS blocks the app, open **System Settings → Privacy & Security** and click **Open Anyway** (macOS Sequoia) or **Allow Anyway** (older macOS) — or run `xattr -cr /Applications/Retype.app` — then grant **Accessibility** permission when prompted. After upgrading an unsigned build, if the menu bar shows `⇄ !`, toggle Retype off and back on in **System Settings → Privacy & Security → Accessibility** to re-grant permission. If you use Hebrew or Russian layout switching, make sure your input source is standard **Hebrew** / **Hebrew - PC** (not Hebrew - QWERTY) or **Russian** / **Russian - PC** (not Phonetic).
 - **Portable CLI archive:** `Retype-<version>-macos-{arm64,x64}.tar.gz` (`./retype run`).
 
 ### Windows (64-bit, no admin required)
@@ -137,7 +137,7 @@ No administrator privileges required.
 
 Click the menu bar / system tray icon → **Check for Updates…**, or download the latest installer directly from [retype.uriv.me](https://retype.uriv.me) or [GitHub Releases](https://github.com/uriva/retype/releases/latest):
 
-- **macOS (`.dmg` / Homebrew):** If installed via Homebrew, run `brew upgrade --cask retype`. Otherwise quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy.
+- **macOS (`.dmg` / Homebrew):** If installed via Homebrew, run `brew upgrade --cask retype`. Otherwise quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy. If the menu bar shows `⇄ !` after upgrading an unsigned build, toggle Retype off and back on in **System Settings → Privacy & Security → Accessibility**.
 - **Windows (`Setup.exe` / Scoop):** If installed via Scoop, run `scoop update retype`. Otherwise download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
 - **Linux (`.deb`):** Download the latest `retype_<version>_amd64.deb` and install it via Software Center or `sudo apt install ./retype_<version>_amd64.deb`.
 

@@ -138,7 +138,7 @@
             "name": "Почему macOS или Windows показывают предупреждение при первом запуске?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Ранние готовые сборки ещё не подписаны платными сертификатами Apple и Microsoft. В Windows нажмите Подробнее и затем Выполнить в любом случае. В macOS откройте Системные настройки > Конфиденциальность и безопасность и нажмите Всё равно открыть (или выполните xattr -cr /Applications/Retype.app), а затем выдайте разрешение Универсальный доступ (Accessibility). Также вы всегда можете собрать Retype из исходников на GitHub."
+              "text": "Ранние готовые сборки ещё не подписаны платными сертификатами Apple и Microsoft. В Windows нажмите Подробнее и затем Выполнить в любом случае. В macOS откройте Системные настройки > Конфиденциальность и безопасность и нажмите Всё равно открыть (Open Anyway / Allow Anyway) или выполните xattr -cr /Applications/Retype.app, а затем выдайте разрешение Универсальный доступ (Accessibility). Также вы всегда можете собрать Retype из исходников на GitHub."
             }
           }
         ]
@@ -2210,7 +2210,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Неподписанная сборка: нажмите <strong>Всё равно открыть</strong> в <strong>Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте Accessibility.
+                  Неподписанная сборка: нажмите <strong>Всё равно открыть</strong> (<strong>Open Anyway</strong> / <strong>Allow Anyway</strong>) в <strong>Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте Accessibility.
                 </p>
                 <div class="trust-line">
                   <span>Открытый код MIT</span>
@@ -2625,13 +2625,13 @@
           quickCmd: "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
           quickCmdLabel: "Установка через Homebrew",
           firstOpenHtml:
-            'Неподписанная сборка: нажмите <strong>Всё равно открыть</strong> в <strong>Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте Accessibility.',
+            'Неподписанная сборка: нажмите <strong>Всё равно открыть</strong> (<strong>Open Anyway</strong> / <strong>Allow Anyway</strong>) в <strong>Конфиденциальность и безопасность</strong> (или выполните <span class="inline-cmd-wrap"><code>xattr -cr /Applications/Retype.app</code><button class="inline-copy-btn" type="button" data-copy="xattr -cr /Applications/Retype.app" aria-label="Скопировать команду снятия карантина">Копировать</button></span>) и выдайте Accessibility.',
           firstOpenFallbackHtml:
             "Неподписанная сборка: разрешите в <strong>Конфиденциальность и безопасность</strong> (или выполните <code>xattr -cr ./retype</code>) и выдайте Accessibility.",
           verifyHtml:
             'Тест офлайн до выдачи Accessibility: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code> (Homebrew) или <code>/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"</code> (<code>.dmg</code>).',
           cmd: "brew tap uriva/retype https://github.com/uriva/retype\nbrew install --cask retype",
-          note: "Нативный бинарник Rust (CoreGraphics + Carbon TIS). Используйте стандартную русскую раскладку (Russian или Russian - PC, не фонетическую). Выдайте разрешение Универсальный доступ (Accessibility).",
+          note: "Нативный бинарник Rust (CoreGraphics + Carbon TIS). Используйте стандартную русскую раскладку (Russian или Russian - PC, не фонетическую). Выдайте разрешение Универсальный доступ (Accessibility); если после обновления неподписанной сборки в строке меню отображается ⇄ !, выключите и снова включите Retype в Конфиденциальность и безопасность -> Accessibility. Для удаления .dmg перетащите Retype.app в Корзину.",
           update: "brew upgrade --cask retype",
           uninstall: "brew uninstall --cask retype",
         },
