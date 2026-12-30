@@ -1618,7 +1618,7 @@ test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose 
   }
 });
 
-test("Casks/retype.rb and READMEs use #{appdir}, Sequoia Open Anyway / Allow Anyway, and ⇄ ! Accessibility note", () => {
+test("Casks/retype.rb, READMEs, site pages, and release workflow stay in sync on macOS Gatekeeper/Accessibility and Scoop", () => {
   const cask = fs.readFileSync(path.join(REPO_ROOT, "Casks/retype.rb"), "utf8");
   assert.ok(cask.includes("xattr -cr #{appdir}/Retype.app"), "Casks/retype.rb: caveats must use #{appdir}/Retype.app");
   assert.ok(!cask.includes("/Applications/Retype.app"), "Casks/retype.rb: must not hardcode /Applications/Retype.app");
@@ -1639,6 +1639,7 @@ test("Casks/retype.rb and READMEs use #{appdir}, Sequoia Open Anyway / Allow Any
     "site/ru/index.html",
     "site/alternatives/index.html",
     "site/he/alternatives/index.html",
+    ".github/workflows/release.yml",
   ]) {
     const text = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     assert.ok(
@@ -1650,4 +1651,10 @@ test("Casks/retype.rb and READMEs use #{appdir}, Sequoia Open Anyway / Allow Any
       `${relPath}: must mention toggling Accessibility if menu bar shows ⇄ ! after upgrading an unsigned build`
     );
   }
+
+  const releaseWorkflow = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/release.yml"), "utf8");
+  assert.ok(
+    releaseWorkflow.includes("scoop bucket add retype https://github.com/uriva/retype; scoop install retype"),
+    ".github/workflows/release.yml: release notes template must include Windows Scoop install command"
+  );
 });
