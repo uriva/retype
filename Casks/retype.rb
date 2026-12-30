@@ -1,9 +1,9 @@
 cask "retype" do
   arch arm: "arm64", intel: "x64"
 
-  version "0.3.29"
-  sha256 arm:   "f06a54a095eb40759b37cc052fae81b75ac668f82a03b5295cd587da71897d01",
-         intel: "3d35d39eeb971313c53270222141e609a5f4e93dffa388b7e4661f0673b796f5"
+  version "0.3.30"
+  sha256 arm:   "4e329b29349a368b2a606f1f9f55f5c7401de0fc931eeecc2b51bd449da4cbb1",
+         intel: "656059a96d8bddc17516729ba8bf68244c52b6a583b93937bdd3506c9cfdbc3e"
 
   url "https://github.com/uriva/retype/releases/download/v#{version}/Retype-v#{version}-macos-#{arch}.dmg"
   name "Retype"
