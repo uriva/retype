@@ -1785,11 +1785,44 @@ test("Quick Undo hotkey is documented consistently across READMEs and landing FA
     "README.ru.md must surface Quick Undo with Right Option / Right Alt and undo_hotkey"
   );
 
-  for (const relPath of ["site/index.html", "site/he/index.html", "site/ru/index.html", "site/linux/index.html"]) {
+  for (const relPath of [
+    "site/index.html",
+    "site/he/index.html",
+    "site/ru/index.html",
+    "site/linux/index.html",
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+    "site/ru/alternatives/index.html",
+  ]) {
     const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
     assert.ok(
       html.includes("Right Alt") && html.includes("undo_hotkey"),
       `${relPath} must document Quick Undo hotkey (Right Alt / undo_hotkey)`
     );
+  }
+});
+
+test("alternatives pages reflect native Linux Wayland compositors (GNOME, KDE Plasma, Sway, Hyprland) and valid JSON-LD", () => {
+  for (const relPath of [
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+    "site/ru/alternatives/index.html",
+  ]) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    for (const compositor of ["GNOME", "KDE Plasma", "Sway", "Hyprland"]) {
+      assert.ok(
+        html.includes(compositor),
+        `${relPath}: must document native Linux Wayland support for ${compositor}`
+      );
+    }
+    assert.ok(
+      !html.includes("GNOME Wayland"),
+      `${relPath}: must not contain stale GNOME-only 'GNOME Wayland' copy`
+    );
+    const ldBlocks = [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.ok(ldBlocks.length >= 2, `${relPath}: expected at least 2 JSON-LD blocks`);
+    for (const match of ldBlocks) {
+      assert.doesNotThrow(() => JSON.parse(match[1]), `${relPath}: invalid JSON-LD block`);
+    }
   }
 });

@@ -138,7 +138,15 @@
             "name": "באילו מערכות הפעלה זה עובד?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "retype עובד במק (Apple Silicon ו-Intel עם קובץ .dmg או Homebrew Cask: brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype), בווינדוס (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland ו-X11)."
+              "text": "retype עובד במק (Apple Silicon ו-Intel עם קובץ .dmg או Homebrew Cask: brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype), בווינדוס (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "איך מבטלים תיקון אוטומטי, משהים את retype או מחריגים מילה?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "לחיצה כפולה על Right Option ב-macOS (או Right Alt ב-Windows ו-Linux) מיד אחרי החלפת שפה או תיקון אוטומטי מבטלת אותו ומונעת חזרה על אותה החלפה במהלך ההפעלה (ניתן להתאמה דרך undo_hotkey בקובץ config.json). לחיצה כפולה על Right Shift בכל רגע (או לחיצה על האייקון במגש המערכת / שורת התפריטים) משהה או מחזירה את retype, והפקודה retype ignore <word> מחריגה מילה מסוימת לצמיתות."
             }
           },
           {
@@ -1661,7 +1669,7 @@
             </div>
             <div class="fact-item">
               <strong>מק, ווינדוס ולינוקס</strong>
-              התקנה מקומית ל-macOS, Windows ו-Linux (כולל Wayland ו-X11).
+              התקנה מקומית ל-macOS, Windows ו-Linux (Wayland ב-GNOME, KDE Plasma, Sway, Hyprland ו-X11).
             </div>
             <div class="fact-item">
               <strong>100% אופליין ובלי הגבלה</strong>
@@ -1862,10 +1870,10 @@
               <tbody>
                 <tr class="row-retype">
                   <td class="tool-name">retype <span class="badge-pill">MIT</span></td>
-                  <td>Linux (Wayland ו-X11), macOS, Windows</td>
+                  <td>Linux (Wayland ב-GNOME, KDE Plasma, Sway, Hyprland ו-X11), macOS, Windows</td>
                   <td>כן (MIT, קוד Rust פתוח)</td>
                   <td>100% מקומי ואופליין, ללא קריאות רשת ברקע</td>
-                  <td>אוטומטי באמצע מילה (עברית/אנגלית ורוסית/אנגלית) + תיקון שגיאות באנגלית</td>
+                  <td>אוטומטי באמצע מילה (עברית/אנגלית ורוסית/אנגלית) + תיקון שגיאות באנגלית + ביטול מהיר</td>
                   <td>חינם (ללא הגבלה)</td>
                 </tr>
                 <tr>
@@ -1989,7 +1997,7 @@
           <article class="alt-card">
             <h3>תחליף ל-Unfumble ול-Boomkey בכל מערכת הפעלה</h3>
             <p>
-              Unfumble ו-Boomkey בנויים למק בלבד ודורשים תשלום אחרי תקופת הניסיון או המכסה היומית. אם אתם עובדים במקביל על מק, ווינדוס או לינוקס, retype נותן את אותה חוויית החלפה אוטומטית והשהיה בלחיצה כפולה על <code>Right Shift</code> בכל המחשבים בחינם.
+              Unfumble ו-Boomkey בנויים למק בלבד ודורשים תשלום אחרי תקופת הניסיון או המכסה היומית. אם אתם עובדים במקביל על מק, ווינדוס או לינוקס, retype נותן את אותה חוויית החלפה אוטומטית, ביטול מהיר בלחיצה כפולה על <code>Right Option</code> / <code>Right Alt</code> והשהיה בלחיצה כפולה על <code>Right Shift</code> בכל המחשבים בחינם.
             </p>
           </article>
         </div>
@@ -2066,7 +2074,19 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              retype עובד במק (Apple Silicon ו-Intel עם קובץ <code>.dmg</code> או Homebrew Cask: <code>brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>), בווינדוס (קובץ התקנה <code>Setup.exe</code> ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת <code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל GNOME Wayland ו-X11).
+              retype עובד במק (Apple Silicon ו-Intel עם קובץ <code>.dmg</code> או Homebrew Cask: <code>brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>), בווינדוס (קובץ התקנה <code>Setup.exe</code> ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת <code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11).
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>איך מבטלים תיקון אוטומטי, משהים את retype או מחריגים מילה?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              לחיצה כפולה על <code>Right Option</code> ב-macOS (או <code>Right Alt</code> ב-Windows ו-Linux) מיד אחרי החלפת שפה או תיקון אוטומטי מבטלת אותו ומונעת חזרה על אותה החלפה במהלך ההפעלה (ניתן להתאמה דרך <code>undo_hotkey</code> ב-<code>config.json</code>). לחיצה כפולה על <code>Right Shift</code> בכל רגע (או לחיצה על האייקון במגש המערכת / שורת התפריטים) משהה או מחזירה, ו-<code>retype ignore &lt;word&gt;</code> מחריגה מילה לצמיתות.
             </p>
           </details>
 
@@ -2244,9 +2264,9 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'לוחצים פעמיים על קובץ ה-<code>.deb</code> ב-Ubuntu / Debian, או מריצים את פקודת השורה האחת בכל הפצת Linux. מתקין את הקובץ המוכן, כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד (GNOME Wayland ו-X11). <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">מדריך ללינוקס</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
+            'לוחצים פעמיים על קובץ ה-<code>.deb</code> ב-Ubuntu / Debian, או מריצים את פקודת השורה האחת בכל הפצת Linux. מתקין את הקובץ המוכן, כלל udev ושירות systemd למשתמש ומפעיל את <code>retype</code> מיד (Wayland ב-GNOME, KDE Plasma, Sway, Hyprland ו-X11). <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">מדריך ללינוקס</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz ידני</a>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
-          note: "קובץ Rust מקומי (evdev + uinput + IBus). מתקין שירות systemd וכלל udev בלי צורך בהתנתקות.",
+          note: "קובץ Rust מקומי (evdev + uinput, תמיכה ב-GNOME/KDE/Sway/Hyprland ו-X11). מתקין שירות systemd וכלל udev בלי צורך בהתנתקות.",
         },
       };
 

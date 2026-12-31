@@ -18,6 +18,7 @@ jobs:
           test -n "$CARGO_VER" || { echo "Error: missing version in Cargo.toml" >&2; exit 1; }
           python3 -c 'import json; d=json.load(open("site/version.json")); assert isinstance(d.get("version"), str) and d["version"]'
           python3 -c 'import json, re; d=json.load(open("bucket/retype.json")); a=d["architecture"]["64bit"]; v=d["version"]; assert v and re.fullmatch(r"[0-9a-f]{64}", a["hash"]) and a["extract_dir"]==f"Retype-{v}-windows-x64" and a["url"].endswith(f"/v{v}/Retype-{v}-windows-x64.zip")'
+          python3 packaging/check_windows_pe_imports.py --self-test
           bash -n packaging/build_linux_deb.sh packaging/build_macos_dmg.sh
       - name: Run Rust unit & parity tests
         run: cargo test --release
@@ -52,6 +53,7 @@ jobs:
       - name: Build release binary & smoke-test CLI
         run: |
           cargo build --release
+          python packaging/check_windows_pe_imports.py target/release/retype.exe
           .\target\release\retype.exe --version
           .\target\release\retype.exe test "akuo ,usv/ teh characteristcs user_id"
 

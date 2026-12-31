@@ -127,6 +127,8 @@ jobs:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - run: cargo test --release && cargo build --release
+      - name: Verify static CRT (no VCRUNTIME/MSVCP DLL imports)
+        run: python packaging/check_windows_pe_imports.py target/release/retype.exe
       - name: Package Windows zip
         shell: pwsh
         run: |
