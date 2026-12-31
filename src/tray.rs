@@ -51,7 +51,62 @@ pub const ID_STAR_GITHUB: i32 = 13;
 pub const ID_LAYOUT_SWITCHING: i32 = 14;
 pub const ID_AUTOSTART_HINT: i32 = 15;
 pub const ID_ACCESSIBILITY_HINT: i32 = 16;
+pub const ID_UNDO_HINT: i32 = 17;
 pub const ID_HOTKEY_BASE: i32 = 100; // 100 + index in TOGGLE_HOTKEY_OPTIONS
+
+/// Compact platform-appropriate hotkey label (`Right Option ×2` on macOS,
+/// `Right Alt ×2` on Windows/Linux).
+pub fn compact_hotkey_label(hotkey_id: &str, is_macos: bool) -> String {
+    match hotkey_id {
+        "double_rshift" => "Right Shift ×2".to_string(),
+        "double_lshift" => "Left Shift ×2".to_string(),
+        "double_rctrl" => "Right Ctrl ×2".to_string(),
+        "double_lctrl" => "Left Ctrl ×2".to_string(),
+        "double_ralt" => {
+            if is_macos {
+                "Right Option ×2".to_string()
+            } else {
+                "Right Alt ×2".to_string()
+            }
+        }
+        "scrolllock" => "Scroll Lock".to_string(),
+        "pause" => "Pause / Break".to_string(),
+        "none" => "Disabled".to_string(),
+        other => other.to_string(),
+    }
+}
+
+/// Read-only tray menu label for the Quick Undo shortcut.
+pub fn quick_undo_menu_label(undo_hotkey: &str) -> String {
+    format!(
+        "Quick Undo: {}",
+        compact_hotkey_label(undo_hotkey, cfg!(target_os = "macos"))
+    )
+}
+
+/// Tracks whether the currently visible tray balloon is the 25-fix milestone star toast.
+/// Used on Windows (`NIN_BALLOONUSERCLICK`) so clicking the milestone balloon opens GitHub,
+/// while clicking report/error/update toasts does nothing.
+#[cfg(any(target_os = "windows", test))]
+#[derive(Debug, Default)]
+struct BalloonClickState {
+    active_is_star_milestone: bool,
+}
+
+#[cfg(any(target_os = "windows", test))]
+impl BalloonClickState {
+    fn on_show(&mut self, message: &str) {
+        self.active_is_star_milestone = message == crate::config::STAR_HINT_MESSAGE;
+    }
+
+    fn on_dismiss(&mut self) {
+        self.active_is_star_milestone = false;
+    }
+
+    fn take_star_click(&mut self) -> bool {
+        std::mem::take(&mut self.active_is_star_milestone)
+    }
+}
 
 const LAYOUT_SWITCHING_LABEL: &str = "Auto-Switch Wrong Keyboard Layout";
 const STAR_GITHUB_LABEL: &str = "Star on GitHub";
@@ -101,6 +156,7 @@ pub struct TrayState {
     pub autostart_enabled: bool,
     pub needs_accessibility: bool,
     pub report_hotkey: String,
+    pub undo_hotkey: String,
     pub auto_report_on_edit: bool,
     pub update_available: bool,
     pub latest_version: String,
@@ -120,6 +176,7 @@ impl Default for TrayState {
             autostart_enabled: false,
             needs_accessibility: false,
             report_hotkey: "double_rctrl".to_string(),
+            undo_hotkey: "double_ralt".to_string(),
             auto_report_on_edit: false,
             update_available: false,
             latest_version: String::new(),
@@ -532,6 +589,14 @@ pub fn build_menu_entries(ctrl: &TrayController, st: &TrayState) -> Vec<TrayMenu
         checked: None,
         is_separator: false,
         children: hk_children,
+    });
+    entries.push(TrayMenuEntry {
+        id: ID_UNDO_HINT,
+        label: quick_undo_menu_label(&st.undo_hotkey),
+        enabled: false,
+        checked: None,
+        is_separator: false,
+        children: Vec::new(),
     });
 
     if ctrl.set_autostart.is_some() && st.autostart_supported {
@@ -1235,6 +1300,12 @@ mod mac_tray {
                     self.add_item(ID_HOTKEY_BASE + idx as i32, hk_label, submenu, true);
                 }
                 msg_void_id(hk_parent, sel(b"setSubmenu:\0"), submenu);
+                self.add_item(
+                    ID_UNDO_HINT,
+                    &quick_undo_menu_label(&st.undo_hotkey),
+                    menu,
+                    false,
+                );
 
                 if self.ctrl.set_autostart.is_some() && st.autostart_supported {
                     self.add_item(ID_AUTOSTART, "Start at Login", menu, true);
@@ -1364,6 +1435,10 @@ mod mac_tray {
                     let s = format!("Toggle Key ({})", toggle_hotkey_label(&st.toggle_hotkey));
                     msg_void_id(item, sel(b"setTitle:\0"), nsstring(&s));
                 }
+                if let Some(&item) = self.items.get(&ID_UNDO_HINT) {
+                    let s = quick_undo_menu_label(&st.undo_hotkey);
+                    msg_void_id(item, sel(b"setTitle:\0"), nsstring(&s));
+                }
                 if let Some(&item) = self.items.get(&ID_UPDATE_AVAILABLE) {
                     msg_void_id(
                         item,
@@ -1487,6 +1562,9 @@ mod win_tray {
     const WM_ENDSESSION: UINT = 0x0016;
     const WM_LBUTTONUP: LPARAM = 0x0202;
     const WM_RBUTTONUP: LPARAM = 0x0205;
+    const NIN_BALLOONHIDE: LPARAM = 0x0403;
+    const NIN_BALLOONTIMEOUT: LPARAM = 0x0404;
+    const NIN_BALLOONUSERCLICK: LPARAM = 0x0405;
 
     const NIM_ADD: DWORD = 0x0000_0000;
     const NIM_MODIFY: DWORD = 0x0000_0001;
@@ -1695,6 +1773,7 @@ mod win_tray {
         ctrl: Arc<TrayController>,
         stopping: AtomicBool,
         pending_notification: Mutex<Option<(String, String)>>,
+        balloon_state: Mutex<BalloonClickState>,
         hicon_active: AtomicUsize,
         hicon_paused: AtomicUsize,
     }
@@ -1740,7 +1819,16 @@ mod win_tray {
         copy_wide(&mut nid.sz_info_title, &title);
         copy_wide(&mut nid.sz_info, &message);
         nid.dw_info_flags = NIIF_INFO;
-        Shell_NotifyIconW(NIM_MODIFY, &nid);
+        let ok = Shell_NotifyIconW(NIM_MODIFY, &nid) != 0;
+        let mut balloon = shared
+            .balloon_state
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        if ok {
+            balloon.on_show(&message);
+        } else {
+            balloon.on_dismiss();
+        }
     }
 
     unsafe fn show_menu(hwnd: HWND, shared: &WinTrayShared) {
@@ -1798,6 +1886,14 @@ mod win_tray {
 
         let hk_w = to_wide(&format!("Toggle Key ({})", toggle_hotkey_label(&st.toggle_hotkey)));
         AppendMenuW(hmenu, MF_POPUP, hsub as usize, hk_w.as_ptr());
+
+        let undo_w = to_wide(&quick_undo_menu_label(&st.undo_hotkey));
+        AppendMenuW(
+            hmenu,
+            MF_STRING | MF_GRAYED,
+            ID_UNDO_HINT as usize,
+            undo_w.as_ptr(),
+        );
 
         if shared.ctrl.set_autostart.is_some() && st.autostart_supported {
             let auto_w = to_wide("Start at Login");
@@ -1857,9 +1953,32 @@ mod win_tray {
             .and_then(|g| g.clone());
 
         if let Some(shared) = shared {
-            if msg_id == WM_TRAY && (lparam == WM_RBUTTONUP || lparam == WM_LBUTTONUP) {
-                show_menu(hwnd, &shared);
-                return 0;
+            if msg_id == WM_TRAY {
+                if lparam == WM_RBUTTONUP || lparam == WM_LBUTTONUP {
+                    show_menu(hwnd, &shared);
+                    return 0;
+                }
+                if lparam == NIN_BALLOONUSERCLICK {
+                    let open_star = shared
+                        .balloon_state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .take_star_click();
+                    if open_star {
+                        if let Some(ref f) = shared.ctrl.open_github_url {
+                            f();
+                        }
+                    }
+                    return 0;
+                }
+                if lparam == NIN_BALLOONTIMEOUT || lparam == NIN_BALLOONHIDE {
+                    shared
+                        .balloon_state
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .on_dismiss();
+                    return 0;
+                }
             }
             if msg_id == WM_REFRESH {
                 update_nid(hwnd, NIM_MODIFY, &shared);
@@ -1911,6 +2030,7 @@ mod win_tray {
                     ctrl,
                     stopping: AtomicBool::new(false),
                     pending_notification: Mutex::new(None),
+                    balloon_state: Mutex::new(BalloonClickState::default()),
                     hicon_active: AtomicUsize::new(0),
                     hicon_paused: AtomicUsize::new(0),
                 }),
@@ -2346,5 +2466,76 @@ mod tests {
         assert_ne!(ID_ACCESSIBILITY_HINT, ID_OPEN_ACCESSIBILITY);
         assert_ne!(ID_ACCESSIBILITY_HINT, ID_AUTOSTART_HINT);
         assert!(!ctrl.handle_menu_action(ID_ACCESSIBILITY_HINT));
+    }
+
+    #[test]
+    fn quick_undo_tray_hint_formats_per_platform_and_is_read_only() {
+        assert_eq!(compact_hotkey_label("double_ralt", true), "Right Option ×2");
+        assert_eq!(compact_hotkey_label("double_ralt", false), "Right Alt ×2");
+        assert_eq!(compact_hotkey_label("double_rshift", false), "Right Shift ×2");
+        assert_eq!(compact_hotkey_label("scrolllock", false), "Scroll Lock");
+        assert_eq!(compact_hotkey_label("none", false), "Disabled");
+
+        let ctrl = TrayController {
+            get_state: Arc::new(TrayState::default),
+            set_enabled: Arc::new(|_| {}),
+            set_layout_switching: Arc::new(|_| {}),
+            set_minor_typo_correction: Arc::new(|_| {}),
+            set_toggle_hotkey: Arc::new(|_| {}),
+            request_quit: Arc::new(|| {}),
+            set_autostart: None,
+            open_accessibility_settings: None,
+            set_report_hotkey: None,
+            set_auto_report_on_edit: None,
+            open_update_url: None,
+            check_for_updates: None,
+            open_github_url: None,
+        };
+        let st = TrayState::default();
+        let entries = build_menu_entries(&ctrl, &st);
+        let hk_idx = entries
+            .iter()
+            .position(|e| e.id == ID_HOTKEY_MENU)
+            .expect("expected Toggle Key menu item");
+        let undo = &entries[hk_idx + 1];
+        assert_eq!(undo.id, ID_UNDO_HINT);
+        assert!(!undo.enabled);
+        assert_eq!(undo.checked, None);
+        assert_eq!(
+            undo.label,
+            if cfg!(target_os = "macos") {
+                "Quick Undo: Right Option ×2"
+            } else {
+                "Quick Undo: Right Alt ×2"
+            }
+        );
+        assert!(!ctrl.handle_menu_action(ID_UNDO_HINT));
+    }
+
+    #[test]
+    fn windows_balloon_click_only_triggers_for_star_milestone_toast() {
+        let mut st = BalloonClickState::default();
+        assert!(!st.take_star_click());
+
+        // Non-milestone toasts (reports, errors, updates) never open GitHub on click.
+        st.on_show("Report saved locally.");
+        assert!(!st.take_star_click());
+        st.on_show("Could not check for updates.");
+        assert!(!st.take_star_click());
+
+        // Milestone star toast triggers once on click, then resets.
+        st.on_show(crate::config::STAR_HINT_MESSAGE);
+        assert!(st.take_star_click());
+        assert!(!st.take_star_click());
+
+        // Timeout / hide clears the active milestone flag.
+        st.on_show(crate::config::STAR_HINT_MESSAGE);
+        st.on_dismiss();
+        assert!(!st.take_star_click());
+
+        // A subsequent non-milestone toast supersedes the milestone flag.
+        st.on_show(crate::config::STAR_HINT_MESSAGE);
+        st.on_show("Auto-report on edit: ON");
+        assert!(!st.take_star_click());
     }
 }

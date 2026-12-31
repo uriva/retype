@@ -17,9 +17,18 @@ use crate::keycodes::*;
 
 const VK_LSHIFT: u16 = 0xA0;
 const VK_RSHIFT: u16 = 0xA1;
+const VK_LCONTROL: u16 = 0xA2;
 const VK_RETURN: u16 = 0x0D;
 /// Unicode text injected with `KEYEVENTF_UNICODE`; not a physical key.
 const VK_PACKET: u16 = 0xE7;
+/// Windows injects a synthetic `VK_LCONTROL` with scan code `0x021D` immediately
+/// before `VK_RMENU` (make and break) on AltGr keyboard layouts (e.g. Hebrew
+/// SI-1452-2 and European layouts).
+const ALTGR_FAKE_LCTRL_SCAN: u16 = 0x021D;
+
+fn is_altgr_synthetic_lctrl(key: RawKey) -> bool {
+    key.vk == VK_LCONTROL && key.scan == ALTGR_FAKE_LCTRL_SCAN
+}
 
 /// `dwExtraInfo` on keys Retype types itself: the hook always ignores them.
 pub const OWN_KEY: usize = 0x5254_5950;
@@ -232,6 +241,12 @@ impl HookState {
                 return false;
             }
             _ => {}
+        }
+        // Pass Windows AltGr's synthetic VK_LCONTROL straight through to the app
+        // without queuing a fake Ctrl event to the daemon (the paired VK_RMENU
+        // carries the modifier state and double-tap Quick Undo signal).
+        if is_altgr_synthetic_lctrl(key) {
+            return false;
         }
         if let Some(code) = vk_to_evdev(key.vk) {
             let mod_bit = non_shift_mod_bit(code);
@@ -1682,6 +1697,73 @@ mod tests {
         let t3 = hook.unwrap_tick_us(49); // wrapped past u32::MAX by 50ms
         assert_eq!(t2 - t1, 50_000);
         assert_eq!(t3 - t2, 50_000);
+    }
+
+    #[test]
+    fn altgr_synthetic_lctrl_passes_to_app_without_queuing_fake_ctrl() {
+        const VK_RMENU: u16 = 0xA5;
+        let (mut hook, now) = (HookState::new(), Instant::now());
+
+        let fake_lctrl = |up: bool| RawKey {
+            vk: VK_LCONTROL,
+            scan: ALTGR_FAKE_LCTRL_SCAN,
+            extended: false,
+            up,
+        };
+        let ralt = |up: bool| RawKey {
+            vk: VK_RMENU,
+            scan: 0x0038,
+            extended: true,
+            up,
+        };
+
+        // Double-tap Right Alt on an AltGr layout: synthetic LCtrl passes to the app
+        // but never queues KEY_LEFTCTRL to the daemon.
+        for _ in 0..2 {
+            assert!(!hook.on_key(fake_lctrl(false), KeySource::Typing, now));
+            assert!(!hook.on_key(ralt(false), KeySource::Typing, now));
+            assert!(!hook.on_key(fake_lctrl(true), KeySource::Typing, now));
+            assert!(!hook.on_key(ralt(true), KeySource::Typing, now));
+        }
+        let queued: Vec<_> = hook.queue.iter().map(|e| (e.code, e.value)).collect();
+        assert_eq!(
+            queued,
+            [
+                (KEY_RIGHTALT, 1),
+                (KEY_RIGHTALT, 0),
+                (KEY_RIGHTALT, 1),
+                (KEY_RIGHTALT, 0),
+            ]
+        );
+        assert_eq!(hook.held_non_shift_mods, 0);
+
+        // Real physical Left Ctrl (scan 0x001D) still queues normally.
+        hook.queue.clear();
+        let real_lctrl_down = RawKey {
+            vk: VK_LCONTROL,
+            scan: 0x001D,
+            extended: false,
+            up: false,
+        };
+        let real_lctrl_up = RawKey { up: true, ..real_lctrl_down };
+        assert!(!hook.on_key(real_lctrl_down, KeySource::Typing, now));
+        assert_ne!(hook.held_non_shift_mods, 0);
+        assert!(!hook.on_key(real_lctrl_up, KeySource::Typing, now));
+        assert_eq!(hook.held_non_shift_mods, 0);
+        let queued: Vec<_> = hook.queue.iter().map(|e| (e.code, e.value)).collect();
+        assert_eq!(queued, [(KEY_LEFTCTRL, 1), (KEY_LEFTCTRL, 0)]);
+
+        // During a hold, synthetic LCtrl is still held & replayed in order to the app,
+        // and still omitted from the daemon queue upon replay.
+        hook.queue.clear();
+        hook.begin_hold(now);
+        assert!(hook.on_key(fake_lctrl(false), KeySource::Typing, now));
+        assert!(hook.on_key(ralt(false), KeySource::Typing, now));
+        assert_eq!(hook.next_replay(), [fake_lctrl(false), ralt(false)]);
+        assert!(!hook.on_key(fake_lctrl(false), KeySource::Replayed, now));
+        assert!(!hook.on_key(ralt(false), KeySource::Replayed, now));
+        let queued: Vec<_> = hook.queue.iter().map(|e| (e.code, e.value)).collect();
+        assert_eq!(queued, [(KEY_RIGHTALT, 1)]);
     }
 
     #[test]

@@ -132,8 +132,8 @@ Maintainer: Uri Valevski <uri@uriv.me>
 Homepage: https://retype.uriv.me
 Description: 100% local desktop autocorrect and automatic keyboard language switching
  Retype is a native Rust background daemon that runs 100% locally with
- sub-millisecond neural models. It fixes English typing errors and
- automatically switches between English and Hebrew keyboard layouts without
+ sub-millisecond neural models. It fixes typing errors and automatically
+ switches between English, Hebrew, and Russian keyboard layouts without
  sending keystrokes anywhere.
 EOF
 
