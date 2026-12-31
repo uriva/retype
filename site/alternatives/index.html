@@ -118,6 +118,14 @@
           },
           {
             "@type": "Question",
+            "name": "How does retype compare to open-source switchers like PolterType, Keyboop, WaySwitch, and FluentSwitcher?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Each open-source layout switcher makes different platform tradeoffs: Keyboop targets macOS (English/Russian), WaySwitch targets Linux Wayland (Russian/English), FluentSwitcher targets Windows (Russian/English), and PolterType is cross-platform with multi-language layout switching including Hebrew and Russian. None of those four include English typo autocorrect. retype combines Linux (Wayland and X11), macOS, and Windows support with live mid-word English/Hebrew and English/Russian (ЙЦУКЕН) switching plus local contextual English typo autocorrect in one MIT-licensed Rust binary."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "How is retype different from LangOver (הפוך על הפוך)?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -1875,6 +1883,38 @@
                   <td class="cell-muted">Free (MIT)</td>
                 </tr>
                 <tr>
+                  <td class="tool-name">PolterType</td>
+                  <td class="cell-muted">Linux (Wayland &amp; X11), macOS, Windows</td>
+                  <td class="cell-muted">Yes (open source, Rust)</td>
+                  <td class="cell-muted">100% local</td>
+                  <td class="cell-muted">Multi-language layout switching including Hebrew and Russian (layout switching only; no English typo autocorrect)</td>
+                  <td class="cell-muted">Free</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">Keyboop</td>
+                  <td class="cell-muted">macOS only (no Windows or Linux)</td>
+                  <td class="cell-muted">Yes (open source)</td>
+                  <td class="cell-muted">100% local</td>
+                  <td class="cell-muted">English/Russian layout switching (no Hebrew, no typo autocorrect)</td>
+                  <td class="cell-muted">Free</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">WaySwitch</td>
+                  <td class="cell-muted">Linux Wayland only (no X11, macOS, or Windows)</td>
+                  <td class="cell-muted">Yes (open source)</td>
+                  <td class="cell-muted">100% local</td>
+                  <td class="cell-muted">Russian/English layout switching (no Hebrew, no typo autocorrect)</td>
+                  <td class="cell-muted">Free</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">FluentSwitcher</td>
+                  <td class="cell-muted">Windows only (no macOS or Linux)</td>
+                  <td class="cell-muted">Yes (open source)</td>
+                  <td class="cell-muted">100% local</td>
+                  <td class="cell-muted">Russian/English layout switching (no Hebrew, no typo autocorrect)</td>
+                  <td class="cell-muted">Free</td>
+                </tr>
+                <tr>
                   <td class="tool-name">Boomkey</td>
                   <td class="cell-muted">macOS 14+ only (no Windows/Linux)</td>
                   <td class="cell-muted">No</td>
@@ -1903,7 +1943,7 @@
           </div>
         </div>
         <p class="table-note">
-          Language note: retype ships built-in offline English/Hebrew and English/Russian (ЙЦУКЕН) automatic layout switching (each activates automatically only when that layout is installed on your OS) plus English-only contextual typo autocorrect, with open-source training scripts for adding more layouts. If you need Ukrainian, Arabic, or Greek out of the box on macOS today, tools like RuSwitcher (MIT), Unfumble, or Boomkey currently include those additional layouts.
+          Language note: retype ships built-in offline English/Hebrew and English/Russian (ЙЦУКЕН) automatic layout switching (each activates automatically only when that layout is installed on your OS) plus English-only contextual typo autocorrect, with open-source training scripts for adding more layouts. If you need Ukrainian, Arabic, or Greek out of the box today, tools like PolterType (cross-platform), RuSwitcher (MIT, macOS), Unfumble, or Boomkey currently include those additional layouts.
         </p>
 
         <div class="alt-grid">
@@ -1973,6 +2013,18 @@
             </summary>
             <p class="faq-answer">
               Unfumble and Boomkey are proprietary macOS-only apps that require a paid license after a trial or daily cap, though they support additional scripts like Ukrainian or Arabic out of the box. retype is free, MIT open source, works across Linux, macOS, and Windows, supports automatic English/Hebrew and English/Russian (ЙЦУКЕН) layout switching (automatically active only when installed on your OS) plus contextual English typo autocorrect, and lets you audit every line of code on GitHub.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How does retype compare to open-source switchers like PolterType, Keyboop, WaySwitch, and FluentSwitcher?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Each open-source layout switcher makes different platform tradeoffs: Keyboop targets macOS (English/Russian), WaySwitch targets Linux Wayland (Russian/English), FluentSwitcher targets Windows (Russian/English), and PolterType is cross-platform with multi-language layout switching including Hebrew and Russian. None of those four include English typo autocorrect. retype combines Linux (Wayland and X11), macOS, and Windows support with live mid-word English/Hebrew and English/Russian (ЙЦУКЕН) switching plus local contextual English typo autocorrect in one MIT-licensed Rust binary.
             </p>
           </details>
 

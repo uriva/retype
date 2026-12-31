@@ -122,6 +122,14 @@
           },
           {
             "@type": "Question",
+            "name": "How do I undo an automatic fix, pause retype, or ignore a word on Linux?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Double-tap Right Alt right after any automatic layout switch or typo fix to revert it and skip repeating that fix for the rest of the session (configurable via undo_hotkey in ~/.config/retype/config.json, or set to \"none\" to disable). Double-tap Right Shift anytime (or click the StatusNotifierItem tray icon) to pause or resume retype, run retype ignore <word> to permanently skip a word, or double-tap Right Ctrl to save a local diagnostic report."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "How do I install or uninstall retype on Ubuntu, Debian, Fedora, or Arch?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -1676,7 +1684,7 @@ cd retype &amp;&amp; ./install.sh</pre>
           <article class="arch-card">
             <h3>Hebrew Ctrl+C/V chords, tray icon &amp; unprivileged security</h3>
             <p>
-              In Linux pass-through mode, pressing <code>Ctrl+c</code>, <code>Ctrl+v</code>, <code>Ctrl+x l</code>, or <code>Ctrl+Shift+C</code> while your layout is Hebrew automatically switches to Latin before the app sees the chord. A native StatusNotifierItem tray icon works on GNOME, KDE, and Waybar, and double-tapping <code>Right Shift</code> pauses anytime. Compare with other tools on the <a href="/alternatives/">alternatives page</a>.
+              In Linux pass-through mode, pressing <code>Ctrl+c</code>, <code>Ctrl+v</code>, <code>Ctrl+x l</code>, or <code>Ctrl+Shift+C</code> while your layout is Hebrew automatically switches to Latin before the app sees the chord. A native StatusNotifierItem tray icon works on GNOME, KDE, and Waybar, double-tapping <code>Right Alt</code> undoes the last automatic fix, and double-tapping <code>Right Shift</code> pauses anytime. Compare with other tools on the <a href="/alternatives/">alternatives page</a>.
             </p>
           </article>
         </div>
@@ -1730,6 +1738,18 @@ cd retype &amp;&amp; ./install.sh</pre>
             </summary>
             <p class="faq-answer">
               Yes. In Linux pass-through mode, retype detects <code>Ctrl+c</code>, <code>Ctrl+v</code>, <code>Ctrl+x</code> chord shortcuts, <code>Ctrl+Shift+C</code>, and <code>Alt</code> shortcuts typed on a Hebrew layout and switches to Latin before the application sees the shortcut, leaving <code>Super</code> and navigation shortcuts untouched.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How do I undo an automatic fix, pause retype, or ignore a word on Linux?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Double-tap <code>Right Alt</code> right after any automatic layout switch or typo fix to revert it and skip repeating that fix for the rest of the session (configurable via <code>undo_hotkey</code> in <code>~/.config/retype/config.json</code>, or set to <code>"none"</code> to disable). Double-tap <code>Right Shift</code> anytime (or click the StatusNotifierItem tray icon) to pause or resume, run <code>retype ignore &lt;word&gt;</code> to permanently skip a word, or double-tap <code>Right Ctrl</code> to save a local diagnostic report.
             </p>
           </details>
 
