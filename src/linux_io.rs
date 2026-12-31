@@ -1,6 +1,7 @@
-//! Native Linux evdev + uinput pass-through I/O and GNOME layout tracker (zero C bindings).
+//! Native Linux evdev + uinput pass-through I/O and Wayland/X11 layout tracker (zero C bindings).
 
 use rustc_hash::FxHashSet;
+use std::env;
 use std::ffi::CString;
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
@@ -494,8 +495,9 @@ impl InputMonitor {
     }
 }
 
-/// Parse an IBus engine string (e.g. `xkb:ru::rus`, `xkb:il::heb`, `xkb:us::eng`) or XKB layout
-/// identifier (e.g. `us`, `il`, `il+si1452`, `ru`, `ru+winkeys`) into a [`Layout`].
+/// Parse an IBus engine string (e.g. `xkb:ru::rus`, `xkb:il::heb`, `xkb:us::eng`), XKB layout
+/// identifier (e.g. `us`, `il`, `il+si1452`, `ru`, `ru+winkeys`), or human-readable XKB keymap
+/// name (e.g. `English (US)`, `Hebrew (SI-1452-2)`, `Russian (winkeys)`) into a [`Layout`].
 /// Rejects non-standard/phonetic keymaps whose physical key positions differ from US/IL/ЙЦУКЕН.
 pub fn parse_linux_layout_id(raw: &str) -> Option<Layout> {
     let low = raw.trim().to_lowercase();
@@ -506,12 +508,19 @@ pub fn parse_linux_layout_id(raw: &str) -> Option<Layout> {
         || low.contains("dvorak")
         || low.contains("colemak")
         || low.contains("workman")
+        || low.contains("norman")
         || low.contains("azerty")
         || low.contains("qwertz")
         || low.contains("typewriter")
         || low.contains("yazherty")
         || low.contains("biblical")
+        || low.contains("tiro")
         || low.contains("lyx")
+        || low.contains("legacy")
+        || low.contains("ruchey")
+        || low
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .any(|tok| matches!(tok, "dvp" | "dos" | "engineering"))
     {
         return None;
     }
@@ -521,7 +530,13 @@ pub fn parse_linux_layout_id(raw: &str) -> Option<Layout> {
         let layout_part = rest.split(':').next().unwrap_or("");
         let variant_part = rest.split(':').nth(1).unwrap_or("");
         return match layout_part {
-            "ru" => Some(Layout::Ru),
+            "ru" => {
+                if variant_part.contains("qwerty") {
+                    None
+                } else {
+                    Some(Layout::Ru)
+                }
+            }
             "il" => {
                 if variant_part.contains("qwerty") {
                     None
@@ -540,9 +555,9 @@ pub fn parse_linux_layout_id(raw: &str) -> Option<Layout> {
         };
     }
 
-    // GNOME gsettings / XKB layout[+variant] or layout(variant) form
+    // GNOME gsettings / XKB layout[+variant], layout(variant), or human-readable keymap name
     let base = low
-        .split(['+', '(', ':'])
+        .split(['+', '(', ':', '-'])
         .next()
         .unwrap_or("")
         .trim();
@@ -570,6 +585,29 @@ pub fn parse_linux_layout_id(raw: &str) -> Option<Layout> {
         }
         _ => None,
     }
+}
+
+fn parse_xkb_layout_and_variant(layout: &str, variant: &str) -> Option<Layout> {
+    let layout = layout.trim();
+    if layout.is_empty() {
+        return None;
+    }
+    let variant = variant.trim();
+    if variant.is_empty() {
+        parse_linux_layout_id(layout)
+    } else {
+        parse_linux_layout_id(&format!("{layout}+{variant}"))
+    }
+}
+
+fn dedup_layouts(slots: &[Option<Layout>]) -> Vec<Layout> {
+    let mut out = Vec::new();
+    for lay in slots.iter().flatten() {
+        if !out.contains(lay) {
+            out.push(*lay);
+        }
+    }
+    out
 }
 
 /// Parse `gsettings get org.gnome.desktop.input-sources sources` output, e.g.
@@ -617,17 +655,8 @@ pub fn parse_setxkbmap_query(raw: &str) -> Vec<Layout> {
     let variants: Vec<&str> = variants_line.split(',').collect();
     let mut out = Vec::new();
     for (idx, code) in layouts_line.split(',').enumerate() {
-        let code = code.trim();
-        if code.is_empty() {
-            continue;
-        }
-        let variant = variants.get(idx).copied().unwrap_or("").trim();
-        let combined = if variant.is_empty() {
-            code.to_string()
-        } else {
-            format!("{code}+{variant}")
-        };
-        if let Some(lay) = parse_linux_layout_id(&combined) {
+        let variant = variants.get(idx).copied().unwrap_or("");
+        if let Some(lay) = parse_xkb_layout_and_variant(code, variant) {
             if !out.contains(&lay) {
                 out.push(lay);
             }
@@ -636,73 +665,518 @@ pub fn parse_setxkbmap_query(raw: &str) -> Vec<Layout> {
     out
 }
 
-/// Lightweight cached GNOME/IBus layout tracker.
-pub struct GnomeLayoutTracker {
-    cached: Layout,
-    last_check: Instant,
+/// Parsed keyboard layout table and active layout from a Wayland compositor query.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CompositorLayoutState {
+    /// Positional XKB layout slots (`None` for unsupported layouts at that index).
+    pub slots: Vec<Option<Layout>>,
+    /// Currently active supported layout, if resolvable.
+    pub active: Option<Layout>,
 }
 
-impl GnomeLayoutTracker {
+impl CompositorLayoutState {
+    /// Supported `(Layout, original_index)` pairs in OS order.
+    pub fn indexed_layouts(&self) -> Vec<(Layout, usize)> {
+        self.slots
+            .iter()
+            .enumerate()
+            .filter_map(|(i, lay)| lay.map(|l| (l, i)))
+            .collect()
+    }
+
+    /// Deduplicated supported layouts in OS order.
+    pub fn installed_layouts(&self) -> Vec<Layout> {
+        dedup_layouts(&self.slots)
+    }
+}
+
+#[derive(serde::Deserialize)]
+struct HyprDevices {
+    #[serde(default)]
+    keyboards: Vec<HyprKeyboard>,
+}
+
+#[derive(serde::Deserialize)]
+struct HyprKeyboard {
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    layout: String,
+    #[serde(default)]
+    variant: String,
+    #[serde(default)]
+    active_keymap: String,
+    #[serde(default)]
+    active_layout_index: Option<i64>,
+    #[serde(default)]
+    main: bool,
+}
+
+/// Parse `hyprctl -j devices` JSON output into positional layout slots and the active layout.
+/// Skips `retype-virtual-keyboard` (or any keyboard whose name contains `retype`), preferring
+/// `main: true` over other physical keyboards.
+pub fn parse_hyprland_devices(raw: &str) -> Option<CompositorLayoutState> {
+    let devices: HyprDevices = serde_json::from_str(raw).ok()?;
+    let candidates: Vec<&HyprKeyboard> = devices
+        .keyboards
+        .iter()
+        .filter(|kb| !kb.name.to_lowercase().contains("retype"))
+        .collect();
+    let kb = candidates
+        .iter()
+        .copied()
+        .find(|kb| kb.main && !kb.layout.trim().is_empty())
+        .or_else(|| candidates.iter().copied().find(|kb| kb.main))
+        .or_else(|| {
+            candidates
+                .iter()
+                .copied()
+                .find(|kb| !kb.layout.trim().is_empty())
+        })
+        .or_else(|| candidates.first().copied())?;
+
+    let variants: Vec<&str> = kb.variant.split(',').collect();
+    let slots: Vec<Option<Layout>> = if kb.layout.trim().is_empty() {
+        Vec::new()
+    } else {
+        kb.layout
+            .split(',')
+            .enumerate()
+            .map(|(idx, code)| {
+                let variant = variants.get(idx).copied().unwrap_or("");
+                parse_xkb_layout_and_variant(code, variant)
+            })
+            .collect()
+    };
+
+    let active = kb
+        .active_layout_index
+        .and_then(|v| usize::try_from(v).ok())
+        .and_then(|idx| slots.get(idx).copied())
+        .unwrap_or_else(|| parse_linux_layout_id(&kb.active_keymap));
+
+    Some(CompositorLayoutState { slots, active })
+}
+
+#[derive(serde::Deserialize)]
+struct SwayInput {
+    #[serde(default)]
+    identifier: String,
+    #[serde(default)]
+    name: String,
+    #[serde(rename = "type", default)]
+    input_type: String,
+    #[serde(default)]
+    xkb_layout_names: Option<Vec<String>>,
+    #[serde(default)]
+    xkb_active_layout_index: Option<i64>,
+    #[serde(default)]
+    xkb_active_layout_name: Option<String>,
+}
+
+/// Parse `swaymsg -t get_inputs` JSON output into positional layout slots and the active layout.
+/// Skips virtual `retype` keyboards and prefers a physical keyboard with non-empty `xkb_layout_names`.
+pub fn parse_sway_inputs(raw: &str) -> Option<CompositorLayoutState> {
+    let inputs: Vec<SwayInput> = serde_json::from_str(raw).ok()?;
+    let candidates: Vec<&SwayInput> = inputs
+        .iter()
+        .filter(|inp| {
+            inp.input_type == "keyboard"
+                && !inp.name.to_lowercase().contains("retype")
+                && !inp.identifier.to_lowercase().contains("retype")
+        })
+        .collect();
+    let kb = candidates
+        .iter()
+        .copied()
+        .find(|inp| inp.xkb_layout_names.as_deref().is_some_and(|n| !n.is_empty()))
+        .or_else(|| candidates.first().copied())?;
+
+    let names = kb.xkb_layout_names.as_deref().unwrap_or(&[]);
+    let slots: Vec<Option<Layout>> = names.iter().map(|n| parse_linux_layout_id(n)).collect();
+
+    let active = kb
+        .xkb_active_layout_index
+        .and_then(|v| usize::try_from(v).ok())
+        .and_then(|idx| slots.get(idx).copied())
+        .unwrap_or_else(|| {
+            kb.xkb_active_layout_name
+                .as_deref()
+                .and_then(parse_linux_layout_id)
+        });
+
+    Some(CompositorLayoutState { slots, active })
+}
+
+fn read_gvariant_string<I: Iterator<Item = char>>(chars: &mut I, quote: char) -> String {
+    let mut out = String::new();
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            if let Some(escaped) = chars.next() {
+                out.push(escaped);
+            }
+        } else if c == quote {
+            break;
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
+fn skip_gvariant_string<I: Iterator<Item = char>>(chars: &mut I, quote: char) {
+    while let Some(c) = chars.next() {
+        if c == '\\' {
+            let _ = chars.next();
+        } else if c == quote {
+            break;
+        }
+    }
+}
+
+/// Parse KDE Plasma `org.kde.KeyboardLayouts.getLayoutsList` GVariant output, e.g.
+/// `([('us', '', 'English (US)'), ('il', '', 'Hebrew'), ('ru', 'winkeys', 'Russian')],)`.
+/// Preserves original positional layout indices (`None` for unsupported layouts).
+pub fn parse_kde_layouts_list(raw: &str) -> Vec<Option<Layout>> {
+    let mut chars = raw.chars();
+    while let Some(c) = chars.next() {
+        if c == '\'' || c == '"' {
+            skip_gvariant_string(&mut chars, c);
+        } else if c == '[' {
+            break;
+        }
+    }
+
+    let mut slots = Vec::new();
+    while let Some(c) = chars.next() {
+        match c {
+            ']' => break,
+            '\'' | '"' => skip_gvariant_string(&mut chars, c),
+            '(' => {
+                let mut fields = Vec::new();
+                while let Some(tc) = chars.next() {
+                    match tc {
+                        ')' => break,
+                        '\'' | '"' => fields.push(read_gvariant_string(&mut chars, tc)),
+                        _ => {}
+                    }
+                }
+                if !fields.is_empty() {
+                    let code = fields.first().map(String::as_str).unwrap_or("");
+                    let variant = fields.get(1).map(String::as_str).unwrap_or("");
+                    let display = fields.get(2).map(String::as_str).unwrap_or("");
+                    let layout = if !code.trim().is_empty() {
+                        parse_xkb_layout_and_variant(code, variant)
+                    } else {
+                        parse_linux_layout_id(display)
+                    };
+                    slots.push(layout);
+                }
+            }
+            _ => {}
+        }
+    }
+    slots
+}
+
+/// Parse KDE Plasma `org.kde.KeyboardLayouts.getLayout` GVariant output, e.g. `(uint32 1,)` or `(1,)`.
+pub fn parse_kde_layout_index(raw: &str) -> Option<usize> {
+    let trimmed = raw.trim();
+    let inner = trimmed.strip_prefix('(')?.strip_suffix(')')?;
+    let inner = inner.trim().trim_end_matches(',').trim();
+    let num = inner.split_whitespace().last()?;
+    num.parse::<usize>().ok()
+}
+
+/// Detected Linux desktop/compositor keyboard layout backend.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DesktopBackend {
+    Hyprland,
+    Sway,
+    Kde,
+    GnomeIbus,
+}
+
+impl DesktopBackend {
+    pub fn label(self) -> &'static str {
+        match self {
+            DesktopBackend::Hyprland => "Hyprland",
+            DesktopBackend::Sway => "Sway",
+            DesktopBackend::Kde => "KDE Plasma",
+            DesktopBackend::GnomeIbus => "GNOME/IBus",
+        }
+    }
+}
+
+/// Command execution seam for Linux layout backends (injectable in unit tests).
+pub trait CmdRunner {
+    /// Run `program` with `args`, returning `Some(stdout)` if it exited successfully.
+    fn run(&self, program: &str, args: &[&str]) -> Option<String>;
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+pub struct SystemCmdRunner;
+
+impl CmdRunner for SystemCmdRunner {
+    fn run(&self, program: &str, args: &[&str]) -> Option<String> {
+        let out = Command::new(program).args(args).output().ok()?;
+        if out.status.success() {
+            Some(String::from_utf8_lossy(&out.stdout).into_owned())
+        } else {
+            None
+        }
+    }
+}
+
+const KDE_GET_LAYOUTS_ARGS: &[&str] = &[
+    "call",
+    "--session",
+    "--dest",
+    "org.kde.keyboard",
+    "--object-path",
+    "/Layouts",
+    "--method",
+    "org.kde.KeyboardLayouts.getLayoutsList",
+];
+
+const KDE_GET_LAYOUT_ARGS: &[&str] = &[
+    "call",
+    "--session",
+    "--dest",
+    "org.kde.keyboard",
+    "--object-path",
+    "/Layouts",
+    "--method",
+    "org.kde.KeyboardLayouts.getLayout",
+];
+
+/// Detect the active Linux desktop layout backend using environment variables and an optional
+/// KDE D-Bus probe when the desktop environment is ambiguous.
+pub fn detect_desktop_backend_with<F, R>(get_env: F, runner: &R) -> DesktopBackend
+where
+    F: Fn(&str) -> Option<String>,
+    R: CmdRunner,
+{
+    if get_env("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.trim().is_empty()) {
+        return DesktopBackend::Hyprland;
+    }
+    if get_env("SWAYSOCK").is_some_and(|v| !v.trim().is_empty()) {
+        return DesktopBackend::Sway;
+    }
+
+    let xdg = get_env("XDG_CURRENT_DESKTOP")
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    let session = get_env("DESKTOP_SESSION")
+        .unwrap_or_default()
+        .trim()
+        .to_lowercase();
+    let combined = format!("{xdg}:{session}");
+
+    if combined.contains("kde") || combined.contains("plasma") {
+        return DesktopBackend::Kde;
+    }
+
+    let is_known_other = [
+        "gnome", "ubuntu", "cinnamon", "mate", "xfce", "budgie", "unity", "pantheon", "cosmic",
+        "pop", "lxde", "lxqt", "hyprland", "sway",
+    ]
+    .iter()
+    .any(|kw| combined.contains(kw));
+
+    if !is_known_other
+        && runner
+            .run("gdbus", KDE_GET_LAYOUT_ARGS)
+            .as_deref()
+            .and_then(parse_kde_layout_index)
+            .is_some()
+    {
+        return DesktopBackend::Kde;
+    }
+
+    DesktopBackend::GnomeIbus
+}
+
+pub fn detect_desktop_backend<R: CmdRunner>(runner: &R) -> DesktopBackend {
+    detect_desktop_backend_with(|k| env::var(k).ok(), runner)
+}
+
+/// Cached Linux keyboard layout tracker supporting Hyprland, Sway, KDE Plasma, and GNOME/IBus.
+pub struct LinuxLayoutTracker<R: CmdRunner = SystemCmdRunner> {
+    backend: DesktopBackend,
+    runner: R,
+    cached: Layout,
+    last_check: Option<Instant>,
+    slots: Vec<Option<Layout>>,
+    slots_checked: Option<Instant>,
+}
+
+/// Backwards-compatible alias for [`LinuxLayoutTracker`].
+pub type GnomeLayoutTracker = LinuxLayoutTracker<SystemCmdRunner>;
+
+impl Default for LinuxLayoutTracker<SystemCmdRunner> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl LinuxLayoutTracker<SystemCmdRunner> {
     pub fn new() -> Self {
+        let runner = SystemCmdRunner;
+        let backend = detect_desktop_backend(&runner);
+        Self::with_runner(backend, runner)
+    }
+}
+
+impl<R: CmdRunner> LinuxLayoutTracker<R> {
+    pub fn with_runner(backend: DesktopBackend, runner: R) -> Self {
         let mut t = Self {
+            backend,
+            runner,
             cached: Layout::Us,
-            last_check: Instant::now() - Duration::from_secs(10),
+            last_check: None,
+            slots: Vec::new(),
+            slots_checked: None,
         };
         t.refresh();
         t
     }
 
+    pub fn backend(&self) -> DesktopBackend {
+        self.backend
+    }
+
     pub fn current(&mut self) -> Layout {
-        if self.last_check.elapsed() >= Duration::from_millis(400) {
+        if self
+            .last_check
+            .is_none_or(|t| t.elapsed() >= Duration::from_millis(400))
+        {
             self.refresh();
         }
         self.cached
     }
 
     pub fn invalidate(&mut self) {
-        self.last_check = Instant::now() - Duration::from_secs(10);
+        self.last_check = None;
+    }
+
+    fn refresh_kde_slots(&mut self) {
+        if let Some(out) = self.runner.run("gdbus", KDE_GET_LAYOUTS_ARGS) {
+            self.slots = parse_kde_layouts_list(&out);
+            self.slots_checked = Some(Instant::now());
+        }
     }
 
     /// Detect supported keyboard layouts installed on the user's Linux desktop.
-    /// Tries GNOME `gsettings` first (accurate on Wayland), then `setxkbmap -query` (X11),
-    /// then active `ibus engine`.
+    /// Uses native compositor IPC on Hyprland, Sway, and KDE Plasma; on GNOME/X11, tries
+    /// `gsettings` first (accurate on Wayland), then `setxkbmap -query` (X11), then `ibus engine`.
     pub fn installed_sources(&self) -> Vec<Layout> {
-        if let Ok(out) = Command::new("gsettings")
-            .args(["get", "org.gnome.desktop.input-sources", "sources"])
-            .output()
-        {
-            if out.status.success() {
-                let parsed = parse_gsettings_sources(&String::from_utf8_lossy(&out.stdout));
-                if !parsed.is_empty() {
-                    return parsed;
+        match self.backend {
+            DesktopBackend::Hyprland => self
+                .runner
+                .run("hyprctl", &["-j", "devices"])
+                .as_deref()
+                .and_then(parse_hyprland_devices)
+                .map(|s| s.installed_layouts())
+                .unwrap_or_default(),
+            DesktopBackend::Sway => self
+                .runner
+                .run("swaymsg", &["-t", "get_inputs"])
+                .as_deref()
+                .and_then(parse_sway_inputs)
+                .map(|s| s.installed_layouts())
+                .unwrap_or_default(),
+            DesktopBackend::Kde => self
+                .runner
+                .run("gdbus", KDE_GET_LAYOUTS_ARGS)
+                .as_deref()
+                .map(|out| dedup_layouts(&parse_kde_layouts_list(out)))
+                .unwrap_or_default(),
+            DesktopBackend::GnomeIbus => {
+                if let Some(out) = self
+                    .runner
+                    .run("gsettings", &["get", "org.gnome.desktop.input-sources", "sources"])
+                {
+                    let parsed = parse_gsettings_sources(&out);
+                    if !parsed.is_empty() {
+                        return parsed;
+                    }
                 }
+                if let Some(out) = self.runner.run("setxkbmap", &["-query"]) {
+                    let parsed = parse_setxkbmap_query(&out);
+                    if !parsed.is_empty() {
+                        return parsed;
+                    }
+                }
+                if let Some(out) = self.runner.run("ibus", &["engine"]) {
+                    if let Some(lay) = parse_linux_layout_id(&out) {
+                        return vec![lay];
+                    }
+                }
+                Vec::new()
             }
         }
-        if let Ok(out) = Command::new("setxkbmap").arg("-query").output() {
-            if out.status.success() {
-                let parsed = parse_setxkbmap_query(&String::from_utf8_lossy(&out.stdout));
-                if !parsed.is_empty() {
-                    return parsed;
-                }
-            }
-        }
-        if let Ok(out) = Command::new("ibus").arg("engine").output() {
-            if out.status.success() {
-                if let Some(lay) = parse_linux_layout_id(&String::from_utf8_lossy(&out.stdout)) {
-                    return vec![lay];
-                }
-            }
-        }
-        Vec::new()
     }
 
     pub fn refresh(&mut self) -> Layout {
-        self.last_check = Instant::now();
-        if let Ok(out) = Command::new("ibus").arg("engine").output() {
-            if out.status.success() {
-                if let Some(lay) = parse_linux_layout_id(&String::from_utf8_lossy(&out.stdout)) {
-                    self.cached = lay;
-                    return self.cached;
+        self.last_check = Some(Instant::now());
+        match self.backend {
+            DesktopBackend::Hyprland => {
+                if let Some(state) = self
+                    .runner
+                    .run("hyprctl", &["-j", "devices"])
+                    .as_deref()
+                    .and_then(parse_hyprland_devices)
+                {
+                    self.slots = state.slots;
+                    self.slots_checked = Some(Instant::now());
+                    if let Some(lay) = state.active {
+                        self.cached = lay;
+                    }
+                }
+            }
+            DesktopBackend::Sway => {
+                if let Some(state) = self
+                    .runner
+                    .run("swaymsg", &["-t", "get_inputs"])
+                    .as_deref()
+                    .and_then(parse_sway_inputs)
+                {
+                    self.slots = state.slots;
+                    self.slots_checked = Some(Instant::now());
+                    if let Some(lay) = state.active {
+                        self.cached = lay;
+                    }
+                }
+            }
+            DesktopBackend::Kde => {
+                if self.slots.is_empty()
+                    || self
+                        .slots_checked
+                        .is_none_or(|t| t.elapsed() >= Duration::from_secs(5))
+                {
+                    self.refresh_kde_slots();
+                }
+                if let Some(idx) = self
+                    .runner
+                    .run("gdbus", KDE_GET_LAYOUT_ARGS)
+                    .as_deref()
+                    .and_then(parse_kde_layout_index)
+                {
+                    if idx >= self.slots.len() {
+                        self.refresh_kde_slots();
+                    }
+                    if let Some(Some(lay)) = self.slots.get(idx).copied() {
+                        self.cached = lay;
+                    }
+                }
+            }
+            DesktopBackend::GnomeIbus => {
+                if let Some(out) = self.runner.run("ibus", &["engine"]) {
+                    if let Some(lay) = parse_linux_layout_id(&out) {
+                        self.cached = lay;
+                    }
                 }
             }
         }
@@ -716,30 +1190,98 @@ impl GnomeLayoutTracker {
         timeout_ms: f64,
         settle_ms: f64,
     ) -> bool {
+        self.switch_to_with_fallback(target, |n| vkbd.send_super_space_n(n), timeout_ms, settle_ms)
+    }
+
+    pub(crate) fn switch_to_with_fallback<F: FnMut(usize)>(
+        &mut self,
+        target: Layout,
+        mut send_super_space: F,
+        timeout_ms: f64,
+        settle_ms: f64,
+    ) -> bool {
         let start = self.refresh();
         if start == target {
             return true;
         }
         let deadline = Instant::now() + Duration::from_secs_f64(timeout_ms / 1000.0);
-        vkbd.send_super_space_n(1);
-        let mut retried_third = false;
-        while Instant::now() < deadline {
-            thread::sleep(Duration::from_millis(6));
-            let cur = self.refresh();
-            if cur == target {
+
+        if self.backend == DesktopBackend::GnomeIbus {
+            send_super_space(1);
+            let mut retried_third = false;
+            while Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(6));
+                let cur = self.refresh();
+                if cur == target {
+                    if settle_ms > 0.0 {
+                        thread::sleep(Duration::from_secs_f64(settle_ms / 1000.0));
+                    }
+                    return true;
+                }
+                // With 3+ installed layouts (e.g. US + IL + RU), a single Super+Space may land on
+                // the other non-target layout; hold Super and tap Space twice to reach the 3rd source.
+                if cur != start && !retried_third {
+                    retried_third = true;
+                    send_super_space(2);
+                }
+            }
+            return self.refresh() == target;
+        }
+
+        if self.backend == DesktopBackend::Kde {
+            self.refresh_kde_slots();
+        }
+        let Some(idx) = self.slots.iter().position(|&l| l == Some(target)) else {
+            return false;
+        };
+        let idx_str = idx.to_string();
+        let switched = match self.backend {
+            DesktopBackend::Hyprland => self
+                .runner
+                .run("hyprctl", &["switchxkblayout", "all", &idx_str])
+                .is_some(),
+            DesktopBackend::Sway => self
+                .runner
+                .run(
+                    "swaymsg",
+                    &["input", "type:keyboard", "xkb_switch_layout", &idx_str],
+                )
+                .is_some(),
+            DesktopBackend::Kde => self
+                .runner
+                .run(
+                    "gdbus",
+                    &[
+                        "call",
+                        "--session",
+                        "--dest",
+                        "org.kde.keyboard",
+                        "--object-path",
+                        "/Layouts",
+                        "--method",
+                        "org.kde.KeyboardLayouts.setLayout",
+                        &idx_str,
+                    ],
+                )
+                .is_some_and(|out| !out.contains("false")),
+            DesktopBackend::GnomeIbus => unreachable!(),
+        };
+        if !switched {
+            return false;
+        }
+
+        loop {
+            if self.refresh() == target {
                 if settle_ms > 0.0 {
                     thread::sleep(Duration::from_secs_f64(settle_ms / 1000.0));
                 }
                 return true;
             }
-            // With 3+ installed layouts (e.g. US + IL + RU), a single Super+Space may land on
-            // the other non-target layout; hold Super and tap Space twice to reach the 3rd source.
-            if cur != start && !retried_third {
-                retried_third = true;
-                vkbd.send_super_space_n(2);
+            if Instant::now() >= deadline {
+                return false;
             }
+            thread::sleep(Duration::from_millis(6));
         }
-        self.refresh() == target
     }
 }
 
@@ -854,5 +1396,596 @@ mod tests {
         assert_eq!(parse_setxkbmap_query(xkb), vec![Layout::Us, Layout::Ru]);
         let xkb_phon = "layout:     us,ru\nvariant:    ,phonetic\n";
         assert_eq!(parse_setxkbmap_query(xkb_phon), vec![Layout::Us]);
+    }
+
+    #[test]
+    fn parse_human_readable_layout_names_accepts_standard_and_rejects_variants() {
+        // Accepted US / UK English
+        assert_eq!(parse_linux_layout_id("English (US)"), Some(Layout::Us));
+        assert_eq!(parse_linux_layout_id("English (UK)"), Some(Layout::Us));
+        assert_eq!(
+            parse_linux_layout_id("English (US, intl., with dead keys)"),
+            Some(Layout::Us)
+        );
+        assert_eq!(
+            parse_linux_layout_id("English (US, euro on 5)"),
+            Some(Layout::Us)
+        );
+        // Accepted Hebrew
+        assert_eq!(parse_linux_layout_id("Hebrew"), Some(Layout::Il));
+        assert_eq!(parse_linux_layout_id("Hebrew (SI-1452-2)"), Some(Layout::Il));
+        assert_eq!(parse_linux_layout_id("Hebrew (standard)"), Some(Layout::Il));
+        // Accepted Russian
+        assert_eq!(parse_linux_layout_id("Russian"), Some(Layout::Ru));
+        assert_eq!(parse_linux_layout_id("Russian (winkeys)"), Some(Layout::Ru));
+        assert_eq!(parse_linux_layout_id("Russian (Windows)"), Some(Layout::Ru));
+
+        // Strictly rejected non-standard / alternate keymaps
+        for rejected in [
+            "English (Dvorak)",
+            "English (programmer Dvorak)",
+            "English (UK, Dvorak)",
+            "us+dvp",
+            "English (Colemak)",
+            "English (Colemak-DH)",
+            "English (Workman)",
+            "English (Norman)",
+            "Hebrew (Biblical, Tiro)",
+            "Hebrew (Tiro)",
+            "il+tiro",
+            "Hebrew (lyx)",
+            "Hebrew (phonetic)",
+            "Hebrew (QWERTY)",
+            "xkb:il:qwerty:heb",
+            "Russian (phonetic)",
+            "Russian (phonetic, Windows)",
+            "Russian (US, phonetic)",
+            "Russian (typewriter)",
+            "Russian (legacy)",
+            "xkb:ru:legacy:rus",
+            "ru+legacy",
+            "Russian (DOS)",
+            "ru+dos",
+            "Russian (engineering, RU)",
+            "German",
+            "French",
+            "Arabic",
+            "Ukrainian",
+        ] {
+            assert_eq!(
+                parse_linux_layout_id(rejected),
+                None,
+                "expected `{rejected}` to be rejected"
+            );
+        }
+    }
+
+    type MockHandler = Box<dyn Fn(&str, &[&str]) -> Option<String>>;
+
+    struct MockRunner {
+        handler: MockHandler,
+        calls: std::cell::RefCell<Vec<(String, Vec<String>)>>,
+    }
+
+    impl MockRunner {
+        fn new<F>(f: F) -> Self
+        where
+            F: Fn(&str, &[&str]) -> Option<String> + 'static,
+        {
+            Self {
+                handler: Box::new(f),
+                calls: std::cell::RefCell::new(Vec::new()),
+            }
+        }
+
+        fn calls(&self) -> Vec<(String, Vec<String>)> {
+            self.calls.borrow().clone()
+        }
+    }
+
+    impl CmdRunner for MockRunner {
+        fn run(&self, program: &str, args: &[&str]) -> Option<String> {
+            self.calls.borrow_mut().push((
+                program.to_string(),
+                args.iter().map(|s| (*s).to_string()).collect(),
+            ));
+            (self.handler)(program, args)
+        }
+    }
+
+    #[test]
+    fn detect_desktop_backend_respects_priority_and_only_probes_kde_when_ambiguous() {
+        let env_from = |pairs: &'static [(&'static str, &'static str)]| {
+            move |k: &str| {
+                pairs
+                    .iter()
+                    .find(|&&(ek, _)| ek == k)
+                    .map(|&(_, v)| v.to_string())
+            }
+        };
+
+        // 1. Hyprland beats Sway and KDE
+        let runner = MockRunner::new(|_, _| panic!("should not invoke commands"));
+        assert_eq!(
+            detect_desktop_backend_with(
+                env_from(&[
+                    ("HYPRLAND_INSTANCE_SIGNATURE", "abc123"),
+                    ("SWAYSOCK", "/run/user/1000/sway.sock"),
+                    ("XDG_CURRENT_DESKTOP", "KDE"),
+                ]),
+                &runner
+            ),
+            DesktopBackend::Hyprland
+        );
+
+        // 2. Sway beats KDE (and ignores blank HYPRLAND_INSTANCE_SIGNATURE)
+        assert_eq!(
+            detect_desktop_backend_with(
+                env_from(&[
+                    ("HYPRLAND_INSTANCE_SIGNATURE", "   "),
+                    ("SWAYSOCK", "/run/user/1000/sway.sock"),
+                    ("XDG_CURRENT_DESKTOP", "KDE"),
+                ]),
+                &runner
+            ),
+            DesktopBackend::Sway
+        );
+
+        // 3. KDE via XDG_CURRENT_DESKTOP or DESKTOP_SESSION
+        assert_eq!(
+            detect_desktop_backend_with(
+                env_from(&[("XDG_CURRENT_DESKTOP", "KDE")]),
+                &runner
+            ),
+            DesktopBackend::Kde
+        );
+        assert_eq!(
+            detect_desktop_backend_with(
+                env_from(&[("DESKTOP_SESSION", "plasmawayland")]),
+                &runner
+            ),
+            DesktopBackend::Kde
+        );
+
+        // 4. Explicit GNOME never probes KDE D-Bus
+        assert_eq!(
+            detect_desktop_backend_with(
+                env_from(&[("XDG_CURRENT_DESKTOP", "ubuntu:GNOME")]),
+                &runner
+            ),
+            DesktopBackend::GnomeIbus
+        );
+        assert!(runner.calls().is_empty());
+
+        // 5. Ambiguous/empty desktop env probes KDE D-Bus and selects Kde when responsive
+        let kde_probe_ok = MockRunner::new(|prog, args| {
+            if prog == "gdbus" && args.contains(&"org.kde.KeyboardLayouts.getLayout") {
+                Some("(uint32 0,)\n".to_string())
+            } else {
+                None
+            }
+        });
+        assert_eq!(
+            detect_desktop_backend_with(env_from(&[]), &kde_probe_ok),
+            DesktopBackend::Kde
+        );
+        assert_eq!(kde_probe_ok.calls().len(), 1);
+
+        // 6. Ambiguous/empty desktop env falls back to GnomeIbus when KDE D-Bus is absent
+        let kde_probe_fail = MockRunner::new(|_, _| None);
+        assert_eq!(
+            detect_desktop_backend_with(env_from(&[]), &kde_probe_fail),
+            DesktopBackend::GnomeIbus
+        );
+        assert_eq!(kde_probe_fail.calls().len(), 1);
+    }
+
+    #[test]
+    fn parse_hyprland_devices_skips_retype_prefers_main_and_preserves_indices() {
+        let json = r#"{
+            "keyboards": [
+                {
+                    "name": "retype-virtual-keyboard",
+                    "layout": "us",
+                    "variant": "",
+                    "active_keymap": "English (US)",
+                    "active_layout_index": 0,
+                    "main": true
+                },
+                {
+                    "name": "power-button",
+                    "layout": "",
+                    "variant": "",
+                    "active_keymap": "",
+                    "main": false
+                },
+                {
+                    "name": "usb-secondary-kbd",
+                    "layout": "us",
+                    "variant": "",
+                    "active_keymap": "English (US)",
+                    "active_layout_index": 0,
+                    "main": false
+                },
+                {
+                    "name": "at-translated-set-2-keyboard",
+                    "layout": "us,de,ru,il",
+                    "variant": ",,winkeys",
+                    "active_keymap": "Russian (winkeys)",
+                    "active_layout_index": 2,
+                    "main": true
+                }
+            ]
+        }"#;
+        let state = parse_hyprland_devices(json).expect("hyprland state");
+        assert_eq!(
+            state.slots,
+            vec![
+                Some(Layout::Us),
+                None,
+                Some(Layout::Ru),
+                Some(Layout::Il),
+            ]
+        );
+        assert_eq!(
+            state.indexed_layouts(),
+            vec![(Layout::Us, 0), (Layout::Ru, 2), (Layout::Il, 3)]
+        );
+        assert_eq!(
+            state.installed_layouts(),
+            vec![Layout::Us, Layout::Ru, Layout::Il]
+        );
+        assert_eq!(state.active, Some(Layout::Ru));
+
+        // Fallback to active_keymap when active_layout_index is missing (older Hyprland)
+        let older_json = r#"{
+            "keyboards": [
+                {
+                    "name": "at-translated-set-2-keyboard",
+                    "layout": "us,il",
+                    "variant": "",
+                    "active_keymap": "Hebrew (SI-1452-2)"
+                }
+            ]
+        }"#;
+        let older = parse_hyprland_devices(older_json).expect("older hyprland");
+        assert_eq!(older.active, Some(Layout::Il));
+
+        // Active index pointing to unsupported layout returns active = None
+        let unsup_json = r#"{
+            "keyboards": [
+                {
+                    "name": "at-translated-set-2-keyboard",
+                    "layout": "us,ru",
+                    "variant": ",phonetic",
+                    "active_keymap": "Russian (phonetic)",
+                    "active_layout_index": 1,
+                    "main": true
+                }
+            ]
+        }"#;
+        let unsup = parse_hyprland_devices(unsup_json).expect("unsupported active");
+        assert_eq!(unsup.installed_layouts(), vec![Layout::Us]);
+        assert_eq!(unsup.active, None);
+    }
+
+    #[test]
+    fn hyprland_tracker_switches_all_keyboards_using_original_index() {
+        let active_idx = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let active_idx_clone = active_idx.clone();
+        let runner = MockRunner::new(move |prog, args| match (prog, args) {
+            ("hyprctl", ["-j", "devices"]) => {
+                let idx = active_idx_clone.get();
+                let keymap = match idx {
+                    0 => "English (US)",
+                    1 => "German",
+                    2 => "Hebrew",
+                    3 => "Russian (winkeys)",
+                    _ => "",
+                };
+                Some(format!(
+                    r#"{{"keyboards":[
+                        {{"name":"retype-virtual-keyboard","layout":"us","variant":"","active_keymap":"English (US)","active_layout_index":0,"main":false}},
+                        {{"name":"main-kbd","layout":"us,de,il,ru","variant":",,,winkeys","active_keymap":"{keymap}","active_layout_index":{idx},"main":true}}
+                    ]}}"#
+                ))
+            }
+            ("hyprctl", ["switchxkblayout", "all", idx_str]) => {
+                active_idx_clone.set(idx_str.parse().unwrap());
+                Some("ok\n".to_string())
+            }
+            _ => None,
+        });
+
+        let mut tracker = LinuxLayoutTracker::with_runner(DesktopBackend::Hyprland, runner);
+        assert_eq!(tracker.backend(), DesktopBackend::Hyprland);
+        assert_eq!(
+            tracker.installed_sources(),
+            vec![Layout::Us, Layout::Il, Layout::Ru]
+        );
+        assert_eq!(tracker.current(), Layout::Us);
+
+        // Switching to Russian must pass original index 3 (skipping German at 1) to `all`
+        let ok = tracker.switch_to_with_fallback(Layout::Ru, |_| panic!("no Super+Space"), 200.0, 0.0);
+        assert!(ok);
+        assert_eq!(tracker.current(), Layout::Ru);
+        assert_eq!(active_idx.get(), 3);
+        assert!(tracker.runner.calls().iter().any(|(p, a)| {
+            p == "hyprctl" && a == &vec!["switchxkblayout", "all", "3"]
+        }));
+
+        // Switching to Hebrew must pass original index 2
+        let ok_il = tracker.switch_to_with_fallback(Layout::Il, |_| panic!("no Super+Space"), 200.0, 0.0);
+        assert!(ok_il);
+        assert_eq!(tracker.current(), Layout::Il);
+        assert_eq!(active_idx.get(), 2);
+    }
+
+    #[test]
+    fn parse_sway_inputs_skips_retype_and_preserves_indices() {
+        let json = r#"[
+            {
+                "identifier": "2:7:SynPS/2_Synaptics_TouchPad",
+                "name": "SynPS/2 Synaptics TouchPad",
+                "type": "touchpad"
+            },
+            {
+                "identifier": "4012:260:retype-virtual-keyboard",
+                "name": "retype-virtual-keyboard",
+                "type": "keyboard",
+                "xkb_layout_names": ["English (US)"],
+                "xkb_active_layout_index": 0,
+                "xkb_active_layout_name": "English (US)"
+            },
+            {
+                "identifier": "1:1:empty_kbd",
+                "name": "Empty Kbd",
+                "type": "keyboard",
+                "xkb_layout_names": []
+            },
+            {
+                "identifier": "1:1:AT_Translated_Set_2_keyboard",
+                "name": "AT Translated Set 2 keyboard",
+                "type": "keyboard",
+                "xkb_layout_names": [
+                    "English (US)",
+                    "Russian (phonetic)",
+                    "Hebrew (SI-1452-2)",
+                    "Russian (winkeys)"
+                ],
+                "xkb_active_layout_index": 2,
+                "xkb_active_layout_name": "Hebrew (SI-1452-2)"
+            }
+        ]"#;
+        let state = parse_sway_inputs(json).expect("sway state");
+        assert_eq!(
+            state.slots,
+            vec![
+                Some(Layout::Us),
+                None,
+                Some(Layout::Il),
+                Some(Layout::Ru),
+            ]
+        );
+        assert_eq!(
+            state.indexed_layouts(),
+            vec![(Layout::Us, 0), (Layout::Il, 2), (Layout::Ru, 3)]
+        );
+        assert_eq!(state.active, Some(Layout::Il));
+
+        // Fallback to xkb_active_layout_name when index is absent
+        let no_idx = r#"[{
+            "identifier": "1:1:kbd",
+            "name": "Kbd",
+            "type": "keyboard",
+            "xkb_layout_names": ["English (US)", "Russian"],
+            "xkb_active_layout_name": "Russian"
+        }]"#;
+        assert_eq!(parse_sway_inputs(no_idx).unwrap().active, Some(Layout::Ru));
+    }
+
+    #[test]
+    fn sway_tracker_switches_type_keyboard_using_original_index() {
+        let active_idx = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let active_idx_clone = active_idx.clone();
+        let runner = MockRunner::new(move |prog, args| match (prog, args) {
+            ("swaymsg", ["-t", "get_inputs"]) => {
+                let idx = active_idx_clone.get();
+                let name = match idx {
+                    0 => "English (US)",
+                    1 => "German",
+                    2 => "Hebrew",
+                    _ => "",
+                };
+                Some(format!(
+                    r#"[
+                        {{"identifier":"4012:260:retype-virtual-keyboard","name":"retype-virtual-keyboard","type":"keyboard","xkb_layout_names":["English (US)"],"xkb_active_layout_index":0,"xkb_active_layout_name":"English (US)"}},
+                        {{"identifier":"1:1:kbd","name":"Physical Keyboard","type":"keyboard","xkb_layout_names":["English (US)","German","Hebrew"],"xkb_active_layout_index":{idx},"xkb_active_layout_name":"{name}"}}
+                    ]"#
+                ))
+            }
+            ("swaymsg", ["input", "type:keyboard", "xkb_switch_layout", idx_str]) => {
+                active_idx_clone.set(idx_str.parse().unwrap());
+                Some(r#"[{"success": true}]"#.to_string())
+            }
+            _ => None,
+        });
+
+        let mut tracker = LinuxLayoutTracker::with_runner(DesktopBackend::Sway, runner);
+        assert_eq!(tracker.backend(), DesktopBackend::Sway);
+        assert_eq!(tracker.installed_sources(), vec![Layout::Us, Layout::Il]);
+        assert_eq!(tracker.current(), Layout::Us);
+
+        let ok = tracker.switch_to_with_fallback(Layout::Il, |_| panic!("no Super+Space"), 200.0, 0.0);
+        assert!(ok);
+        assert_eq!(tracker.current(), Layout::Il);
+        assert_eq!(active_idx.get(), 2);
+        assert!(tracker.runner.calls().iter().any(|(p, a)| {
+            p == "swaymsg" && a == &vec!["input", "type:keyboard", "xkb_switch_layout", "2"]
+        }));
+
+        // Target not installed returns false without invoking switch
+        assert!(!tracker.switch_to_with_fallback(Layout::Ru, |_| panic!("no Super+Space"), 200.0, 0.0));
+    }
+
+    #[test]
+    fn parse_kde_gvariant_layouts_and_indices() {
+        let standard = "([('us', '', 'English (US)'), ('il', '', 'Hebrew'), ('ru', 'winkeys', 'Russian')],)\n";
+        assert_eq!(
+            parse_kde_layouts_list(standard),
+            vec![Some(Layout::Us), Some(Layout::Il), Some(Layout::Ru)]
+        );
+
+        // Escaped quotes, commas, parentheses, double-quoted strings, and rejected variants
+        let tricky = r#"([('us', 'dvorak', 'English (Dvorak)'), ('us', 'intl', 'English (US, intl., with dead keys)'), ('fr', '', "French (Côte d'Ivoire)"), ('xx', '', 'Weird \'label\' (a, b)'), ('ru', 'phonetic', 'Russian (phonetic)'), ('ru', 'winkeys', 'Russian (Windows)'), ('il', 'si2', 'Hebrew (SI-1452-2)')],)"#;
+        assert_eq!(
+            parse_kde_layouts_list(tricky),
+            vec![
+                None,
+                Some(Layout::Us),
+                None,
+                None,
+                None,
+                Some(Layout::Ru),
+                Some(Layout::Il),
+            ]
+        );
+
+        assert_eq!(parse_kde_layouts_list("(@a(sss) [],)"), Vec::<Option<Layout>>::new());
+        assert_eq!(parse_kde_layouts_list("([],)"), Vec::<Option<Layout>>::new());
+        assert_eq!(parse_kde_layouts_list(""), Vec::<Option<Layout>>::new());
+
+        assert_eq!(parse_kde_layout_index("(uint32 0,)\n"), Some(0));
+        assert_eq!(parse_kde_layout_index("(uint32 2,)"), Some(2));
+        assert_eq!(parse_kde_layout_index("(1,)"), Some(1));
+        assert_eq!(parse_kde_layout_index("(uint32 -1,)"), None);
+        assert_eq!(parse_kde_layout_index("Error: org.freedesktop.DBus.Error"), None);
+        assert_eq!(parse_kde_layout_index("()"), None);
+    }
+
+    #[test]
+    fn kde_tracker_switches_via_dbus_preserving_indices() {
+        let active_idx = std::rc::Rc::new(std::cell::Cell::new(0usize));
+        let active_idx_clone = active_idx.clone();
+        let runner = MockRunner::new(move |prog, args| {
+            if prog != "gdbus" {
+                return None;
+            }
+            if args.contains(&"org.kde.KeyboardLayouts.getLayoutsList") {
+                return Some(
+                    "([('us', '', 'English (US)'), ('fr', '', \"French (Côte d'Ivoire)\"), ('il', '', 'Hebrew'), ('ru', 'winkeys', 'Russian')],)\n"
+                        .to_string(),
+                );
+            }
+            if args.contains(&"org.kde.KeyboardLayouts.getLayout") {
+                return Some(format!("(uint32 {},)\n", active_idx_clone.get()));
+            }
+            if args.contains(&"org.kde.KeyboardLayouts.setLayout") {
+                let idx: usize = args.last()?.parse().ok()?;
+                active_idx_clone.set(idx);
+                return Some("(true,)\n".to_string());
+            }
+            None
+        });
+
+        let mut tracker = LinuxLayoutTracker::with_runner(DesktopBackend::Kde, runner);
+        assert_eq!(tracker.backend(), DesktopBackend::Kde);
+        assert_eq!(
+            tracker.installed_sources(),
+            vec![Layout::Us, Layout::Il, Layout::Ru]
+        );
+        assert_eq!(tracker.current(), Layout::Us);
+
+        // Switch to Hebrew -> index 2 (skipping French at index 1)
+        assert!(tracker.switch_to_with_fallback(Layout::Il, |_| panic!("no Super+Space"), 200.0, 0.0));
+        assert_eq!(tracker.current(), Layout::Il);
+        assert_eq!(active_idx.get(), 2);
+
+        // Switch to Russian -> index 3
+        assert!(tracker.switch_to_with_fallback(Layout::Ru, |_| panic!("no Super+Space"), 200.0, 0.0));
+        assert_eq!(tracker.current(), Layout::Ru);
+        assert_eq!(active_idx.get(), 3);
+
+        // Already on Russian -> succeeds without invoking setLayout again
+        let calls_before = tracker.runner.calls().len();
+        assert!(tracker.switch_to_with_fallback(Layout::Ru, |_| panic!("no Super+Space"), 200.0, 0.0));
+        assert!(!tracker.runner.calls()[calls_before..]
+            .iter()
+            .any(|(_, a)| a.iter().any(|s| s.contains("setLayout"))));
+
+        // KDE rejecting setLayout with `(false,)` returns false immediately
+        let reject_runner = MockRunner::new(|prog, args| {
+            if prog != "gdbus" {
+                return None;
+            }
+            if args.contains(&"org.kde.KeyboardLayouts.getLayoutsList") {
+                return Some("([('us', '', 'English (US)'), ('il', '', 'Hebrew')],)\n".to_string());
+            }
+            if args.contains(&"org.kde.KeyboardLayouts.getLayout") {
+                return Some("(uint32 0,)\n".to_string());
+            }
+            if args.contains(&"org.kde.KeyboardLayouts.setLayout") {
+                return Some("(false,)\n".to_string());
+            }
+            None
+        });
+        let mut reject_tracker = LinuxLayoutTracker::with_runner(DesktopBackend::Kde, reject_runner);
+        assert!(!reject_tracker.switch_to_with_fallback(
+            Layout::Il,
+            |_| panic!("no Super+Space"),
+            200.0,
+            0.0
+        ));
+    }
+
+    #[test]
+    fn gnome_ibus_tracker_preserves_gsettings_setxkbmap_and_super_space_switching() {
+        // 3-layout GNOME/IBus switch: first Super+Space lands on IL, second (n=2) reaches RU
+        let current_engine = std::rc::Rc::new(std::cell::RefCell::new("xkb:us::eng".to_string()));
+        let eng_for_runner = current_engine.clone();
+        let runner = MockRunner::new(move |prog, args| match (prog, args) {
+            ("gsettings", ["get", "org.gnome.desktop.input-sources", "sources"]) => {
+                Some("[('xkb', 'us'), ('xkb', 'il'), ('xkb', 'ru+winkeys')]\n".to_string())
+            }
+            ("ibus", ["engine"]) => Some(format!("{}\n", eng_for_runner.borrow())),
+            _ => None,
+        });
+
+        let mut tracker = LinuxLayoutTracker::with_runner(DesktopBackend::GnomeIbus, runner);
+        assert_eq!(tracker.backend(), DesktopBackend::GnomeIbus);
+        assert_eq!(
+            tracker.installed_sources(),
+            vec![Layout::Us, Layout::Il, Layout::Ru]
+        );
+        assert_eq!(tracker.current(), Layout::Us);
+
+        let mut super_space_calls = Vec::new();
+        let ok = tracker.switch_to_with_fallback(
+            Layout::Ru,
+            |n| {
+                super_space_calls.push(n);
+                if n == 1 {
+                    *current_engine.borrow_mut() = "xkb:il::heb".to_string();
+                } else if n == 2 {
+                    *current_engine.borrow_mut() = "xkb:ru:winkeys:rus".to_string();
+                }
+            },
+            200.0,
+            0.0,
+        );
+        assert!(ok);
+        assert_eq!(super_space_calls, vec![1, 2]);
+        assert_eq!(tracker.current(), Layout::Ru);
+
+        // Fallback chain when gsettings is absent -> setxkbmap -query
+        let x11_runner = MockRunner::new(|prog, args| match (prog, args) {
+            ("setxkbmap", ["-query"]) => {
+                Some("layout:     us,ru\nvariant:    ,winkeys\n".to_string())
+            }
+            ("ibus", ["engine"]) => Some("xkb:us::eng\n".to_string()),
+            _ => None,
+        });
+        let x11_tracker = LinuxLayoutTracker::with_runner(DesktopBackend::GnomeIbus, x11_runner);
+        assert_eq!(x11_tracker.installed_sources(), vec![Layout::Us, Layout::Ru]);
     }
 }

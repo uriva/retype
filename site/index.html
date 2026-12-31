@@ -113,7 +113,7 @@
             "name": "How is Retype different from Punto Switcher, Caramba Switcher, Kavanati, or Unfumble?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Retype is free, MIT open-source (every line is auditable on GitHub), runs 100% offline locally on your machine, includes contextual English typo autocorrect alongside automatic English/Hebrew and English/Russian layout switching, and supports Linux (including Ubuntu and GNOME Wayland), macOS (Apple Silicon and Intel), and Windows."
+              "text": "Retype is free, MIT open-source (every line is auditable on GitHub), runs 100% offline locally on your machine, includes contextual English typo autocorrect alongside automatic English/Hebrew and English/Russian layout switching, and supports Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS (Apple Silicon and Intel), and Windows."
             }
           },
           {
@@ -2337,7 +2337,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Free, MIT open-source, 100% offline, and works on Linux (including GNOME Wayland), macOS, and Windows. Handles English typo autocorrect alongside EN/HE and EN/RU layout switching. <a href="/alternatives/">Full comparison</a>.
+              Free, MIT open-source, 100% offline, and works on Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS, and Windows. Handles English typo autocorrect alongside EN/HE and EN/RU layout switching. <a href="/alternatives/">Full comparison</a>.
             </p>
           </details>
 
@@ -2658,11 +2658,11 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'GNOME Wayland &amp; X11, starts via systemd. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>',
+            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) &amp; X11, starts via systemd. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>',
           verifyHtml:
             'Test offline: <code>retype test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
-          note: "Builds from source (requires Rust). Native Rust binary (evdev + uinput + IBus), no logout needed.",
+          note: "Builds from source (requires Rust). Native Rust binary (evdev + uinput, GNOME/KDE/Sway/Hyprland & X11), no logout needed.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           uninstall: "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall",
         },

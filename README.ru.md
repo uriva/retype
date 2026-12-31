@@ -35,8 +35,8 @@ Retype следит за набором локально на вашем ком�
     retype test --layouts us,ru "ghbdtn rfr ltkf [jhjij"
     retype test "руддщ цщкдв еуые"
     ```
-- **Работает на Linux (включая GNOME Wayland), macOS и Windows:**
-  - **Linux (Wayland и X11):** нативный pass-through через `evdev` + `uinput` и отслеживание раскладки через GNOME/IBus/XKB (без X11-костылей и без сбоев при быстром наборе).
+- **Работает на Linux (Wayland и X11), macOS и Windows:**
+  - **Linux (Wayland и X11):** нативный pass-through через `evdev` + `uinput` с нативным определением и переключением раскладки в **GNOME (IBus)**, **KDE Plasma**, **Sway** и **Hyprland**, а также в X11 (без X11-костылей и без сбоев при быстром наборе).
   - **macOS:** нативный `CoreGraphics` `CGEventTap` + прямое переключение раскладки через Carbon `TIS` (поддерживает стандартные раскладки **Russian** и **Russian - PC**).
   - **Windows:** нативный Win32 `WH_KEYBOARD_LL` + `SendInput` + `WM_INPUTLANGCHANGEREQUEST` (установщик без UAC / прав администратора).
 - **Быстрый нативный Rust-бинарник (~3 МБ, <1 мс на слово):**
@@ -54,7 +54,7 @@ Retype следит за набором локально на вашем ком�
 
 - **Windows:** Установите через Scoop (`scoop bucket add retype https://github.com/uriva/retype; scoop install retype`, обновление — `scoop update retype`, удаление — `scoop uninstall retype`) или запустите `Retype-Setup-v<версия>-windows-x64.exe` (права администратора не требуются). При первом запуске неподписанного релиза SmartScreen может показать предупреждение — нажмите **Подробнее** → **Выполнить в любом случае**. Поддерживается стандартная русская раскладка ЙЦУКЕН.
 - **macOS:** Установите через Homebrew (`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype`, обновление — `brew upgrade --cask retype`, удаление — `brew uninstall --cask retype`) или откройте `.dmg` и перетащите **Retype** в **Программы (Applications)**. Выдайте разрешение **Универсальный доступ (Accessibility)** в **Системных настройках → Конфиденциальность и безопасность**. Если macOS заблокирует первый запуск, нажмите **Всё равно открыть** (**Open Anyway** в macOS Sequoia / **Allow Anyway** в более ранних версиях) в том же разделе настроек (или выполните `xattr -cr /Applications/Retype.app`). Если после обновления неподписанной сборки в строке меню отображается `⇄ !`, выключите и снова включите Retype в **Конфиденциальность и безопасность → Универсальный доступ (Accessibility)**. Используйте стандартную русскую раскладку (**Russian** или **Russian - PC**, не фонетическую).
-- **Linux:** Установите `.deb` через Центр приложений / `sudo apt install ./retype_<версия>_amd64.deb` или выполните `curl -fsSL https://retype.uriv.me/install.sh | sh`. Установщик автоматически добавит правило `udev` для доступа к клавиатуре и запустит пользовательский сервис `retype.service` без перезагрузки.
+- **Linux:** Установите `.deb` через Центр приложений / `sudo apt install ./retype_<версия>_amd64.deb` или выполните `curl -fsSL https://retype.uriv.me/install.sh | sh`. Установщик автоматически добавит правило `udev` для доступа к клавиатуре и запустит пользовательский сервис `retype.service` без перезагрузки. Поддерживаются Wayland (**GNOME/IBus**, **KDE Plasma**, **Sway**, **Hyprland**) и X11; на Sway и Hyprland при запуске через `systemd --user` убедитесь, что переменные `SWAYSOCK` / `HYPRLAND_INSTANCE_SIGNATURE` импортированы в пользовательское окружение systemd (например, `systemctl --user import-environment SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE`).
 
 ## Сборка из исходников
 

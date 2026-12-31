@@ -68,7 +68,7 @@ See **[SECURITY.md](SECURITY.md)** for full details, including per-OS password-f
   - **Quick Undo:** Double-tap **Right Option** (macOS) or **Right Alt** (Windows & Linux) right after any automatic layout switch or typo fix to revert it and suppress re-fixing that word for the session (configurable via `undo_hotkey` in `config.json`, or `"none"` to disable).
 - **Fast-typing & rollover safe:** Single-stream `EVIOCGRAB → uinput` pass-through on Linux guarantees zero race conditions even at 200 WPM overlapping rollover.
 - **Cross-platform (Linux, macOS, Windows):**
-  - **Linux (GNOME Wayland):** Native `evdev` + `uinput` pass-through + live `IBus` (with USB/Bluetooth keyboard hotplugging).
+  - **Linux (Wayland & X11):** Native `evdev` + `uinput` pass-through with native layout detection and switching on **GNOME (IBus)**, **KDE Plasma**, **Sway**, and **Hyprland**, plus X11 and USB/Bluetooth keyboard hotplugging.
   - **macOS:** Native `CoreGraphics` `CGEventTap` + Carbon `TIS` direct input-source switching (raw FFI, zero extra deps).
   - **Windows:** Native Win32 `WH_KEYBOARD_LL` + `SendInput` + direct `WM_INPUTLANGCHANGEREQUEST` (raw FFI, zero extra deps).
 
@@ -105,10 +105,11 @@ Requires **macOS 12 Monterey or later**.
 - **One-line `install.sh`:** Downloads the latest prebuilt `x86_64` binary and models to `~/.local/share/retype`, symlinks `~/.local/bin/retype`, adds the `70-retype.rules` udev rule (no logout needed, daemon runs unprivileged), and enables + starts `retype.service`.
 - **Debian / Ubuntu `.deb`:** Open **`retype_<version>_amd64.deb`** in Software Center (or run `sudo apt install ./retype_<version>_amd64.deb`) to install `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher.
 - **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` for Fedora, Arch, and other distros.
+- **Wayland compositors:** Native layout detection and switching work out of the box on **GNOME (IBus)**, **KDE Plasma**, **Sway**, and **Hyprland** (plus X11). If you run `retype.service` via `systemd --user` on Sway or Hyprland, make sure your compositor imports `SWAYSOCK` / `HYPRLAND_INSTANCE_SIGNATURE` into `systemd --user` (for example `systemctl --user import-environment SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE`).
 
 ### From source (requires Rust / Cargo)
 
-#### Linux (Ubuntu / GNOME Wayland)
+#### Linux (Wayland & X11)
 ```bash
 git clone https://github.com/uriva/retype.git
 cd retype

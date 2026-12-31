@@ -2275,11 +2275,13 @@ impl RetypeDaemon {
         use std::os::fd::AsRawFd;
         use crate::config::control_socket_path;
         use crate::ipc::bind_ipc_listener;
-        use crate::linux_io::{send_desktop_notification, GnomeLayoutTracker, InputMonitor, VirtualKeyboard};
+        use crate::linux_io::{
+            send_desktop_notification, InputMonitor, LinuxLayoutTracker, VirtualKeyboard,
+        };
 
         struct LinuxBackend {
             vkbd: VirtualKeyboard,
-            layout_mgr: GnomeLayoutTracker,
+            layout_mgr: LinuxLayoutTracker,
             kb_names: Vec<String>,
             switch_settle_ms: f64,
         }
@@ -2316,7 +2318,7 @@ impl RetypeDaemon {
 
         let listener = bind_ipc_listener()?;
         let vkbd = VirtualKeyboard::new(self.config.key_delay_ms)?;
-        let layout_mgr = GnomeLayoutTracker::new();
+        let layout_mgr = LinuxLayoutTracker::new();
         self.sync_os_layouts(layout_mgr.installed_sources());
         let mut backend = LinuxBackend {
             vkbd,
@@ -2349,8 +2351,9 @@ impl RetypeDaemon {
         backend.kb_names = monitor.devices.iter().map(|d| d.name.clone()).collect();
 
         eprintln!(
-            "[INFO] retype (Rust v{VERSION}) started | layout={} | model={} | keyboards={:?}",
+            "[INFO] retype (Rust v{VERSION}) started | layout={} | layout_backend={} | model={} | keyboards={:?}",
             backend.current_layout().as_str(),
+            backend.layout_mgr.backend().label(),
             self.detector.model_info(),
             backend.keyboard_names()
         );
