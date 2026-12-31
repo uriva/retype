@@ -183,12 +183,13 @@ fn hotkey_key_code(id: &str) -> Option<u16> {
     }
 }
 
-fn normalize_replay_keystroke(ks: KeyStroke) -> KeyStroke {
-    if ks.code == crate::keycodes::KEY_KPENTER {
-        KeyStroke::new(crate::keycodes::KEY_ENTER, ks.shift)
-    } else {
-        ks
-    }
+fn is_enter_trigger(trigger: Option<KeyStroke>) -> bool {
+    trigger.is_some_and(|t| {
+        matches!(
+            t.code,
+            crate::keycodes::KEY_ENTER | crate::keycodes::KEY_KPENTER
+        )
+    })
 }
 
 #[derive(Debug, Clone)]
@@ -232,6 +233,10 @@ struct HotkeyTracker {
     active_down: bool,
     chorded: bool,
     last_tap: Option<Instant>,
+    /// Tracks a `KEY_LEFTCTRL` press that may be a Windows AltGr synthetic prefix
+    /// immediately preceding `KEY_RIGHTALT` (make: `LCtrl↓ RAlt↓`, break: `LCtrl↑ RAlt↑`).
+    altgr_lctrl_down: bool,
+    altgr_lctrl_paired: bool,
 }
 
 impl HotkeyTracker {
@@ -239,6 +244,8 @@ impl HotkeyTracker {
         self.active_down = false;
         self.chorded = false;
         self.last_tap = None;
+        self.altgr_lctrl_down = false;
+        self.altgr_lctrl_paired = false;
     }
 
     fn on_event(&mut self, id: &str, code: u16, val: i32) -> bool {
@@ -248,12 +255,36 @@ impl HotkeyTracker {
         if matches!(id, "scrolllock" | "pause") {
             return val == 1 && code == key;
         }
+        if key == KEY_RIGHTALT && code == KEY_LEFTCTRL {
+            match val {
+                1 => {
+                    if self.active_down {
+                        self.chorded = true;
+                        self.last_tap = None;
+                    } else {
+                        self.altgr_lctrl_down = true;
+                        self.altgr_lctrl_paired = false;
+                    }
+                }
+                0 => {
+                    let was_paired = self.altgr_lctrl_paired;
+                    self.altgr_lctrl_down = false;
+                    self.altgr_lctrl_paired = false;
+                    if !was_paired {
+                        self.last_tap = None;
+                    }
+                }
+                _ => {}
+            }
+            return false;
+        }
         if code != key {
             if val == 1 {
                 if self.active_down {
                     self.chorded = true;
                 }
                 self.last_tap = None;
+                self.altgr_lctrl_paired = false;
             }
             return false;
         }
@@ -261,10 +292,14 @@ impl HotkeyTracker {
             1 => {
                 self.active_down = true;
                 self.chorded = false;
+                if key == KEY_RIGHTALT && self.altgr_lctrl_down {
+                    self.altgr_lctrl_paired = true;
+                }
                 false
             }
             0 => {
-                let was_clean_tap = self.active_down && !self.chorded;
+                let was_clean_tap =
+                    self.active_down && !self.chorded && !(key == KEY_RIGHTALT && self.altgr_lctrl_down);
                 self.active_down = false;
                 self.chorded = false;
                 if !was_clean_tap {
@@ -770,10 +805,6 @@ impl RetypeDaemon {
         }
         keys.extend_from_slice(&self.word_buf);
         orig_keys.extend_from_slice(&self.word_buf);
-        let norm_trigger = applied_trigger.map(normalize_replay_keystroke);
-        if let Some(trig) = norm_trigger {
-            orig_keys.push(trig);
-        }
         let replaced_char_count = keys.len() + usize::from(applied_trigger.is_some());
         let prev_words_before = self.prev_words.clone();
         let prev_word_entry_before = self.prev_word_entry.clone();
@@ -805,21 +836,29 @@ impl RetypeDaemon {
             &dec.reason,
             timing_json,
         );
-        self.last_replacement = Some(LastReplacement {
-            orig_keys,
-            replaced_char_count,
-            from_layout: dec.from_layout,
-            to_layout: dec.to_layout,
-            restored_word_buf: applied_trigger.is_none().then(|| orig_word_keys.clone()),
-            orig_word_keys,
-            trigger: norm_trigger,
-            prev_words_before,
-            prev_word_entry_before,
-            kind: UndoKind::Switch {
-                from_text: dec.from_text.clone(),
-                to_text: dec.to_text.clone(),
-            },
-            at: Instant::now(),
+        // Never arm Quick Undo on Enter-triggered replacements: in chat apps, terminals,
+        // and search bars the message/command was already submitted, so replaying Enter
+        // would send a duplicate message.
+        self.last_replacement = (!is_enter_trigger(applied_trigger)).then(|| {
+            if let Some(trig) = applied_trigger {
+                orig_keys.push(trig);
+            }
+            LastReplacement {
+                orig_keys,
+                replaced_char_count,
+                from_layout: dec.from_layout,
+                to_layout: dec.to_layout,
+                restored_word_buf: applied_trigger.is_none().then(|| orig_word_keys.clone()),
+                orig_word_keys,
+                trigger: applied_trigger,
+                prev_words_before,
+                prev_word_entry_before,
+                kind: UndoKind::Switch {
+                    from_text: dec.from_text.clone(),
+                    to_text: dec.to_text.clone(),
+                },
+                at: Instant::now(),
+            }
         });
         eprintln!(
             "[INFO] {label} [{} -> {}] ({}): {:?} -> {:?} (back_prefix={})",
@@ -862,10 +901,6 @@ impl RetypeDaemon {
         if !self.apply_edit(backend, &Edit { backspaces, keys, trigger, switch_to: None }) {
             return false;
         }
-        let norm_trigger = applied_trigger.map(normalize_replay_keystroke);
-        if let Some(trig) = norm_trigger {
-            orig_keys.push(trig);
-        }
         self.record_switch(
             kind,
             td.layout,
@@ -877,21 +912,26 @@ impl RetypeDaemon {
         );
         self.last_typo_fix = Some((td.from_text.clone(), td.to_text.clone(), Instant::now()));
         self.typo_bs_count = 0;
-        self.last_replacement = Some(LastReplacement {
-            orig_keys,
-            replaced_char_count,
-            from_layout: td.layout,
-            to_layout: td.layout,
-            restored_word_buf: applied_trigger.is_none().then(|| orig_word_keys.clone()),
-            orig_word_keys,
-            trigger: norm_trigger,
-            prev_words_before,
-            prev_word_entry_before,
-            kind: UndoKind::Typo {
-                from_text: td.from_text.clone(),
-                to_text: td.to_text.clone(),
-            },
-            at: Instant::now(),
+        self.last_replacement = (!is_enter_trigger(applied_trigger)).then(|| {
+            if let Some(trig) = applied_trigger {
+                orig_keys.push(trig);
+            }
+            LastReplacement {
+                orig_keys,
+                replaced_char_count,
+                from_layout: td.layout,
+                to_layout: td.layout,
+                restored_word_buf: applied_trigger.is_none().then(|| orig_word_keys.clone()),
+                orig_word_keys,
+                trigger: applied_trigger,
+                prev_words_before,
+                prev_word_entry_before,
+                kind: UndoKind::Typo {
+                    from_text: td.from_text.clone(),
+                    to_text: td.to_text.clone(),
+                },
+                at: Instant::now(),
+            }
         });
         eprintln!(
             "[INFO] {label} [{}] ({}): {:?} -> {:?}",
@@ -1397,7 +1437,10 @@ impl RetypeDaemon {
         }
 
         let undo_key = hotkey_key_code(&self.config.undo_hotkey);
-        if val != 0 && Some(code) != undo_key {
+        let altgr_synthetic_lctrl = undo_key == Some(KEY_RIGHTALT) && code == KEY_LEFTCTRL;
+        if val != 0 && Some(code) != undo_key && !altgr_synthetic_lctrl {
+            self.last_replacement = None;
+        } else if altgr_synthetic_lctrl && val != 1 && !self.held_mods.contains(&KEY_RIGHTALT) {
             self.last_replacement = None;
         }
         if !self.enabled {
@@ -4256,20 +4299,122 @@ mod tests {
     }
 
     #[test]
-    fn quick_undo_enter_triggered_switch_replays_enter() {
-        let mut daemon = make_test_daemon();
-        daemon.config.mid_word_switch = false;
-        let mut backend = MockBackend::new(Layout::Us);
+    fn quick_undo_does_not_arm_on_enter_triggers() {
+        // Enter-triggered layout switch (main Enter and numpad Enter) must NOT arm undo,
+        // because chat apps/search bars have already submitted on Enter.
+        for enter_code in [KEY_ENTER, crate::keycodes::KEY_KPENTER] {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
 
-        type_text(&mut daemon, &mut backend, "akuo");
-        daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 1), &mut backend);
-        daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 0), &mut backend);
-        assert_eq!(backend.layout, Layout::Il);
-        assert_eq!(backend.screen, "שלום\n");
+            type_text(&mut daemon, &mut backend, "akuo");
+            daemon.handle_event(KeyEvent::untimed(enter_code, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(enter_code, 0), &mut backend);
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "שלום\n");
+            assert!(daemon.last_replacement.is_none());
 
-        tap_double_ralt(&mut daemon, &mut backend);
-        assert_eq!(backend.layout, Layout::Us);
-        assert_eq!(backend.screen, "akuo\n");
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "שלום\n");
+        }
+
+        // Enter-triggered minor typo fix must also NOT arm undo.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+
+            type_text(&mut daemon, &mut backend, "teh");
+            daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 0), &mut backend);
+            assert_eq!(backend.screen, "the\n");
+            assert!(daemon.last_replacement.is_none());
+
+            tap_double_ralt(&mut daemon, &mut backend);
+            assert_eq!(backend.screen, "the\n");
+        }
+    }
+
+    #[test]
+    fn quick_undo_works_with_windows_altgr_synthetic_lctrl_sequence() {
+        // HotkeyTracker unit checks for Windows AltGr (LCtrl↓ RAlt↓ LCtrl↑ RAlt↑).
+        let mut tracker = HotkeyTracker::default();
+        let tap_altgr = |t: &mut HotkeyTracker| -> bool {
+            assert!(!t.on_event("double_ralt", KEY_LEFTCTRL, 1));
+            assert!(!t.on_event("double_ralt", KEY_RIGHTALT, 1));
+            assert!(!t.on_event("double_ralt", KEY_LEFTCTRL, 0));
+            t.on_event("double_ralt", KEY_RIGHTALT, 0)
+        };
+        assert!(!tap_altgr(&mut tracker));
+        assert!(tap_altgr(&mut tracker));
+        assert!(!tap_altgr(&mut tracker));
+
+        // Standalone LCtrl between two AltGr taps resets last_tap.
+        assert!(!tracker.on_event("double_ralt", KEY_LEFTCTRL, 1));
+        assert!(!tracker.on_event("double_ralt", KEY_LEFTCTRL, 0));
+        assert!(!tap_altgr(&mut tracker));
+
+        // AltGr+E chord does NOT trigger undo.
+        assert!(!tracker.on_event("double_ralt", KEY_LEFTCTRL, 1));
+        assert!(!tracker.on_event("double_ralt", KEY_RIGHTALT, 1));
+        assert!(!tracker.on_event("double_ralt", crate::keycodes::KEY_E, 1));
+        assert!(!tracker.on_event("double_ralt", crate::keycodes::KEY_E, 0));
+        assert!(!tracker.on_event("double_ralt", KEY_LEFTCTRL, 0));
+        assert!(!tracker.on_event("double_ralt", KEY_RIGHTALT, 0));
+
+        // Holding LCtrl while double-tapping RAlt (Ctrl+Alt) must NOT trigger double_ralt.
+        let mut held_ctrl = HotkeyTracker::default();
+        assert!(!held_ctrl.on_event("double_ralt", KEY_LEFTCTRL, 1));
+        assert!(!held_ctrl.on_event("double_ralt", KEY_RIGHTALT, 1));
+        assert!(!held_ctrl.on_event("double_ralt", KEY_RIGHTALT, 0));
+        assert!(!held_ctrl.on_event("double_ralt", KEY_RIGHTALT, 1));
+        assert!(!held_ctrl.on_event("double_ralt", KEY_RIGHTALT, 0));
+        assert!(!held_ctrl.on_event("double_ralt", KEY_LEFTCTRL, 0));
+
+        // End-to-end daemon Quick Undo with Windows AltGr synthetic LCtrl sequence.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "akuo ");
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "שלום ");
+
+            for _ in 0..2 {
+                daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 1), &mut backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 0), &mut backend);
+            }
+            assert_eq!(backend.layout, Layout::Us);
+            assert_eq!(backend.screen, "akuo ");
+        }
+
+        // Real Ctrl+C after a replacement invalidates undo and does not undo on later AltGr tap.
+        {
+            let mut daemon = make_test_daemon();
+            daemon.config.mid_word_switch = false;
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "akuo ");
+            assert_eq!(backend.layout, Layout::Il);
+
+            daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_C, 1), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(crate::keycodes::KEY_C, 0), &mut backend);
+            daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
+            assert!(daemon.last_replacement.is_none());
+            let screen_after_ctrl_c = backend.screen.clone();
+
+            for _ in 0..2 {
+                daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 1), &mut backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 1), &mut backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_LEFTCTRL, 0), &mut backend);
+                daemon.handle_event(KeyEvent::untimed(KEY_RIGHTALT, 0), &mut backend);
+            }
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, screen_after_ctrl_c);
+        }
     }
 
     #[test]

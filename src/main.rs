@@ -15,29 +15,33 @@ use retype::reports::{format_report_summary_line, load_reports, reports_path};
 use retype::tray::{send_macos_notification, toggle_hotkey_label, TOGGLE_HOTKEY_OPTIONS};
 use retype::update_check::{fetch_latest_version, format_update_cli_hint, DEFAULT_DOWNLOAD_URL};
 
-fn print_help() {
-    println!(
+fn help_text() -> String {
+    format!(
         "retype {VERSION}\n\
          \n\
          Usage:\n\
-         \x20 retype [run]               Run the background daemon (default with no args)\n\
-         \x20 retype test <text>         Dry-run test layout detection and typo fixes offline\n\
-         \x20 retype bench               Benchmark startup, detection, and typo latency\n\
-         \x20 retype status              Show running daemon status\n\
-         \x20 retype toggle|pause|resume Control running daemon\n\
-         \x20 retype switching on|off    Enable or disable automatic keyboard layout switching\n\
-         \x20 retype typos on|off        Enable or disable minor typo fixes\n\
-         \x20 retype updates on|off      Enable or disable periodic update checks (off by default)\n\
-         \x20 retype reporting on|off    Enable or disable uploading PII-verified issue reports\n\
-         \x20 retype hotkey [list|<id>]  Show, list, or set the pause/resume toggle hotkey\n\
-         \x20 retype reports             List saved local issue reports\n\
-         \x20 retype update [--check]    Update retype (or check for updates without installing)\n\
-         \x20 retype ignore <words...>   Never auto-switch or typo-fix given word(s)\n\
-         \x20 retype start|stop|restart  Control systemd user service (Linux)\n\
-         \x20 retype logs                Follow systemd user service logs (Linux)\n\
-         \x20 retype --help              Print this help message\n\
-         \x20 retype --version           Print version"
-    );
+         \x20 retype [run]                     Run the background daemon (default with no args)\n\
+         \x20 retype test <text>               Dry-run test layout detection and typo fixes offline\n\
+         \x20 retype bench                     Benchmark startup, detection, and typo latency\n\
+         \x20 retype status                    Show running daemon status\n\
+         \x20 retype toggle|pause|resume       Control running daemon\n\
+         \x20 retype switching on|off          Enable or disable automatic keyboard layout switching\n\
+         \x20 retype typos on|off              Enable or disable minor typo fixes\n\
+         \x20 retype updates on|off            Enable or disable periodic update checks (off by default)\n\
+         \x20 retype reporting on|off          Enable or disable uploading PII-verified issue reports\n\
+         \x20 retype hotkey [undo] [list|<id>] Show, list, or set toggle or Quick Undo hotkey\n\
+         \x20 retype reports                   List saved local issue reports\n\
+         \x20 retype update [--check]          Update retype (or check for updates without installing)\n\
+         \x20 retype ignore <words...>         Never auto-switch or typo-fix given word(s)\n\
+         \x20 retype start|stop|restart        Control systemd user service (Linux)\n\
+         \x20 retype logs                      Follow systemd user service logs (Linux)\n\
+         \x20 retype --help                    Print this help message\n\
+         \x20 retype --version                 Print version"
+    )
+}
+
+fn print_help() {
+    println!("{}", help_text());
 }
 
 /// Returns `true` when the process should launch the background daemon:
@@ -134,44 +138,111 @@ fn cmd_bool_setting(cmd: &str, args: &[String], label: &str) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-fn cmd_hotkey(args: &[String]) -> ExitCode {
-    let mut cfg = Config::load();
-    match args {
+fn run_hotkey_action(
+    cfg: &mut Config,
+    args: &[String],
+) -> Result<(Vec<String>, Option<String>), String> {
+    let (is_undo, rest) = match args {
+        [first, tail @ ..] if first == "undo" => (true, tail),
+        _ => (false, args),
+    };
+    let (setting_cmd, label_prefix, list_heading, current_id) = if is_undo {
+        (
+            "undo_hotkey",
+            "Undo hotkey",
+            "Available undo hotkeys:",
+            cfg.undo_hotkey.clone(),
+        )
+    } else {
+        (
+            "hotkey",
+            "Toggle hotkey",
+            "Available toggle hotkeys:",
+            cfg.toggle_hotkey.clone(),
+        )
+    };
+    match rest {
         [] => {
-            println!(
-                "Toggle hotkey: {} ({})",
-                cfg.toggle_hotkey,
-                toggle_hotkey_label(&cfg.toggle_hotkey)
-            );
-            println!("Run 'retype hotkey list' to see all available hotkeys.");
-            ExitCode::SUCCESS
+            if is_undo {
+                Ok((
+                    vec![
+                        format!(
+                            "Undo hotkey: {} ({})",
+                            cfg.undo_hotkey,
+                            toggle_hotkey_label(&cfg.undo_hotkey)
+                        ),
+                        "Run 'retype hotkey undo list' to see all available hotkeys.".to_string(),
+                    ],
+                    None,
+                ))
+            } else {
+                Ok((
+                    vec![
+                        format!(
+                            "Toggle hotkey: {} ({})",
+                            cfg.toggle_hotkey,
+                            toggle_hotkey_label(&cfg.toggle_hotkey)
+                        ),
+                        format!(
+                            "Undo hotkey:   {} ({})",
+                            cfg.undo_hotkey,
+                            toggle_hotkey_label(&cfg.undo_hotkey)
+                        ),
+                        "Run 'retype hotkey list' to see all available hotkeys (or 'retype hotkey undo <id>').".to_string(),
+                    ],
+                    None,
+                ))
+            }
         }
         [arg] if arg == "list" => {
-            println!("Available toggle hotkeys:");
+            let mut lines = vec![list_heading.to_string()];
             for &(id, label) in TOGGLE_HOTKEY_OPTIONS {
-                let marker = if id == cfg.toggle_hotkey { "*" } else { " " };
-                println!(" {marker} {id:<15} {label}");
+                let marker = if id == current_id { "*" } else { " " };
+                lines.push(format!(" {marker} {id:<15} {label}"));
             }
-            ExitCode::SUCCESS
+            Ok((lines, None))
         }
         [id] => {
-            let command = format!("hotkey {id}");
+            let command = format!("{setting_cmd} {id}");
             if !cfg.apply_setting(&command) {
                 let valid: Vec<&str> = TOGGLE_HOTKEY_OPTIONS.iter().map(|&(k, _)| k).collect();
-                eprintln!("Unknown hotkey {id:?}. Valid options: {}", valid.join(", "));
-                return ExitCode::FAILURE;
+                return Err(format!(
+                    "Unknown hotkey {id:?}. Valid options: {}",
+                    valid.join(", ")
+                ));
             }
-            let _ = cfg.save();
-            let _ = send_ipc(&command);
-            println!(
-                "Toggle hotkey: {} ({})",
-                cfg.toggle_hotkey,
-                toggle_hotkey_label(&cfg.toggle_hotkey)
-            );
+            let updated = if is_undo {
+                &cfg.undo_hotkey
+            } else {
+                &cfg.toggle_hotkey
+            };
+            Ok((
+                vec![format!(
+                    "{label_prefix}: {updated} ({})",
+                    toggle_hotkey_label(updated)
+                )],
+                Some(command),
+            ))
+        }
+        _ => Err("Usage: retype hotkey [undo] [list|<id>]".to_string()),
+    }
+}
+
+fn cmd_hotkey(args: &[String]) -> ExitCode {
+    let mut cfg = Config::load();
+    match run_hotkey_action(&mut cfg, args) {
+        Ok((lines, ipc_cmd)) => {
+            if let Some(command) = ipc_cmd {
+                let _ = cfg.save();
+                let _ = send_ipc(&command);
+            }
+            for line in lines {
+                println!("{line}");
+            }
             ExitCode::SUCCESS
         }
-        _ => {
-            eprintln!("Usage: retype hotkey [list|<id>]");
+        Err(err) => {
+            eprintln!("{err}");
             ExitCode::FAILURE
         }
     }
@@ -865,6 +936,60 @@ mod tests {
         assert_eq!(parse_on_off("true"), None);
         assert_eq!(parse_on_off("maybe"), None);
         assert_eq!(parse_on_off(""), None);
+    }
+
+    #[test]
+    fn hotkey_cli_views_lists_and_sets_toggle_and_undo_hotkeys() {
+        let help = help_text();
+        assert!(help.contains("retype hotkey [undo] [list|<id>]"));
+        assert!(help.contains("Quick Undo"));
+
+        let mut cfg = Config::default();
+
+        // Default `retype hotkey` shows both toggle and undo hotkeys.
+        let (lines, ipc) = run_hotkey_action(&mut cfg, &[]).unwrap();
+        assert!(ipc.is_none());
+        assert!(lines.iter().any(|l| l.contains("Toggle hotkey: double_rshift")));
+        assert!(lines.iter().any(|l| l.contains("Undo hotkey:") && l.contains("double_ralt")));
+
+        // `retype hotkey list` keeps existing format with `*` on toggle_hotkey.
+        let (lines, ipc) = run_hotkey_action(&mut cfg, &["list".into()]).unwrap();
+        assert!(ipc.is_none());
+        assert_eq!(lines[0], "Available toggle hotkeys:");
+        assert!(lines.iter().any(|l| l.starts_with(" * double_rshift")));
+
+        // `retype hotkey double_lshift` still updates toggle_hotkey.
+        let (lines, ipc) = run_hotkey_action(&mut cfg, &["double_lshift".into()]).unwrap();
+        assert_eq!(ipc.as_deref(), Some("hotkey double_lshift"));
+        assert_eq!(cfg.toggle_hotkey, "double_lshift");
+        assert_eq!(lines, ["Toggle hotkey: double_lshift (Double-tap Left Shift)"]);
+
+        // `retype hotkey undo` shows current undo_hotkey.
+        let (lines, ipc) = run_hotkey_action(&mut cfg, &["undo".into()]).unwrap();
+        assert!(ipc.is_none());
+        assert!(lines[0].contains("Undo hotkey: double_ralt"));
+
+        // `retype hotkey undo list` marks active undo_hotkey.
+        let (lines, ipc) = run_hotkey_action(&mut cfg, &["undo".into(), "list".into()]).unwrap();
+        assert!(ipc.is_none());
+        assert_eq!(lines[0], "Available undo hotkeys:");
+        assert!(lines.iter().any(|l| l.starts_with(" * double_ralt")));
+
+        // `retype hotkey undo scrolllock` updates undo_hotkey and returns IPC command.
+        let (lines, ipc) =
+            run_hotkey_action(&mut cfg, &["undo".into(), "scrolllock".into()]).unwrap();
+        assert_eq!(ipc.as_deref(), Some("undo_hotkey scrolllock"));
+        assert_eq!(cfg.undo_hotkey, "scrolllock");
+        assert_eq!(lines, ["Undo hotkey: scrolllock (Scroll Lock)"]);
+
+        // `retype hotkey undo none` disables Quick Undo.
+        let (_, ipc) = run_hotkey_action(&mut cfg, &["undo".into(), "none".into()]).unwrap();
+        assert_eq!(ipc.as_deref(), Some("undo_hotkey none"));
+        assert_eq!(cfg.undo_hotkey, "none");
+
+        // Invalid hotkey ID or extra args return errors.
+        assert!(run_hotkey_action(&mut cfg, &["undo".into(), "bogus".into()]).is_err());
+        assert!(run_hotkey_action(&mut cfg, &["undo".into(), "a".into(), "b".into()]).is_err());
     }
 
     #[test]

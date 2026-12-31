@@ -52,6 +52,7 @@ impl RetypeDaemon {
             correction_count: usage.correction_count,
             needs_accessibility,
             report_hotkey: self.config.report_hotkey.clone(),
+            undo_hotkey: self.config.undo_hotkey.clone(),
             auto_report_on_edit: self.config.auto_report_on_edit,
             update_available: !latest.is_empty() && is_newer_version(latest, Some(VERSION)),
             latest_version: latest.clone(),
@@ -279,6 +280,7 @@ mod tests {
 
         let refreshed = daemon.tray_state(Layout::Us, true);
         assert_eq!(refreshed.report_hotkey, "pause");
+        assert_eq!(refreshed.undo_hotkey, "double_ralt");
         assert!(refreshed.auto_report_on_edit);
         assert_eq!(notify_rx.try_recv().unwrap(), "Auto-report on edit: ON");
         assert!(ctrl.open_github_url.is_some());
