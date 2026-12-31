@@ -21,9 +21,9 @@ use crate::keycodes::{
     map_key, render_keystrokes, string_to_keystrokes, KeyStroke, Layout, KEY_BACKSPACE,
     KEY_LEFTCTRL, KEY_LEFTSHIFT, KEY_RIGHTALT, KEY_RIGHTCTRL, KEY_RIGHTSHIFT, KEY_SPACE,
 };
-use crate::reports::{
-    append_report, prepare_report_upload, submit_report_async, FlightRecorder,
-};
+#[cfg(not(test))]
+use crate::reports::{append_report, prepare_report_upload, submit_report_async};
+use crate::reports::FlightRecorder;
 use crate::timing::{TimedKey, UserSpeedEstimator, WordTiming};
 use crate::tray::{TrayController, TrayHandle, TrayState};
 use crate::update_check::{
@@ -415,6 +415,8 @@ pub struct RetypeDaemon {
     undo_hotkey: HotkeyTracker,
     edit_report_armed_at: Option<Instant>,
     last_auto_report_at: Option<Instant>,
+    #[cfg(test)]
+    captured_reports: Vec<String>,
     pending_tray_shake: bool,
     pending_notifications: VecDeque<String>,
     flight_recorder: FlightRecorder,
@@ -491,6 +493,8 @@ impl RetypeDaemon {
             undo_hotkey: HotkeyTracker::default(),
             edit_report_armed_at: None,
             last_auto_report_at: None,
+            #[cfg(test)]
+            captured_reports: Vec::new(),
             pending_tray_shake: false,
             pending_notifications: VecDeque::new(),
             flight_recorder: FlightRecorder::new(480, 80, 60.0),
@@ -1337,6 +1341,7 @@ impl RetypeDaemon {
         strip_key: Option<u16>,
         backend: &mut B,
     ) {
+        self.edit_report_armed_at = None;
         let cur_layout = backend.current_layout();
         let state = self.build_report_state(cur_layout);
         let snap = self.flight_recorder.build_snapshot(
@@ -1348,6 +1353,13 @@ impl RetypeDaemon {
             6,
             None,
         );
+        #[cfg(test)]
+        {
+            let _ = snap;
+            self.captured_reports.push(source.to_string());
+            self.pending_tray_shake = true;
+        }
+        #[cfg(not(test))]
         match append_report(&snap, None) {
             Ok(saved) => {
                 let rid = saved["id"].as_u64().unwrap_or(0);
@@ -1373,6 +1385,56 @@ impl RetypeDaemon {
             Err(e) => {
                 eprintln!("[WARN] Failed to save issue report: {e}");
             }
+        }
+    }
+
+    fn is_arrow_key(code: u16) -> bool {
+        matches!(
+            code,
+            crate::keycodes::KEY_LEFT
+                | crate::keycodes::KEY_RIGHT
+                | crate::keycodes::KEY_UP
+                | crate::keycodes::KEY_DOWN
+        )
+    }
+
+    fn is_edit_report_mods(&self) -> bool {
+        self.held_mods.is_empty()
+            || self
+                .held_mods
+                .iter()
+                .all(|&m| crate::keycodes::is_ctrl_key(m))
+            || (cfg!(target_os = "macos")
+                && self.held_mods.iter().all(|&m| {
+                    matches!(
+                        m,
+                        crate::keycodes::KEY_LEFTALT | crate::keycodes::KEY_RIGHTALT
+                    )
+                }))
+    }
+
+    fn update_edit_report_arm<B: PlatformBackend>(&mut self, code: u16, backend: &mut B) {
+        if !self.enabled || !self.config.auto_report_on_edit {
+            self.edit_report_armed_at = None;
+            return;
+        }
+        if Self::is_arrow_key(code) && self.is_edit_report_mods() {
+            self.edit_report_armed_at = Some(Instant::now());
+        } else if matches!(code, KEY_BACKSPACE | crate::keycodes::KEY_DELETE)
+            && self.is_edit_report_mods()
+        {
+            if let Some(armed_t) = self.edit_report_armed_at.take() {
+                if armed_t.elapsed() <= Duration::from_secs(6)
+                    && self
+                        .last_auto_report_at
+                        .map_or(true, |t| t.elapsed() >= Duration::from_secs(15))
+                {
+                    self.last_auto_report_at = Some(Instant::now());
+                    self.capture_issue_report("Auto (arrow-key edit)", "", None, backend);
+                }
+            }
+        } else {
+            self.edit_report_armed_at = None;
         }
     }
 
@@ -1473,7 +1535,9 @@ impl RetypeDaemon {
             }
             backend.forward_raw(code, val);
             let did_undo = self.try_undo_last_replacement(backend);
-            if !did_undo && is_non_shift_modifier(code) {
+            if did_undo {
+                self.edit_report_armed_at = None;
+            } else if is_non_shift_modifier(code) {
                 self.clear_word();
             }
             return;
@@ -1545,6 +1609,10 @@ impl RetypeDaemon {
             self.clear_word();
             backend.forward_raw(code, val);
             return;
+        }
+
+        if val == 1 {
+            self.update_edit_report_arm(code, backend);
         }
 
         // Track Ctrl+A so a following Backspace/Delete clears the selection without poisoning the next word
@@ -1657,23 +1725,6 @@ impl RetypeDaemon {
         }
 
         if code == KEY_BACKSPACE {
-            // Auto-report on arrow-key + Backspace edit (when enabled in config)
-            if self.config.auto_report_on_edit {
-                if let Some(armed_t) = self.edit_report_armed_at {
-                    if armed_t.elapsed() <= Duration::from_secs(6) {
-                        let cooldown_ok = self
-                            .last_auto_report_at
-                            .map_or(true, |t| t.elapsed() >= Duration::from_secs(15));
-                        if cooldown_ok {
-                            self.edit_report_armed_at = None;
-                            self.last_auto_report_at = Some(Instant::now());
-                            self.capture_issue_report("Auto (arrow-key edit)", "", None, backend);
-                        }
-                    } else {
-                        self.edit_report_armed_at = None;
-                    }
-                }
-            }
             if let Some((ref from_w, ref to_w, t)) = self.last_typo_fix {
                 if t.elapsed() <= Duration::from_secs(4) {
                     self.typo_bs_count = self.typo_bs_count.saturating_add(1);
@@ -2053,24 +2104,6 @@ impl RetypeDaemon {
         }
 
         if is_reset_key(code) {
-            if self.config.auto_report_on_edit
-                && matches!(
-                    code,
-                    crate::keycodes::KEY_LEFT | crate::keycodes::KEY_RIGHT | crate::keycodes::KEY_UP | crate::keycodes::KEY_DOWN
-                )
-            {
-                self.edit_report_armed_at = Some(Instant::now());
-            } else if code == crate::keycodes::KEY_DELETE && self.config.auto_report_on_edit {
-                if let Some(armed_t) = self.edit_report_armed_at {
-                    if armed_t.elapsed() <= Duration::from_secs(6)
-                        && self.last_auto_report_at.map_or(true, |t| t.elapsed() >= Duration::from_secs(15))
-                    {
-                        self.edit_report_armed_at = None;
-                        self.last_auto_report_at = Some(Instant::now());
-                        self.capture_issue_report("Auto (arrow-key edit)", "", None, backend);
-                    }
-                }
-            }
             self.clear_word();
             self.line_words_from_start = None;
             self.clean_bs_grace = 0;
@@ -2232,6 +2265,10 @@ impl RetypeDaemon {
                     self.prev_word_entry = None;
                     self.prev_word_timing = None;
                     self.last_trigger_down_us = None;
+                    self.edit_report_armed_at = None;
+                }
+                if !self.config.auto_report_on_edit {
+                    self.edit_report_armed_at = None;
                 }
                 self.toggle_hotkey.reset();
                 self.report_hotkey.reset();
@@ -4770,5 +4807,230 @@ mod tests {
             assert_eq!(backend.layout, Layout::Il);
             assert_eq!(backend.screen, "זה מם ");
         }
+    }
+
+    fn tap_key(daemon: &mut TestDaemon, app: &mut FakeBackend, code: u16) {
+        app.press_event(KeyEvent::untimed(code, 1));
+        app.press_event(KeyEvent::untimed(code, 0));
+        daemon.run(app);
+    }
+
+    fn tap_chord(daemon: &mut TestDaemon, app: &mut FakeBackend, mods: &[u16], code: u16) {
+        for &m in mods {
+            app.press_event(KeyEvent::untimed(m, 1));
+        }
+        app.press_event(KeyEvent::untimed(code, 1));
+        app.press_event(KeyEvent::untimed(code, 0));
+        for &m in mods.iter().rev() {
+            app.press_event(KeyEvent::untimed(m, 0));
+        }
+        daemon.run(app);
+    }
+
+    fn make_auto_report_daemon() -> (TestDaemon, FakeBackend) {
+        let (mut daemon, app) = (TestDaemon::new(false), FakeBackend::new(false));
+        daemon.0.config.auto_report_on_edit = true;
+        daemon.0.config.reporting_enabled = false;
+        (daemon, app)
+    }
+
+    #[test]
+    fn auto_report_on_edit_triggers_on_arrow_then_backspace_and_delete() {
+        use crate::keycodes::{KEY_DELETE, KEY_DOWN, KEY_LEFT, KEY_RIGHT, KEY_UP};
+
+        let (mut daemon, mut app) = make_auto_report_daemon();
+        app.press("abc ");
+        daemon.run(&mut app);
+
+        // Bare Left + Backspace arms, captures, shakes tray, and disarms.
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert_eq!(daemon.0.captured_reports, vec!["Auto (arrow-key edit)"]);
+        assert!(daemon.0.pending_tray_shake);
+        assert!(daemon.0.last_auto_report_at.is_some());
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // A second Backspace does not re-trigger.
+        daemon.0.last_auto_report_at = None;
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert_eq!(daemon.0.captured_reports.len(), 1);
+
+        // Arrow + Delete triggers and disarms cleanly.
+        tap_key(&mut daemon, &mut app, KEY_RIGHT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_key(&mut daemon, &mut app, KEY_DELETE);
+        assert_eq!(daemon.0.captured_reports.len(), 2);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // Shift+Arrow (selection) + Backspace does not disarm on Shift events.
+        daemon.0.last_auto_report_at = None;
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTSHIFT], KEY_UP);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert_eq!(daemon.0.captured_reports.len(), 3);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // Down arrow + Delete also triggers.
+        daemon.0.last_auto_report_at = None;
+        tap_key(&mut daemon, &mut app, KEY_DOWN);
+        tap_key(&mut daemon, &mut app, KEY_DELETE);
+        assert_eq!(daemon.0.captured_reports.len(), 4);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+    }
+
+    #[test]
+    fn auto_report_on_edit_arms_on_ctrl_arrow_and_triggers_on_backspace_or_ctrl_backspace() {
+        use crate::keycodes::{KEY_DELETE, KEY_LEFT, KEY_LEFTALT, KEY_LEFTMETA, KEY_RIGHT};
+
+        let (mut daemon, mut app) = make_auto_report_daemon();
+        app.press("abc xy ");
+        daemon.run(&mut app);
+
+        // Ctrl+Left (release Ctrl) + bare Backspace triggers cleanly.
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTCTRL], KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert_eq!(daemon.0.captured_reports.len(), 1);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // Ctrl+Left followed immediately by Ctrl+Backspace (Ctrl held throughout) triggers cleanly.
+        daemon.0.last_auto_report_at = None;
+        app.press_event(KeyEvent::untimed(KEY_LEFTCTRL, 1));
+        app.press_event(KeyEvent::untimed(KEY_LEFT, 1));
+        app.press_event(KeyEvent::untimed(KEY_LEFT, 0));
+        app.press_event(KeyEvent::untimed(KEY_BACKSPACE, 1));
+        app.press_event(KeyEvent::untimed(KEY_BACKSPACE, 0));
+        app.press_event(KeyEvent::untimed(KEY_LEFTCTRL, 0));
+        daemon.run(&mut app);
+        assert_eq!(daemon.0.captured_reports.len(), 2);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // Ctrl+Right + Ctrl+Delete triggers cleanly.
+        daemon.0.last_auto_report_at = None;
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTCTRL], KEY_RIGHT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTCTRL], KEY_DELETE);
+        assert_eq!(daemon.0.captured_reports.len(), 3);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // Non-edit chords (workspace switch / window tile / Ctrl+Alt+Delete) never trigger.
+        daemon.0.last_auto_report_at = None;
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTCTRL, KEY_LEFTALT], KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert_eq!(daemon.0.captured_reports.len(), 3);
+
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTMETA], KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert_eq!(daemon.0.captured_reports.len(), 3);
+
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTCTRL, KEY_LEFTALT], KEY_DELETE);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+        assert_eq!(daemon.0.captured_reports.len(), 3);
+    }
+
+    #[test]
+    fn auto_report_on_edit_disarms_on_typing_shortcuts_reset_and_mouse() {
+        use crate::keycodes::{
+            BTN_LEFT, KEY_A, KEY_CAPSLOCK, KEY_END, KEY_ESC, KEY_HOME, KEY_LEFT, KEY_TAB, KEY_V,
+            KEY_Z,
+        };
+
+        let (mut daemon, mut app) = make_auto_report_daemon();
+
+        // Arrow + Space + printable keys + Backspace must NOT trigger.
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        app.press(" ab");
+        daemon.run(&mut app);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert!(daemon.0.captured_reports.is_empty());
+
+        // Arrow + suppressed double-space + Backspace must NOT trigger.
+        app.press("test ");
+        daemon.run(&mut app);
+        tap_chord(&mut daemon, &mut app, &[KEY_LEFTCTRL], KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_key(&mut daemon, &mut app, KEY_SPACE);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert!(daemon.0.captured_reports.is_empty());
+
+        // Arrow + Ctrl+V / Ctrl+Z / Ctrl+A + Backspace must NOT trigger.
+        for chord_key in [KEY_V, KEY_Z, KEY_A] {
+            tap_key(&mut daemon, &mut app, KEY_LEFT);
+            assert!(daemon.0.edit_report_armed_at.is_some());
+            tap_chord(&mut daemon, &mut app, &[KEY_LEFTCTRL], chord_key);
+            assert!(daemon.0.edit_report_armed_at.is_none(), "chord_key={chord_key}");
+            tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+            assert!(daemon.0.captured_reports.is_empty(), "chord_key={chord_key}");
+        }
+
+        // Arrow + Esc / Enter / Tab / Home / End / mouse click / fallback key + Backspace must NOT trigger.
+        for disarm_key in [
+            KEY_ESC,
+            KEY_ENTER,
+            KEY_TAB,
+            KEY_HOME,
+            KEY_END,
+            BTN_LEFT,
+            KEY_CAPSLOCK,
+        ] {
+            tap_key(&mut daemon, &mut app, KEY_LEFT);
+            assert!(daemon.0.edit_report_armed_at.is_some());
+            tap_key(&mut daemon, &mut app, disarm_key);
+            assert!(daemon.0.edit_report_armed_at.is_none(), "disarm_key={disarm_key}");
+            tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+            assert!(daemon.0.captured_reports.is_empty(), "disarm_key={disarm_key}");
+        }
+    }
+
+    #[test]
+    fn auto_report_on_edit_clears_stale_arm_on_cooldown_expiry_and_disable() {
+        use crate::keycodes::{KEY_DELETE, KEY_LEFT};
+
+        let (mut daemon, mut app) = make_auto_report_daemon();
+
+        // During 15s cooldown, Backspace and Delete both clear `edit_report_armed_at` instead of leaving it stale.
+        daemon.0.last_auto_report_at = Some(Instant::now());
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert!(daemon.0.captured_reports.is_empty());
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        tap_key(&mut daemon, &mut app, KEY_DELETE);
+        assert!(daemon.0.captured_reports.is_empty());
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // Expired (>6s) arm is cleared without triggering.
+        daemon.0.last_auto_report_at = None;
+        daemon.0.edit_report_armed_at = Some(Instant::now() - Duration::from_secs(7));
+        tap_key(&mut daemon, &mut app, KEY_BACKSPACE);
+        assert!(daemon.0.captured_reports.is_empty());
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        // Pausing or disabling `auto_report_on_edit` clears any active arm and prevents arming.
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        daemon.0.apply_command("pause");
+        assert!(daemon.0.edit_report_armed_at.is_none());
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_none());
+
+        daemon.0.apply_command("resume");
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_some());
+        daemon.0.apply_command("auto_report_on_edit off");
+        assert!(daemon.0.edit_report_armed_at.is_none());
+        tap_key(&mut daemon, &mut app, KEY_LEFT);
+        assert!(daemon.0.edit_report_armed_at.is_none());
     }
 }
