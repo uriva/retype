@@ -506,6 +506,22 @@ impl MacHookState {
         self.pending_drain.take().is_some()
     }
 
+    /// Clear active hold, queued events, and modifier/word tracking when macOS Secure Event
+    /// Input becomes active, without replaying stale held keys into the secure field.
+    /// Returns `true` if a pending drain waiter should be woken.
+    pub fn on_secure_input(&mut self) -> bool {
+        self.queue.clear();
+        self.held.clear();
+        self.replaying.clear();
+        self.pending_downs.clear();
+        self.hold_until = None;
+        self.hold_invalidated = true;
+        self.held_non_shift_mods = 0;
+        self.word_open = false;
+        self.enter_withheld = false;
+        self.pending_drain.take().is_some()
+    }
+
     /// Clear hold/drain state when shutting down the monitor.
     pub fn reset_hold(&mut self) {
         self.hold_until = None;
@@ -993,6 +1009,7 @@ mod imp {
             property_key: CFStringRef,
         ) -> CFTypeRef;
         fn TISSelectInputSource(input_source: TISInputSourceRef) -> i32;
+        fn IsSecureEventInputEnabled() -> u8;
     }
 
     #[link(name = "CoreGraphics", kind = "framework")]
@@ -1038,6 +1055,12 @@ mod imp {
             CFRelease(opts);
             trusted
         }
+    }
+
+    /// Check whether macOS Secure Event Input is currently enabled (e.g. password fields,
+    /// password managers, or terminals with Secure Keyboard Entry).
+    pub fn is_secure_input_active() -> bool {
+        unsafe { IsSecureEventInputEnabled() != 0 }
     }
 
     fn cfstring_to_string(cf_str: CFStringRef) -> String {
@@ -1211,6 +1234,13 @@ mod imp {
             self.state.lock().unwrap_or_else(|e| e.into_inner())
         }
 
+        fn clear_for_secure_input(&self) {
+            let wake_drain = self.state().on_secure_input();
+            if wake_drain {
+                self.drain_cv.notify_all();
+            }
+        }
+
         /// Wait (bounded by `timeout`) until `tap_callback` observes the pending drain token.
         /// While waiting, `hold_until` stays active so new physical keys cannot overtake
         /// still-in-flight `CGEventPost` events.
@@ -1229,7 +1259,15 @@ mod imp {
         fn replay_held(&self, vkbd: &MacVirtualKeyboard) {
             let _replay = self.replay.lock().unwrap_or_else(|e| e.into_inner());
             loop {
+                if is_secure_input_active() {
+                    self.clear_for_secure_input();
+                    return;
+                }
                 self.wait_for_pending_drain(DRAIN_TIMEOUT);
+                if is_secure_input_active() {
+                    self.clear_for_secure_input();
+                    return;
+                }
                 let batch = {
                     let mut state = self.state();
                     state.next_replay_batch()
@@ -1237,7 +1275,10 @@ mod imp {
                 if batch.is_empty() {
                     return;
                 }
-                vkbd.post_batch(&batch);
+                if !vkbd.post_batch(&batch) {
+                    self.clear_for_secure_input();
+                    return;
+                }
             }
         }
     }
@@ -1274,6 +1315,10 @@ mod imp {
             || etype == K_CG_EVENT_RIGHT_MOUSE_DOWN
             || etype == K_CG_EVENT_OTHER_MOUSE_DOWN
         {
+            if is_secure_input_active() {
+                ctx.clear_for_secure_input();
+                return event;
+            }
             let btn = match etype {
                 K_CG_EVENT_LEFT_MOUSE_DOWN => BTN_LEFT,
                 K_CG_EVENT_RIGHT_MOUSE_DOWN => BTN_RIGHT,
@@ -1297,6 +1342,10 @@ mod imp {
         let user_data = unsafe { CGEventGetIntegerValueField(event, K_CG_EVENT_SOURCE_USER_DATA) };
         let (source, drain_token) = classify_user_data(user_data);
         if source == MacKeySource::Own && drain_token.is_none() {
+            return event;
+        }
+        if is_secure_input_active() {
+            ctx.clear_for_secure_input();
             return event;
         }
 
@@ -1524,6 +1573,13 @@ mod imp {
         /// The next event, waiting up to `timeout` for one.
         pub fn poll(&mut self, timeout: Duration) -> Option<MacKeyEvent> {
             self.maybe_retry_tap();
+            if is_secure_input_active() {
+                self.ctx.clear_for_secure_input();
+                if !timeout.is_zero() {
+                    thread::sleep(timeout);
+                }
+                return None;
+            }
             let mut state = self.ctx.state();
             if let Some(ev) = state.pop_queued() {
                 return Some(ev);
@@ -1536,16 +1592,32 @@ mod imp {
                 .queue_cv
                 .wait_timeout_while(state, timeout, |s| s.queue_is_empty())
                 .unwrap_or_else(|e| e.into_inner());
+            if is_secure_input_active() {
+                let wake_drain = state.on_secure_input();
+                drop(state);
+                if wake_drain {
+                    self.ctx.drain_cv.notify_all();
+                }
+                return None;
+            }
             state.pop_queued()
         }
 
         /// Hold back new typing. Returns the events the app already has but [`Self::poll`]
         /// hasn't returned; they stay queued until [`Self::replace_batch`] consumes them.
         pub fn begin_hold(&mut self) -> Vec<MacKeyEvent> {
+            if is_secure_input_active() {
+                self.ctx.clear_for_secure_input();
+                return Vec::new();
+            }
             self.ctx.state().begin_hold(Instant::now())
         }
 
         pub fn trigger_withheld(&mut self) -> bool {
+            if is_secure_input_active() {
+                self.ctx.clear_for_secure_input();
+                return false;
+            }
             self.ctx.state().trigger_withheld(Instant::now())
         }
 
@@ -1562,6 +1634,10 @@ mod imp {
             keys: &[KeyStroke],
             pending_len: usize,
         ) -> bool {
+            if is_secure_input_active() {
+                self.ctx.clear_for_secure_input();
+                return false;
+            }
             let batch = {
                 let mut state = self.ctx.state();
                 state.prepare_replace_batch(backspaces, keys, pending_len, Instant::now())
@@ -1569,8 +1645,9 @@ mod imp {
             let Some(batch) = batch else {
                 return false;
             };
-            if !batch.is_empty() {
-                vkbd.post_batch(&batch);
+            if !batch.is_empty() && !vkbd.post_batch(&batch) {
+                self.ctx.clear_for_secure_input();
+                return false;
             }
             true
         }
@@ -1578,6 +1655,10 @@ mod imp {
         /// Wait for posted replacement events to clear the tap, re-send held keys, and let
         /// typing through again — unless a queued withheld Enter still owns the hold.
         pub fn end_hold(&mut self, vkbd: &MacVirtualKeyboard) {
+            if is_secure_input_active() {
+                self.ctx.clear_for_secure_input();
+                return;
+            }
             if !self.ctx.state().should_release_hold() {
                 return;
             }
@@ -1631,7 +1712,10 @@ mod imp {
             }
         }
 
-        fn post_raw(&self, raw: MacRawKey, user_data: i64) {
+        fn post_raw(&self, raw: MacRawKey, user_data: i64) -> bool {
+            if is_secure_input_active() {
+                return false;
+            }
             unsafe {
                 let key_down = match raw.kind {
                     MacRawEventKind::KeyDown => true,
@@ -1640,7 +1724,7 @@ mod imp {
                 };
                 let ev = CGEventCreateKeyboardEvent(self.source, raw.mac_code, key_down);
                 if ev.is_null() {
-                    return;
+                    return true;
                 }
                 if raw.kind == MacRawEventKind::FlagsChanged {
                     CGEventSetType(ev, K_CG_EVENT_FLAGS_CHANGED);
@@ -1650,11 +1734,17 @@ mod imp {
                 CGEventPost(K_CG_SESSION_EVENT_TAP, ev);
                 CFRelease(ev as CFTypeRef);
             }
+            true
         }
 
         pub fn post_batch(&self, events: &[(MacRawKey, i64)]) -> bool {
+            if is_secure_input_active() {
+                return false;
+            }
             for (idx, &(raw, user_data)) in events.iter().enumerate() {
-                self.post_raw(raw, user_data);
+                if !self.post_raw(raw, user_data) {
+                    return false;
+                }
                 if !self.key_delay.is_zero() && idx + 1 < events.len() {
                     thread::sleep(self.key_delay);
                 }
@@ -1686,6 +1776,10 @@ mod imp {
     use super::*;
 
     pub fn is_accessibility_trusted(_prompt: bool) -> bool {
+        false
+    }
+
+    pub fn is_secure_input_active() -> bool {
         false
     }
 
@@ -1804,7 +1898,10 @@ mod imp {
     }
 }
 
-pub use imp::{is_accessibility_trusted, MacInputMonitor, MacLayoutManager, MacVirtualKeyboard};
+pub use imp::{
+    is_accessibility_trusted, is_secure_input_active, MacInputMonitor, MacLayoutManager,
+    MacVirtualKeyboard,
+};
 
 #[cfg(test)]
 mod tests {
@@ -2439,5 +2536,54 @@ mod tests {
         assert!(!throttle.allow(t0 + interval - Duration::from_millis(1)));
         assert!(throttle.allow(t0 + interval));
         assert!(!throttle.allow(t0 + interval + Duration::from_millis(1)));
+    }
+
+    #[test]
+    fn secure_input_clears_hold_queue_and_pending_drain() {
+        let (mut hook, now) = (MacHookState::new(), Instant::now());
+        hook.on_key(kd(MAC_A), MacKeySource::Typing, None, now);
+        assert!(
+            hook.on_key(kd(MAC_KEY_RETURN), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(hook.trigger_withheld(now));
+        assert!(!hook.queue_is_empty());
+
+        // Arm a pending drain token and hold another key behind it.
+        assert!(hook
+            .prepare_replace_batch(1, &[KeyStroke::new(KEY_B, false)], 0, now)
+            .is_some());
+        assert!(
+            hook.on_key(kd(MAC_N), MacKeySource::Typing, None, now)
+                .swallow
+        );
+        assert!(hook.pending_drain().is_some());
+        assert!(hook.is_holding(now));
+
+        // Secure Event Input drops active hold, queued keys, and pending drain without replay.
+        assert!(hook.on_secure_input());
+        assert!(!hook.on_secure_input());
+        assert!(hook.pending_drain().is_none());
+        assert!(!hook.is_holding(now));
+        assert!(!hook.hold_intact(now));
+        assert!(!hook.trigger_withheld(now));
+        assert!(hook.queue_is_empty());
+        assert!(hook.next_replay_batch().is_empty());
+        assert!(hook
+            .prepare_replace_batch(1, &[KeyStroke::new(KEY_A, false)], 0, now)
+            .is_none());
+
+        // Typing resumes cleanly after Secure Event Input ends.
+        let act = hook.on_key(kd(MAC_B), MacKeySource::Typing, None, now);
+        assert!(!act.swallow);
+        assert!(act.wake_queue);
+        assert_eq!(
+            hook.pop_queued(),
+            Some(MacKeyEvent {
+                code: KEY_B,
+                value: 1,
+                timestamp_us: 0,
+            })
+        );
     }
 }

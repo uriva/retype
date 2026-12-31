@@ -417,6 +417,8 @@ pub struct RetypeDaemon {
     last_auto_report_at: Option<Instant>,
     #[cfg(test)]
     captured_reports: Vec<String>,
+    #[cfg(test)]
+    secure_input_override: Option<bool>,
     pending_tray_shake: bool,
     pending_notifications: VecDeque<String>,
     flight_recorder: FlightRecorder,
@@ -495,6 +497,8 @@ impl RetypeDaemon {
             last_auto_report_at: None,
             #[cfg(test)]
             captured_reports: Vec::new(),
+            #[cfg(test)]
+            secure_input_override: None,
             pending_tray_shake: false,
             pending_notifications: VecDeque::new(),
             flight_recorder: FlightRecorder::new(480, 80, 60.0),
@@ -515,6 +519,46 @@ impl RetypeDaemon {
         self.idle_corrected = false;
         self.undo_suppressed_word = false;
         self.last_key_at = None;
+    }
+
+    fn is_secure_input_active(&self) -> bool {
+        #[cfg(test)]
+        if let Some(active) = self.secure_input_override {
+            return active;
+        }
+        crate::platform_mac::is_secure_input_active()
+    }
+
+    /// Clear all in-memory typing, context, undo, and edit-arm buffers while OS Secure Event
+    /// Input is active so no pre-secure or secure-field state can leak or trigger a rewrite.
+    fn clear_for_secure_input(&mut self) {
+        self.forget_recent_words();
+        self.prev_words.clear();
+        self.line_words_from_start = None;
+        self.clean_bs_grace = 0;
+        self.just_selected_all = false;
+        self.ctrl_had_partial_word = false;
+        self.held_shift = false;
+        self.held_non_shift_mod = false;
+        self.held_mods.clear();
+        self.last_space_at = None;
+        self.last_unshifted_sym = None;
+        self.last_typo_fix = None;
+        self.typo_bs_count = 0;
+        self.last_replacement = None;
+        self.edit_report_armed_at = None;
+        self.toggle_hotkey.reset();
+        self.report_hotkey.reset();
+        self.undo_hotkey.reset();
+    }
+
+    /// If OS Secure Event Input is active, clear in-memory buffers and return `true`.
+    fn check_secure_input(&mut self) -> bool {
+        if !self.is_secure_input_active() {
+            return false;
+        }
+        self.clear_for_secure_input();
+        true
     }
 
     fn is_switch_suppressed(&self, dec: &SwitchDecision) -> bool {
@@ -752,6 +796,9 @@ impl RetypeDaemon {
     }
 
     fn apply_edit<B: PlatformBackend>(&self, backend: &mut B, edit: &Edit) -> bool {
+        if self.is_secure_input_active() {
+            return false;
+        }
         if backend.supports_batch_replace() {
             return replace_while_held(backend, edit, self.config.switch_timeout_ms);
         }
@@ -1115,6 +1162,9 @@ impl RetypeDaemon {
     // Only the Linux loop has an idle tick; other platforms reach this from tests.
     #[cfg_attr(not(target_os = "linux"), allow(dead_code))]
     fn try_idle_correction<B: PlatformBackend>(&mut self, backend: &mut B) {
+        if self.check_secure_input() {
+            return;
+        }
         if self.config.idle_correction_ms == 0
             || !self.enabled
             || self.buf_poisoned
@@ -1439,6 +1489,10 @@ impl RetypeDaemon {
     }
 
     fn handle_event<B: PlatformBackend>(&mut self, ev: KeyEvent, backend: &mut B) {
+        if self.check_secure_input() {
+            backend.forward_raw(ev.code, ev.value);
+            return;
+        }
         self.handle_key(ev, backend);
         if ev.value == 1 && is_enter_key(ev.code) {
             backend.release_trigger();
@@ -1446,6 +1500,10 @@ impl RetypeDaemon {
     }
 
     fn handle_key<B: PlatformBackend>(&mut self, ev: KeyEvent, backend: &mut B) {
+        if self.check_secure_input() {
+            backend.forward_raw(ev.code, ev.value);
+            return;
+        }
         let code = ev.code;
         let val = ev.value;
 
@@ -2455,6 +2513,9 @@ impl RetypeDaemon {
                 self.layout_mgr.get_current_layout().unwrap_or(Layout::Us)
             }
             fn switch_layout(&mut self, target: Layout, timeout_ms: f64) -> bool {
+                if crate::platform_mac::is_secure_input_active() {
+                    return false;
+                }
                 self.layout_mgr.switch_to(target, None, timeout_ms, 12.0)
             }
             fn forward_raw(&mut self, _code: u16, _value: i32) {
@@ -2536,6 +2597,9 @@ impl RetypeDaemon {
             }
             // One at a time, so a correction can tell which events are still waiting.
             let mut next = backend.monitor.poll(Duration::from_millis(50));
+            if self.check_secure_input() {
+                next = None;
+            }
             while let Some(ev) = next {
                 self.handle_event(
                     KeyEvent {
@@ -2547,6 +2611,9 @@ impl RetypeDaemon {
                 );
                 backend.monitor.set_enabled(self.enabled);
                 next = backend.monitor.poll(Duration::ZERO);
+                if self.check_secure_input() {
+                    next = None;
+                }
             }
             let lay = backend.current_layout();
             let kbs = backend.keyboard_names();
@@ -5032,5 +5099,93 @@ mod tests {
         assert!(daemon.0.edit_report_armed_at.is_none());
         tap_key(&mut daemon, &mut app, KEY_LEFT);
         assert!(daemon.0.edit_report_armed_at.is_none());
+    }
+
+    #[test]
+    fn secure_input_activating_mid_word_clears_buffers_and_suppresses_idle_correction() {
+        let mut daemon = make_test_daemon();
+        daemon.config.auto_report_on_edit = true;
+        let mut backend = MockBackend::new(Layout::Us);
+
+        // 1. After a replacement + armed edit report, activating secure input clears all context,
+        //    undo, and edit-report buffers.
+        type_text(&mut daemon, &mut backend, "teh ");
+        assert_eq!(backend.screen, "the ");
+        assert!(daemon.last_replacement.is_some());
+        assert!(!daemon.prev_words.is_empty());
+        assert!(daemon.prev_word_entry.is_some());
+        daemon.edit_report_armed_at = Some(Instant::now());
+
+        daemon.secure_input_override = Some(true);
+        daemon.try_idle_correction(&mut backend);
+        assert!(daemon.word_buf.is_empty());
+        assert!(daemon.prev_words.is_empty());
+        assert!(daemon.prev_word_entry.is_none());
+        assert!(daemon.prev_ambig_words.is_empty());
+        assert!(daemon.last_replacement.is_none());
+        assert!(daemon.edit_report_armed_at.is_none());
+        assert!(daemon.last_key_at.is_none());
+
+        // 2. Activating secure input mid-word clears the partial word and suppresses idle fixes.
+        daemon.secure_input_override = Some(false);
+        type_text(&mut daemon, &mut backend, "hello definately");
+        assert_eq!(backend.screen, "the hello definately");
+        assert!(!daemon.word_buf.is_empty());
+        assert!(!daemon.prev_words.is_empty());
+        daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));
+
+        daemon.secure_input_override = Some(true);
+        daemon.try_idle_correction(&mut backend);
+        assert_eq!(backend.screen, "the hello definately");
+        assert!(daemon.word_buf.is_empty());
+        assert!(daemon.prev_words.is_empty());
+        assert!(daemon.prev_word_entry.is_none());
+        assert!(daemon.prev_ambig_words.is_empty());
+        assert!(daemon.last_key_at.is_none());
+    }
+
+    #[test]
+    fn secure_input_active_skips_rewrites_and_flight_recorder() {
+        let mut daemon = make_test_daemon();
+        let mut backend = MockBackend::new(Layout::Us);
+        let events_before = daemon.flight_recorder.event_count();
+        let decisions_before = daemon.flight_recorder.decision_count();
+
+        daemon.secure_input_override = Some(true);
+        type_text(&mut daemon, &mut backend, "teh definately akuo ");
+
+        assert_eq!(backend.screen, "teh definately akuo ");
+        assert_eq!(backend.layout, Layout::Us);
+        assert_eq!(backend.layout_switches, 0);
+        assert_eq!(daemon.switch_count, 0);
+        assert_eq!(daemon.flight_recorder.event_count(), events_before);
+        assert_eq!(daemon.flight_recorder.decision_count(), decisions_before);
+        assert!(daemon.word_buf.is_empty());
+        assert!(daemon.prev_words.is_empty());
+    }
+
+    #[test]
+    fn typing_after_secure_input_disables_does_not_stitch_pre_secure_prefix() {
+        let mut daemon = make_test_daemon();
+        let mut backend = MockBackend::new(Layout::Us);
+
+        // Start a partial word before secure input turns on.
+        type_text(&mut daemon, &mut backend, "te");
+        assert_eq!(daemon.word_buf.len(), 2);
+
+        // Enter secure input and type synthetic characters (must clear "te" and never buffer).
+        daemon.secure_input_override = Some(true);
+        type_text(&mut daemon, &mut backend, "q7z4");
+        assert!(daemon.word_buf.is_empty());
+
+        // Exit secure input: typing "h " must NOT stitch with pre-secure "te" into "teh" -> "the".
+        daemon.secure_input_override = Some(false);
+        type_text(&mut daemon, &mut backend, "h ");
+        assert_eq!(backend.screen, "teq7z4h ");
+
+        // Normal typo correction resumes cleanly for subsequent words.
+        type_text(&mut daemon, &mut backend, "teh ");
+        assert_eq!(backend.screen, "teq7z4h the ");
+        assert!(daemon.word_buf.is_empty());
     }
 }
