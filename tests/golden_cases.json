@@ -857,5 +857,19 @@
     "layout": "us",
     "action": "typo",
     "to_text": "supremacist"
+  },
+  {
+    "word": "fi",
+    "layout": "us",
+    "action": "switch",
+    "to_layout": "il",
+    "to_text": "כן"
+  },
+  {
+    "word": "מם",
+    "layout": "il",
+    "action": "switch",
+    "to_layout": "us",
+    "to_text": "no"
   }
 ]

@@ -1027,3 +1027,111 @@ fn neural_oov_contractions_hebrew_triples_sofit_shift_and_compound_echo_fixes() 
         );
     }
 }
+
+#[test]
+fn standalone_two_char_bos_prior_catches_fi_and_guards_context_and_fps() {
+    let det = detector();
+
+    // Positive standalone (ctx == 0) in both bilingual and trilingual configurations
+    for layouts in [
+        &[Layout::Us, Layout::Il][..],
+        &[Layout::Us, Layout::Il, Layout::Ru][..],
+    ] {
+        for (typed, expected) in [
+            ("fi", "כן"),
+            ("fi/", "כן."),
+            ("fi'", "כן,"),
+            ("fi!", "כן!"),
+            ("fi?", "כן?"),
+            ("nh", "מי"),
+            ("nh?", "מי?"),
+            ("tl", "אך"),
+        ] {
+            let ks = string_to_keystrokes(typed, Layout::Us).unwrap();
+            let dec = det
+                .detect_switch(&ks, Layout::Us, layouts, 0)
+                .unwrap_or_else(|| panic!("expected US->IL switch for {typed:?} ({layouts:?})"));
+            assert_eq!(dec.to_layout, Layout::Il, "{typed}");
+            assert_eq!(dec.to_text, expected, "{typed}");
+        }
+
+        for (typed, expected) in [("מם", "no"), ("מם!", "no!"), ("מם?", "no?")] {
+            let ks = string_to_keystrokes(typed, Layout::Il).unwrap();
+            let dec = det
+                .detect_switch(&ks, Layout::Il, layouts, 0)
+                .unwrap_or_else(|| panic!("expected IL->US switch for {typed:?} ({layouts:?})"));
+            assert_eq!(dec.to_layout, Layout::Us, "{typed}");
+            assert_eq!(dec.to_text, expected, "{typed}");
+        }
+    }
+
+    // Context protection: never fire when prior same-layout context exists
+    let us_il = [Layout::Us, Layout::Il];
+    for ctx in [1, 3] {
+        for typed in ["fi", "fi/", "nh", "tl"] {
+            let ks = string_to_keystrokes(typed, Layout::Us).unwrap();
+            assert!(
+                det.detect_switch(&ks, Layout::Us, &us_il, ctx).is_none(),
+                "must stay US with context={ctx}: {typed}"
+            );
+        }
+        let ks_mem = string_to_keystrokes("מם", Layout::Il).unwrap();
+        assert!(
+            det.detect_switch(&ks_mem, Layout::Il, &us_il, ctx).is_none(),
+            "must stay IL with context={ctx}: מם"
+        );
+    }
+
+    // Layout isolation: EN-only and EN+RU never emit switches for fi/nh/tl
+    for layouts in [&[Layout::Us][..], &[Layout::Us, Layout::Ru][..]] {
+        for typed in ["fi", "nh", "tl"] {
+            let ks = string_to_keystrokes(typed, Layout::Us).unwrap();
+            assert!(
+                det.detect_switch(&ks, Layout::Us, layouts, 0).is_none(),
+                "must not switch {typed:?} under {layouts:?}"
+            );
+        }
+    }
+
+    // Prefix / continuation safety: typing further never triggers mid-word switch
+    for prefix in [
+        "fi", "fil", "file", "find", "fix", "firs", "first", "fini", "finish", "filt", "filter",
+    ] {
+        let ks = string_to_keystrokes(prefix, Layout::Us).unwrap();
+        assert!(
+            det.detect_prefix(&ks, Layout::Us, &us_il, 0).is_none(),
+            "must not mid-word switch prefix {prefix:?}"
+        );
+    }
+
+    // Negative 0-FP guards at ctx == 0
+    for safe_us in [
+        "ci", "kv", "cv", "pv", "gs", "cu", "vo", "fl", "rc", "kc", "ct", "sh", "vi", "ph", "ha",
+        "re", "go", "do", "to", "si", "id", "fo", "yo", "ah", "no", "ok", "hi", "if", "in", "is",
+        "it", "wi-fi", "sci-fi", "hi-fi", "lo-fi", "fi,", "fi.", "fi;", "fi:", "(fi)", "\"fi\"",
+        "Fi", "FI", "NH", "TL", "file", "find", "fix", "first", "finish",
+    ] {
+        let ks = string_to_keystrokes(safe_us, Layout::Us).unwrap();
+        assert!(
+            det.detect_switch(&ks, Layout::Us, &us_il, 0).is_none(),
+            "false positive US->IL switch on {safe_us:?}"
+        );
+    }
+    for safe_il in ["דם", "שד", "שא", "שמ", "נק", "נט", "גם", "עם", "אם", "וד"] {
+        let ks = string_to_keystrokes(safe_il, Layout::Il).unwrap();
+        assert!(
+            det.detect_switch(&ks, Layout::Il, &us_il, 0).is_none(),
+            "false positive IL->US switch on {safe_il:?}"
+        );
+    }
+
+    // Ignore-list safety
+    let det_ign = LanguageDetector::load(
+        &Path::new(env!("CARGO_MANIFEST_DIR")).join("models"),
+        2,
+        ["fi".to_owned()].into_iter().collect(),
+    )
+    .unwrap();
+    let ks_fi = string_to_keystrokes("fi", Layout::Us).unwrap();
+    assert!(det_ign.detect_switch(&ks_fi, Layout::Us, &us_il, 0).is_none());
+}

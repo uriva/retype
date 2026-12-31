@@ -4681,4 +4681,94 @@ mod tests {
         assert_eq!((app.text.as_str(), app.layout), ("akuo ", Layout::Us));
         assert!(!app.holding);
     }
+
+    #[test]
+    fn standalone_fi_switches_without_context_but_allows_continuing_or_context() {
+        let type_with_enter = |daemon: &mut RetypeDaemon, backend: &mut MockBackend, text: &str| {
+            for (i, part) in text.split('\n').enumerate() {
+                if i > 0 {
+                    daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 1), backend);
+                    daemon.handle_event(KeyEvent::untimed(KEY_ENTER, 0), backend);
+                }
+                if !part.is_empty() {
+                    type_text(daemon, backend, part);
+                }
+            }
+        };
+
+        // Standalone US triggers (`fi `, `fi\n`, `fi!`, `fi?`, `fi/ `) switch to Hebrew `כן`.
+        for (typed, expected) in [
+            ("fi ", "כן "),
+            ("fi\n", "כן\n"),
+            ("fi!", "כן!"),
+            ("fi?", "כן?"),
+            ("fi/ ", "כן. "),
+        ] {
+            let mut daemon = make_test_daemon();
+            let mut backend = MockBackend::new(Layout::Us);
+            type_with_enter(&mut daemon, &mut backend, typed);
+            assert_eq!(backend.layout, Layout::Il, "typed={typed:?}");
+            assert_eq!(backend.screen, expected, "typed={typed:?}");
+        }
+
+        // Passive backend with Enter withholding also switches `fi\n` -> `כן\n`.
+        {
+            let (mut daemon, mut app) = (TestDaemon::new(true), FakeBackend::new(PASSIVE));
+            app.press("fi\n");
+            daemon.run(&mut app);
+            assert_eq!((app.text.as_str(), app.layout), ("כן\n", Layout::Il));
+        }
+
+        // Pausing on `fi` must NOT idle-switch; continuing `nd ` yields `find ` in US.
+        {
+            let mut cfg = Config::default();
+            cfg.pre_delete_settle_ms = 0.0;
+            cfg.key_delay_ms = 0.0;
+            cfg.idle_correction_ms = 1;
+            let mut daemon = RetypeDaemon::new(cfg).unwrap();
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, "fi");
+            daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));
+            daemon.try_idle_correction(&mut backend);
+            assert_eq!(backend.layout, Layout::Us);
+            assert_eq!(backend.screen, "fi");
+            type_text(&mut daemon, &mut backend, "nd ");
+            assert_eq!(backend.layout, Layout::Us);
+            assert_eq!(backend.screen, "find ");
+        }
+
+        // Continuing into common English words stays US.
+        for word in ["file ", "find ", "fix ", "first "] {
+            let mut daemon = make_test_daemon();
+            let mut backend = MockBackend::new(Layout::Us);
+            type_text(&mut daemon, &mut backend, word);
+            assert_eq!(backend.layout, Layout::Us, "word={word:?}");
+            assert_eq!(backend.screen, word, "word={word:?}");
+        }
+
+        // Prior English context (including multi-line bash `if ...; then\necho ok\nfi\n`) keeps `fi`.
+        for phrase in ["wi fi ", "sci fi ", "if true; then\necho ok\nfi\n"] {
+            let mut daemon = make_test_daemon();
+            let mut backend = MockBackend::new(Layout::Us);
+            type_with_enter(&mut daemon, &mut backend, phrase);
+            assert_eq!(backend.layout, Layout::Us, "phrase={phrase:?}");
+            assert_eq!(backend.screen, phrase, "phrase={phrase:?}");
+        }
+
+        // IL->US standalone `מם ` switches to `no `, while Hebrew context `זה מם ` stays IL.
+        {
+            let mut daemon = make_test_daemon();
+            let mut backend = MockBackend::new(Layout::Il);
+            type_text(&mut daemon, &mut backend, "no ");
+            assert_eq!(backend.layout, Layout::Us);
+            assert_eq!(backend.screen, "no ");
+        }
+        {
+            let mut daemon = make_test_daemon();
+            let mut backend = MockBackend::new(Layout::Il);
+            type_text(&mut daemon, &mut backend, "zv no ");
+            assert_eq!(backend.layout, Layout::Il);
+            assert_eq!(backend.screen, "זה מם ");
+        }
+    }
 }

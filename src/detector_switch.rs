@@ -1409,6 +1409,26 @@ impl LanguageDetector {
             if slash_prefix && tgt_core_len >= 3 && cand.zipf >= 3.5 && cand.lm_score >= -3.00 {
                 margin = margin.max(required_margin);
             }
+            if effective_ctx == 0
+                && !peeled_prefix
+                && tgt_core_len == 2
+                && margin > 0.0
+                && margin < required_margin
+                && self.has_strong_bos_2char_prior(
+                    eval_current_text,
+                    cur_core,
+                    tgt_core,
+                    used_fair_slash,
+                    eff_cur_clean,
+                    current_layout,
+                    layout,
+                    cand.zipf,
+                    eff_cur.lm_score,
+                    margin,
+                )
+            {
+                required_margin = margin;
+            }
             if margin >= required_margin && margin > best_margin {
                 best_margin = margin;
                 best_cur = eff_cur;
@@ -1664,6 +1684,75 @@ impl LanguageDetector {
                 best_cur.lm_score, target.lm_score, best_cur.zipf, target.zipf
             ),
         })
+    }
+
+    /// True when a standalone 2-char token with no prior context (`effective_ctx == 0`) has an
+    /// inflated unigram Zipf in `current_layout` (e.g. `fi` from `wi-fi`/`sci-fi` vs Hebrew `כן`,
+    /// or `מם` vs English `no`) while `ContextGRULM` at sentence start (`BOS`) overwhelmingly
+    /// prefers the target word (single-token high-BOS target vs fragmented low-BOS source).
+    #[allow(clippy::too_many_arguments)]
+    fn has_strong_bos_2char_prior(
+        &self,
+        eval_current_text: &str,
+        cur_core: &str,
+        tgt_core: &str,
+        used_fair_slash: bool,
+        eff_cur_clean: bool,
+        current_layout: Layout,
+        target_layout: Layout,
+        cand_zipf: f32,
+        eff_cur_lm: f32,
+        margin: f32,
+    ) -> bool {
+        if cand_zipf < 6.0 {
+            return false;
+        }
+        let (Some(ctx_cur), Some(ctx_tgt)) = (self.ctx(current_layout), self.ctx(target_layout))
+        else {
+            return false;
+        };
+        let eff_cur_core = if used_fair_slash {
+            cur_core.trim_end_matches('/')
+        } else {
+            cur_core
+        };
+        // Allow bare 2-char words (and `fair_us_slash` like `fi/` -> `כן.`) or trailing `!`/`?`
+        // (matching live daemon trigger behavior for `fi!` / `fi?`), while leaving quoted/code
+        // forms like `"fi"`, `(fi)`, or `fi:` untouched.
+        let trailing_sentence_punct = !eff_cur_clean
+            && !eff_cur_core.is_empty()
+            && eval_current_text.trim_end_matches(['!', '?']) == eff_cur_core;
+        if !eff_cur_clean && !trailing_sentence_punct {
+            return false;
+        }
+        let (core_cur_lm, core_margin) = if trailing_sentence_punct {
+            let s_cur = self.score_candidate(eff_cur_core, current_layout);
+            let s_tgt = self.score_candidate(tgt_core, target_layout);
+            (s_cur.lm_score, s_tgt.total - s_cur.total)
+        } else {
+            (eff_cur_lm, margin)
+        };
+        if core_cur_lm > -3.50 || core_margin < 2.0 {
+            return false;
+        }
+        let cur_word = if current_layout == Layout::Us {
+            eff_cur_core.to_lowercase()
+        } else {
+            eff_cur_core.to_string()
+        };
+        let tgt_word = if target_layout == Layout::Us {
+            tgt_core.to_lowercase()
+        } else {
+            tgt_core.to_string()
+        };
+        let cur_bos = ctx_cur.score_candidates_detailed(&[], &[cur_word], &[])[0];
+        if cur_bos.n_tokens < 2 || cur_bos.ctx_lp > -11.5 {
+            return false;
+        }
+        let tgt_bos = ctx_tgt.score_candidates_detailed(&[], &[tgt_word], &[])[0];
+        tgt_bos.n_tokens == 1
+            && tgt_bos.ctx_lp >= -7.0
+            && (tgt_bos.ctx_lp - cur_bos.ctx_lp) >= 5.0
     }
 
     /// True when `eval_keys` is already an unambiguous high-confidence minor typo in
