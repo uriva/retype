@@ -11,7 +11,7 @@
 
 Retype следит за набором локально на вашем компьютере и мгновенно исправляет слова, набранные в неправильной раскладке (`ghbdtn` → `привет`, `[jhjij` → `хорошо`, `руддщ` → `hello`, `цщкдв` → `world`), а также опечатки в английском тексте — без облака, без телеметрии и без ложных срабатываний в коде.
 
-**Демо в браузере и сайт:** [retype.uriv.me/ru/](https://retype.uriv.me/ru/) · **Репозиторий:** [github.com/uriva/retype](https://github.com/uriva/retype) · **Безопасность и приватность:** [SECURITY.md](SECURITY.md)
+**Демо в браузере и сайт:** [retype.uriv.me/ru/](https://retype.uriv.me/ru/) ([попробовать в браузере](https://retype.uriv.me/ru/?demo=try)) · **Репозиторий:** [github.com/uriva/retype](https://github.com/uriva/retype) · **Безопасность и приватность:** [SECURITY.md](SECURITY.md)
 
 ![Демо работы retype: мгновенное переключение раскладки на лету, исправление английских опечаток и ноль ложных срабатываний в коде](docs/demo.gif)
 
@@ -20,7 +20,7 @@ Retype следит за набором локально на вашем ком�
 | Платформа | Установка |
 | --- | --- |
 | **Windows (64-bit, без прав администратора)** | Скачайте `Setup.exe` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) или установите через Scoop:<br>`scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
-| **macOS (Apple Silicon и Intel)** | Скачайте `.dmg` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) или установите через Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
+| **macOS 12+ (Apple Silicon и Intel)** | Скачайте `.dmg` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) / [retype.uriv.me/ru/](https://retype.uriv.me/ru/#download) или установите через Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` |
 | **Linux (Ubuntu / Debian, Wayland и X11)** | Скачайте `.deb` со страницы [Latest Release](https://github.com/uriva/retype/releases/latest) или выполните:<br>`curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
 > **Первый запуск на macOS (неподписанный ранний релиз):** нажмите **Всё равно открыть** (**Open Anyway** в macOS Sequoia / **Allow Anyway** в более ранних версиях) в **Системных настройках → Конфиденциальность и безопасность** (или выполните `xattr -cr /Applications/Retype.app`), затем выдайте разрешение **Accessibility** — подробнее в [Заметках по установке](#заметки-по-установке).

@@ -44,14 +44,14 @@
       property="og:description"
       content="החלפת שפה אוטומטית בלי Alt+Shift ותיקון שגיאות הקלדה מקומי. חינמי, 100% מקומי ובקוד פתוח (MIT) ל-Windows, macOS ו-Linux."
     />
-    <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
-    <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image" content="https://retype.uriv.me/og.png?v=6" />
+    <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=6" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="retype: תיקון טקסט שהוקלד בשפה הלא נכונה ושגיאות הקלדה. 100% מקומי ובקוד פתוח ל-Linux, macOS ו-Windows. מתקן akuo ל-שלום, יקךךם ל-hello ו-definately tomorow ל-definitely tomorrow."
+      content="retype: תיקון טקסט שהוקלד בשפה הלא נכונה ושגיאות הקלדה. 100% מקומי ובקוד פתוח ל-Linux, macOS ו-Windows. מתקן akuo ל-שלום, ghbdtn ל-привет ו-teh / definately."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta
@@ -62,10 +62,10 @@
       name="twitter:description"
       content="החלפת שפה אוטומטית בלי Alt+Shift ותיקון שגיאות הקלדה מקומי. חינמי, 100% מקומי ובקוד פתוח (MIT) ל-Windows, macOS ו-Linux."
     />
-    <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=6" />
     <meta
       name="twitter:image:alt"
-      content="retype: תיקון טקסט שהוקלד בשפה הלא נכונה ושגיאות הקלדה. 100% מקומי ובקוד פתוח ל-Linux, macOS ו-Windows. מתקן akuo ל-שלום, יקךךם ל-hello ו-definately tomorow ל-definitely tomorrow."
+      content="retype: תיקון טקסט שהוקלד בשפה הלא נכונה ושגיאות הקלדה. 100% מקומי ובקוד פתוח ל-Linux, macOS ו-Windows. מתקן akuo ל-שלום, ghbdtn ל-привет ו-teh / definately."
     />
     <script type="application/ld+json">
       {
@@ -703,6 +703,71 @@
         color: var(--heading);
         font-weight: 600;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      .watch-try-cta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        padding-top: 0.1rem;
+      }
+
+      .watch-try-label {
+        font-size: 0.7rem;
+        color: var(--text-faint);
+        font-weight: 500;
+      }
+
+      .watch-try-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+      }
+
+      .watch-try-pill {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.69rem;
+        font-weight: 500;
+        padding: 0.17rem 0.5rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .watch-try-pill:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .watch-try-pill code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.66rem;
+        color: var(--text-code);
+      }
+
+      .watch-try-open {
+        border: 1px solid var(--border);
+        background: var(--pill-subtle-bg);
+        color: var(--heading);
+        font-family: inherit;
+        font-size: 0.69rem;
+        font-weight: 500;
+        padding: 0.17rem 0.56rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+
+      .watch-try-open:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
       }
 
       .demo-subbar {
@@ -2029,6 +2094,15 @@
                   <span id="demo-text"></span><span id="caret" class="caret"></span>
                 </div>
 
+                <div class="watch-try-cta" aria-label="קיצורי דרך להתנסות חיה">
+                  <span class="watch-try-label">נסו:</span>
+                  <div class="watch-try-actions">
+                    <button class="watch-try-pill" type="button" data-watch-sample="akuo "><span dir="ltr"><code>akuo</code> &rarr; שלום</span></button>
+                    <button class="watch-try-pill" type="button" data-watch-sample="יקךךם "><span dir="ltr"><code>יקךךם</code> &rarr; hello</span></button>
+                    <button id="watch-open-try-btn" class="watch-try-open" type="button">התנסות חיה &larr;</button>
+                  </div>
+                </div>
+
                 <div class="trace-bar mono">
                   <span id="trace-event" class="trace-event">Rust מקומי · &lt;1ms · אופליין</span>
                   <span id="trace-badge" class="trace-pill" style="display: none"></span>
@@ -3196,6 +3270,19 @@
 
       demoViewBtns.forEach((btn) => {
         btn.addEventListener("click", () => setDemoView(btn.dataset.view));
+      });
+      const watchOpenTryBtn = document.getElementById("watch-open-try-btn");
+      if (watchOpenTryBtn) {
+        watchOpenTryBtn.addEventListener("click", () => setDemoView("try"));
+      }
+      document.querySelectorAll("[data-watch-sample]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sample = btn.dataset.watchSample || "";
+          setDemoView("try");
+          if (sample && interactiveDemo && typeof interactiveDemo.runSample === "function") {
+            interactiveDemo.runSample(sample);
+          }
+        });
       });
 
       const wantsTryParam = (() => {

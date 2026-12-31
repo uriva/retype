@@ -44,14 +44,14 @@
       property="og:description"
       content="Бесплатная, открытая (MIT) и 100% офлайн-альтернатива Punto Switcher и Caramba Switcher на Rust для Linux (Wayland и X11), macOS и Windows."
     />
-    <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
-    <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
+    <meta property="og:image" content="https://retype.uriv.me/og-ru.png?v=1" />
+    <meta property="og:image:secure_url" content="https://retype.uriv.me/og-ru.png?v=1" />
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="retype: автоматическое переключение раскладки и локальное исправление опечаток. 100% офлайн и открытый код (MIT) для Linux, macOS и Windows."
+      content="retype: автопереключение раскладки RU/EN на лету (ghbdtn в привет, руддщ в hello) и локальное исправление опечаток. Офлайн-замена Punto Switcher (MIT) для macOS, Windows и Linux."
     />
     <meta name="twitter:card" content="summary_large_image" />
     <meta
@@ -62,10 +62,10 @@
       name="twitter:description"
       content="Бесплатная, открытая (MIT) и 100% офлайн-альтернатива Punto Switcher и Caramba Switcher на Rust для Linux (Wayland и X11), macOS и Windows."
     />
-    <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
+    <meta name="twitter:image" content="https://retype.uriv.me/og-ru.png?v=1" />
     <meta
       name="twitter:image:alt"
-      content="retype: автоматическое переключение раскладки и локальное исправление опечаток. 100% офлайн и открытый код (MIT) для Linux, macOS и Windows."
+      content="retype: автопереключение раскладки RU/EN на лету (ghbdtn в привет, руддщ в hello) и локальное исправление опечаток. Офлайн-замена Punto Switcher (MIT) для macOS, Windows и Linux."
     />
     <script type="application/ld+json">
       {
@@ -122,7 +122,7 @@
             "name": "На каких операционных системах и раскладках работает Retype?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
+              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора, Scoop или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
             }
           },
           {
@@ -710,6 +710,71 @@
         color: var(--heading);
         font-weight: 600;
         box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      .watch-try-cta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.35rem;
+        padding-top: 0.1rem;
+      }
+
+      .watch-try-label {
+        font-size: 0.7rem;
+        color: var(--text-faint);
+        font-weight: 500;
+      }
+
+      .watch-try-actions {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.3rem;
+      }
+
+      .watch-try-pill {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.69rem;
+        font-weight: 500;
+        padding: 0.17rem 0.5rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .watch-try-pill:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .watch-try-pill code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.66rem;
+        color: var(--text-code);
+      }
+
+      .watch-try-open {
+        border: 1px solid var(--border);
+        background: var(--pill-subtle-bg);
+        color: var(--heading);
+        font-family: inherit;
+        font-size: 0.69rem;
+        font-weight: 500;
+        padding: 0.17rem 0.56rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+      }
+
+      .watch-try-open:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
       }
 
       .demo-subbar {
@@ -2077,6 +2142,15 @@
                   <span id="demo-text"></span><span id="caret" class="caret"></span>
                 </div>
 
+                <div class="watch-try-cta" aria-label="Быстрые примеры для песочницы">
+                  <span class="watch-try-label">Попробовать:</span>
+                  <div class="watch-try-actions">
+                    <button class="watch-try-pill" type="button" data-watch-sample="ghbdtn "><code>ghbdtn</code> &rarr; привет</button>
+                    <button class="watch-try-pill" type="button" data-watch-sample="руддщ "><code>руддщ</code> &rarr; hello</button>
+                    <button id="watch-open-try-btn" class="watch-try-open" type="button">Песочница &rarr;</button>
+                  </div>
+                </div>
+
                 <div class="trace-bar mono">
                   <span id="trace-event" class="trace-event">Rust · &lt;1ms · 100% локально</span>
                   <span id="trace-badge" class="trace-pill" style="display: none"></span>
@@ -2369,7 +2443,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Linux (<code>.deb</code> или скрипт для любого дистрибутива; Wayland и X11), macOS (<code>.dmg</code> и Homebrew Cask) и Windows (<code>Setup.exe</code> без прав админа). Стандартная раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC).
+              Linux (<code>.deb</code> или скрипт для любого дистрибутива; Wayland и X11), macOS (<code>.dmg</code> и Homebrew Cask) и Windows (<code>Setup.exe</code> без прав админа и Scoop). Стандартная раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC).
             </p>
           </details>
 
@@ -3295,6 +3369,19 @@
 
       demoViewBtns.forEach((btn) => {
         btn.addEventListener("click", () => setDemoView(btn.dataset.view));
+      });
+      const watchOpenTryBtn = document.getElementById("watch-open-try-btn");
+      if (watchOpenTryBtn) {
+        watchOpenTryBtn.addEventListener("click", () => setDemoView("try"));
+      }
+      document.querySelectorAll("[data-watch-sample]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const sample = btn.dataset.watchSample || "";
+          setDemoView("try");
+          if (sample && interactiveDemo && typeof interactiveDemo.runSample === "function") {
+            interactiveDemo.runSample(sample);
+          }
+        });
       });
 
       const wantsTryParam = (() => {

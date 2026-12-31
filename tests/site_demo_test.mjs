@@ -341,9 +341,20 @@ function validateHtmlPage(relPath, opts) {
       `${relPath}: missing og:url ${opts.canonical}`
     );
   }
+  const expectedOgImage =
+    opts.expectedOgImage ||
+    (opts.isRussian ? "https://retype.uriv.me/og-ru.png?v=1" : "https://retype.uriv.me/og.png?v=6");
   assert.ok(
-    html.includes('<meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />'),
-    `${relPath}: missing og:image https://retype.uriv.me/og.png?v=5`
+    html.includes(`<meta property="og:image" content="${expectedOgImage}" />`),
+    `${relPath}: missing og:image ${expectedOgImage}`
+  );
+  assert.ok(
+    html.includes(`<meta property="og:image:secure_url" content="${expectedOgImage}" />`),
+    `${relPath}: missing og:image:secure_url ${expectedOgImage}`
+  );
+  assert.ok(
+    html.includes(`<meta name="twitter:image" content="${expectedOgImage}" />`),
+    `${relPath}: missing twitter:image ${expectedOgImage}`
   );
   for (const prop of ['property="og:title"', 'property="og:description"', 'property="og:image"', 'property="og:url"', 'name="twitter:card"', 'name="twitter:image"']) {
     assert.ok(html.includes(prop), `${relPath}: missing ${prop}`);
@@ -631,7 +642,7 @@ test("site/linux/index.html structure, Wayland/evdev/uinput copy, SEO metadata, 
 });
 
 test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, and language switcher", () => {
-  const { html } = validateHtmlPage("site/ru/index.html", {
+  const { html, faqSchema, faqSectionHtml } = validateHtmlPage("site/ru/index.html", {
     canonical: "https://retype.uriv.me/ru/",
     hreflangs: {
       en: "https://retype.uriv.me/",
@@ -643,6 +654,13 @@ test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, a
     starCtaText: "<span>Звезда на GitHub</span>",
     requireMacGatekeeperFaq: true,
   });
+
+  // FAQ #4 parity: mentions Windows Scoop alongside Homebrew Cask and Setup.exe in both JSON-LD and visible HTML
+  const faq4Schema = JSON.stringify(faqSchema.mainEntity[3]);
+  for (const term of ["Homebrew Cask", "Setup.exe", "Scoop"]) {
+    assert.ok(faq4Schema.includes(term), `site/ru/index.html JSON-LD FAQ #4 missing "${term}"`);
+    assert.ok(faqSectionHtml.includes(term), `site/ru/index.html visible FAQ #4 missing "${term}"`);
+  }
 
   assert.ok(html.includes('href="/" hreflang="en" lang="en">EN</a>'), "site/ru/index.html: missing EN language switcher link");
   assert.ok(html.includes('href="/he/" hreflang="he" lang="he">עברית</a>'), "site/ru/index.html: missing HE language switcher link");
@@ -1422,129 +1440,188 @@ test("bucket/retype.json Scoop manifest and README Scoop install instructions st
   }
 });
 
-test("site/index.html Watch-mode Try-it CTA switches cleanly into interactive sandbox and runs samples", () => {
-  const html = fs.readFileSync(path.join(REPO_ROOT, "site/index.html"), "utf8");
-  assert.ok(html.includes('id="watch-open-try-btn"'), "site/index.html: missing #watch-open-try-btn");
-  assert.ok(html.includes('data-watch-sample="akuo "'), "site/index.html: missing akuo watch sample pill");
-  assert.ok(html.includes('data-watch-sample="ghbdtn "'), "site/index.html: missing ghbdtn watch sample pill");
+test("Watch-mode Try-it CTA switches cleanly into interactive sandbox and runs samples on EN, HE, and RU pages", () => {
+  const pages = [
+    {
+      relPath: "site/index.html",
+      samples: ["akuo ", "ghbdtn "],
+      firstSample: "akuo ",
+      expectedFirstChar: "a",
+    },
+    {
+      relPath: "site/he/index.html",
+      samples: ["akuo ", "יקךךם "],
+      firstSample: "akuo ",
+      expectedFirstChar: "a",
+    },
+    {
+      relPath: "site/ru/index.html",
+      samples: ["ghbdtn ", "руддщ "],
+      firstSample: "ghbdtn ",
+      expectedFirstChar: "g",
+    },
+  ];
 
-  const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
-  const mainScript = scripts[scripts.length - 1][1];
-  const byId = new Map();
-  function makeEl(tag = "div") {
-    const listeners = {};
-    return {
-      tagName: tag.toUpperCase(),
-      id: "",
-      className: "",
-      href: "",
-      title: "",
-      value: "",
-      selectionStart: 0,
-      textContent: "",
-      innerHTML: "",
-      hidden: false,
-      dataset: {},
-      style: {},
-      children: [],
-      attrs: {},
-      listeners,
-      classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
-      setAttribute(k, v) {
-        this.attrs[k] = String(v);
-      },
-      removeAttribute(k) {
-        delete this.attrs[k];
-      },
-      addEventListener(ev, fn) {
-        (listeners[ev] ||= []).push(fn);
-      },
-      click() {
-        (listeners.click || []).forEach((fn) => fn({ target: this }));
-      },
-      focus() {
-        this.focused = true;
-      },
-      setSelectionRange(pos) {
-        this.selectionStart = pos;
-      },
-      appendChild(child) {
-        this.children.push(child);
-        return child;
-      },
-      querySelector(sel) {
-        if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
-        if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
-        return null;
-      },
-      getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
-    };
-  }
-  const getEl = (id) => {
-    if (!byId.has(id)) {
-      const el = makeEl("div");
-      el.id = id;
-      if (id === "demo-try-panel") el.hidden = true;
-      byId.set(id, el);
+  for (const spec of pages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, spec.relPath), "utf8");
+    assert.ok(html.includes('class="watch-try-cta"'), `${spec.relPath}: missing .watch-try-cta bar`);
+    assert.ok(html.includes('id="watch-open-try-btn"'), `${spec.relPath}: missing #watch-open-try-btn`);
+    for (const sample of spec.samples) {
+      assert.ok(
+        html.includes(`data-watch-sample="${sample}"`),
+        `${spec.relPath}: missing watch sample pill for ${JSON.stringify(sample)}`
+      );
     }
-    return byId.get(id);
-  };
-  const watchSamplePill = makeEl("button");
-  watchSamplePill.dataset.watchSample = "akuo ";
-  const sandbox = {
-    console,
-    URL,
-    URLSearchParams,
-    setTimeout: () => 0,
-    clearTimeout: () => {},
-    Promise,
-    Date,
-    Math,
-    JSON,
-    localStorage: { getItem: () => null, setItem() {} },
-    sessionStorage: { getItem: () => null, setItem() {} },
-    navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
-    window: {
-      location: { search: "" },
-      innerHeight: 900,
-      matchMedia: () => ({ matches: false, addEventListener() {} }),
-      RetypeDemoEngine: engine,
-    },
-    document: {
-      documentElement: makeEl("html"),
-      getElementById: getEl,
-      querySelector: () => makeEl("meta"),
-      querySelectorAll: (sel) => (sel === "[data-watch-sample]" ? [watchSamplePill] : []),
-      addEventListener() {},
-      createElement: (tag) => makeEl(tag),
-    },
-    fetch: async () => ({ ok: false }),
-  };
 
-  vm.runInNewContext(mainScript, sandbox);
-  const watchPanel = byId.get("demo-watch-panel");
-  const tryPanel = byId.get("demo-try-panel");
-  const openBtn = byId.get("watch-open-try-btn");
-  const tryInput = byId.get("try-input");
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts[scripts.length - 1][1];
+    const byId = new Map();
+    function makeEl(tag = "div") {
+      const listeners = {};
+      return {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        href: "",
+        title: "",
+        value: "",
+        selectionStart: 0,
+        textContent: "",
+        innerHTML: "",
+        hidden: false,
+        dataset: {},
+        style: {},
+        children: [],
+        attrs: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        removeAttribute(k) {
+          delete this.attrs[k];
+        },
+        addEventListener(ev, fn) {
+          (listeners[ev] ||= []).push(fn);
+        },
+        click() {
+          (listeners.click || []).forEach((fn) => fn({ target: this }));
+        },
+        focus() {
+          this.focused = true;
+        },
+        setSelectionRange(pos) {
+          this.selectionStart = pos;
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+          if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+          return null;
+        },
+        getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+      };
+    }
+    const getEl = (id) => {
+      if (!byId.has(id)) {
+        const el = makeEl("div");
+        el.id = id;
+        if (id === "demo-try-panel") el.hidden = true;
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    };
+    const watchSamplePill = makeEl("button");
+    watchSamplePill.dataset.watchSample = spec.firstSample;
+    const sandbox = {
+      console,
+      URL,
+      URLSearchParams,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      Promise,
+      Date,
+      Math,
+      JSON,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+      navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+      window: {
+        location: { search: "" },
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl("meta"),
+        querySelectorAll: (sel) => (sel === "[data-watch-sample]" ? [watchSamplePill] : []),
+        addEventListener() {},
+        createElement: (tag) => makeEl(tag),
+      },
+      fetch: async () => ({ ok: false }),
+    };
 
-  // Starts in Watch mode (instant visual punch)
-  assert.equal(watchPanel.hidden, false, "site/index.html: Watch panel must be visible on initial load");
-  assert.equal(tryPanel.hidden, true, "site/index.html: Try panel must be hidden on initial load");
+    vm.runInNewContext(mainScript, sandbox);
+    const watchPanel = byId.get("demo-watch-panel");
+    const tryPanel = byId.get("demo-try-panel");
+    const openBtn = byId.get("watch-open-try-btn");
+    const tryInput = byId.get("try-input");
 
-  // Clicking "Open sandbox ->" switches to Try mode and focuses textarea
-  openBtn.click();
-  assert.equal(watchPanel.hidden, true, "site/index.html: Watch panel should hide after clicking Open sandbox");
-  assert.equal(tryPanel.hidden, false, "site/index.html: Try panel should reveal after clicking Open sandbox");
-  assert.equal(tryInput.focused, true, "site/index.html: Try input should focus after clicking Open sandbox");
+    // Starts in Watch mode (instant visual punch)
+    assert.equal(watchPanel.hidden, false, `${spec.relPath}: Watch panel must be visible on initial load`);
+    assert.equal(tryPanel.hidden, true, `${spec.relPath}: Try panel must be hidden on initial load`);
 
-  // Clicking a Watch sample pill switches to Try mode and starts typing sample
-  watchPanel.hidden = false;
-  tryPanel.hidden = true;
-  tryInput.value = "";
-  watchSamplePill.click();
-  assert.equal(watchPanel.hidden, true, "site/index.html: Watch panel should hide after clicking sample pill");
-  assert.equal(tryPanel.hidden, false, "site/index.html: Try panel should reveal after clicking sample pill");
-  assert.equal(tryInput.value, "a", "site/index.html: clicking watch sample pill should begin typing sample into #try-input");
+    // Clicking open sandbox button switches to Try mode and focuses textarea
+    openBtn.click();
+    assert.equal(watchPanel.hidden, true, `${spec.relPath}: Watch panel should hide after clicking Open sandbox`);
+    assert.equal(tryPanel.hidden, false, `${spec.relPath}: Try panel should reveal after clicking Open sandbox`);
+    assert.equal(tryInput.focused, true, `${spec.relPath}: Try input should focus after clicking Open sandbox`);
+
+    // Clicking a Watch sample pill switches to Try mode and starts typing sample
+    watchPanel.hidden = false;
+    tryPanel.hidden = true;
+    tryInput.value = "";
+    watchSamplePill.click();
+    assert.equal(watchPanel.hidden, true, `${spec.relPath}: Watch panel should hide after clicking sample pill`);
+    assert.equal(tryPanel.hidden, false, `${spec.relPath}: Try panel should reveal after clicking sample pill`);
+    assert.equal(
+      tryInput.value,
+      spec.expectedFirstChar,
+      `${spec.relPath}: clicking watch sample pill should begin typing sample into #try-input`
+    );
+  }
+});
+
+test("OG and GitHub social preview PNG assets exist with exact dimensions, and README.ru.md parity stays in sync", () => {
+  const pngSpecs = [
+    ["site/og.png", 1200, 630],
+    ["site/og-ru.png", 1200, 630],
+    ["docs/github-social-preview.png", 1280, 640],
+  ];
+  const PNG_SIG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+  for (const [relPath, expectedW, expectedH] of pngSpecs) {
+    const buf = fs.readFileSync(path.join(REPO_ROOT, relPath));
+    assert.ok(buf.length > 1000 && buf.subarray(0, 8).equals(PNG_SIG), `${relPath}: must be a valid PNG file`);
+    const width = buf.readUInt32BE(16);
+    const height = buf.readUInt32BE(20);
+    assert.equal(width, expectedW, `${relPath}: expected width ${expectedW}, got ${width}`);
+    assert.equal(height, expectedH, `${relPath}: expected height ${expectedH}, got ${height}`);
+  }
+
+  const readmeRu = fs.readFileSync(path.join(REPO_ROOT, "README.ru.md"), "utf8");
+  assert.ok(
+    readmeRu.includes("| **macOS 12+ (Apple Silicon и Intel)** |"),
+    "README.ru.md: Quick Install table must specify macOS 12+"
+  );
+  assert.ok(
+    readmeRu.includes("https://retype.uriv.me/ru/?demo=try"),
+    "README.ru.md: top sandbox link must point to https://retype.uriv.me/ru/?demo=try"
+  );
 });
 
 test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose Windows Scoop parity", async () => {
