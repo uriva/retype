@@ -130,7 +130,7 @@
             "name": "Почему открытый код критичен для переключателя раскладки?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Любой переключатель раскладки читает нажатия клавиш в системе. В закрытых программах приходится верить обещаниям приватности на слово. Retype открыт под лицензией MIT, работает на 100% локально с нулём фоновых сетевых запросов по умолчанию (проверка обновлений только вручную через retype update --check или по явному включению retype updates on), и его можно собрать самостоятельно из исходников на GitHub."
+              "text": "Любой переключатель раскладки читает нажатия клавиш в системе. В закрытых программах приходится верить обещаниям приватности на слово. Retype открыт под лицензией MIT, работает на 100% локально с нулём фоновых сетевых запросов по умолчанию (проверка обновлений только вручную через retype update --check или по явному включению retype updates on), на macOS дополнительно проверяет Secure Event Input (IsSecureEventInputEnabled()) для остановки обработки и очистки буфера в памяти в полях паролей, и его можно собрать самостоятельно из исходников на GitHub."
             }
           },
           {
@@ -1668,7 +1668,7 @@
                 class="btn-secondary"
                 href="https://github.com/uriva/retype"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -1752,7 +1752,7 @@
                 class="version-pill mono"
                 href="https://github.com/uriva/retype/releases/latest"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 title="Все релизы на GitHub"
               >
                 Releases
@@ -1765,7 +1765,7 @@
                   class="dl-btn dl-btn-primary"
                   href="https://github.com/uriva/retype/releases/latest"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -1781,7 +1781,7 @@
                   class="dl-btn dl-btn-secondary"
                   href="https://github.com/uriva/retype/releases/latest"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -1813,7 +1813,7 @@
                     class="post-dl-star-btn"
                     href="https://github.com/uriva/retype"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -1837,9 +1837,9 @@
                 <div class="trust-line">
                   <span>Открытый код MIT</span>
                   <span aria-hidden="true">&middot;</span>
-                  <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Безопасность и приватность</a>
+                  <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener">Безопасность и приватность</a>
                   <span aria-hidden="true">&middot;</span>
-                  <a href="https://github.com/uriva/retype" target="_blank" rel="noopener noreferrer">Исходный код</a>
+                  <a href="https://github.com/uriva/retype" target="_blank" rel="noopener">Исходный код</a>
                 </div>
               </div>
             </div>
@@ -2063,7 +2063,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Любой переключатель раскладки перехватывает нажатия клавиш на уровне системы. В закрытых программах невозможно убедиться, что нажатия никуда не уходят. Retype открыт под лицензией MIT, работает на 100% офлайн с нулём фоновых запросов по умолчанию (проверка обновлений только вручную через <code>retype update --check</code> или по явному согласию <code>retype updates on</code>). Подробности описаны в <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              Любой переключатель раскладки перехватывает нажатия клавиш на уровне системы. В закрытых программах невозможно убедиться, что нажатия никуда не уходят. Retype открыт под лицензией MIT, работает на 100% офлайн с нулём фоновых запросов по умолчанию (проверка обновлений только вручную через <code>retype update --check</code> или по явному согласию <code>retype updates on</code>), а на macOS дополнительно проверяет Secure Event Input (<code>IsSecureEventInputEnabled()</code>), останавливая обработку и очищая буфер в памяти в полях паролей. Подробности описаны в <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.
             </p>
           </details>
 
@@ -2100,8 +2100,8 @@
           <a href="/linux/">Linux</a>
           <a href="/alternatives/" hreflang="en" lang="en">English</a>
           <a href="/he/alternatives/" hreflang="he" lang="he">עברית</a>
-          <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">Security</a>
-          <a href="https://github.com/uriva/retype" target="_blank" rel="noopener noreferrer">github.com/uriva/retype</a>
+          <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener">Security</a>
+          <a href="https://github.com/uriva/retype" target="_blank" rel="noopener">github.com/uriva/retype</a>
         </div>
       </footer>
     </div>
@@ -2261,7 +2261,7 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'Откройте <code>.deb</code> в Ubuntu / Debian или выполните однострочную команду в любом дистрибутиве Linux. Скрипт установит бинарник, правило udev и пользовательский сервис systemd и сразу запустит <code>retype</code> на Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11. <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Гайд для Linux</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Архив .tar.gz</a>.',
+            'Откройте <code>.deb</code> в Ubuntu / Debian или выполните однострочную команду в любом дистрибутиве Linux. Скрипт установит бинарник, правило udev и пользовательский сервис systemd и сразу запустит <code>retype</code> на Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11. <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Гайд для Linux</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Архив .tar.gz</a>.',
           verifyHtml:
             'Тест офлайн: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
@@ -2397,7 +2397,7 @@
           tarLink.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
           tarLink.removeAttribute("download");
           tarLink.target = "_blank";
-          tarLink.rel = "noopener noreferrer";
+          tarLink.rel = "noopener";
           tarLink.title = "Открыть последний релиз на GitHub";
         }
       }
@@ -2434,7 +2434,7 @@
           } else {
             a.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
             a.target = "_blank";
-            a.rel = "noopener noreferrer";
+            a.rel = "noopener";
             a.title = "Открыть последний релиз на GitHub";
           }
           a.innerHTML =

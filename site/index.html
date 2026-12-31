@@ -105,7 +105,7 @@
             "name": "Does Retype send my keystrokes to the cloud?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. Normal typing, layout switching, and autocorrect run 100% locally and offline on your computer with zero background network calls or telemetry. Update checks are off by default (manual via retype update --check or opt-in via retype updates on). Recent keystrokes stay only in a short in-memory buffer and are never written to disk unless you explicitly double-tap Right Ctrl to report a missed fix—which first runs strict offline PII checks and can be disabled completely with retype reporting off."
+              "text": "No. Normal typing, layout switching, and autocorrect run 100% locally and offline on your computer with zero background network calls or telemetry. Update checks are off by default (manual via retype update --check or opt-in via retype updates on). Recent keystrokes stay only in a short in-memory buffer and are never written to disk unless you explicitly double-tap Right Ctrl to report a missed fix—which first runs strict offline PII checks and can be disabled completely with retype reporting off. On macOS, Retype also explicitly checks Secure Event Input (IsSecureEventInputEnabled()) so password fields pause recording and injection and clear in-memory buffers."
             }
           },
           {
@@ -2005,7 +2005,7 @@
                 class="btn-secondary"
                 href="https://github.com/uriva/retype"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -2152,7 +2152,7 @@
                 class="version-pill mono"
                 href="https://github.com/uriva/retype/releases/latest"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 title="View releases on GitHub"
               >
                 Releases
@@ -2165,7 +2165,7 @@
                   class="dl-btn dl-btn-primary"
                   href="https://github.com/uriva/retype/releases/latest"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -2181,7 +2181,7 @@
                   class="dl-btn dl-btn-secondary"
                   href="https://github.com/uriva/retype/releases/latest"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -2213,7 +2213,7 @@
                     class="post-dl-star-btn"
                     href="https://github.com/uriva/retype"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -2240,7 +2240,7 @@
                   <a
                     href="https://github.com/uriva/retype/blob/main/SECURITY.md"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Security
                   </a>
@@ -2248,7 +2248,7 @@
                   <a
                     href="https://github.com/uriva/retype"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Source
                   </a>
@@ -2325,7 +2325,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              No. Everything runs 100% locally and offline with zero telemetry or background calls. Update checks are off by default (<code>retype update --check</code> or <code>retype updates on</code>). Keystrokes stay in a short memory buffer and only leave if you double-tap <code>Right Ctrl</code> to report a missed fix (with offline PII checks, or disable via <code>retype reporting off</code>). See <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              No. Everything runs 100% locally and offline with zero telemetry or background calls. Update checks are off by default (<code>retype update --check</code> or <code>retype updates on</code>). Keystrokes stay in a short memory buffer and only leave if you double-tap <code>Right Ctrl</code> to report a missed fix (with offline PII checks, or disable via <code>retype reporting off</code>). On macOS, Retype also explicitly checks Secure Event Input (<code>IsSecureEventInputEnabled()</code>) so password fields pause recording/injection and clear in-memory buffers. See <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.
             </p>
           </details>
 
@@ -2452,14 +2452,14 @@
           <a
             href="https://github.com/uriva/retype/blob/main/SECURITY.md"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
           >
             Security
           </a>
           <a
             href="https://github.com/uriva/retype"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
           >
             GitHub
           </a>
@@ -2525,7 +2525,7 @@
         midword:
           'Activates automatically when Hebrew or Russian is installed. Flips wrong-layout words live (<code>akuo</code> &rarr; <code>שלום</code>, <code>ghbdtn</code> &rarr; <code>привет</code>, <code>руддщ</code> &rarr; <code>hello</code>) without Alt+Shift.',
         privacy:
-          '100% local with zero background calls or telemetry. Nothing leaves your machine unless you double-tap <code>Right Ctrl</code> to report a miss (with offline PII checks, or disable with <code>retype reporting off</code>). <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
+          '100% local with zero background calls or telemetry. Nothing leaves your machine unless you double-tap <code>Right Ctrl</code> to report a miss (with offline PII checks, or disable with <code>retype reporting off</code>). <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
         taskbar:
           'Fixes Hebrew <code>Ctrl+c</code>/<code>Ctrl+v</code> chords on Linux, sits quietly in your menu bar or tray, and pauses anytime with double-tap <code>Right Shift</code>.',
       };
@@ -2658,7 +2658,7 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) &amp; X11, starts via systemd. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>',
+            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) &amp; X11, starts via systemd. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>',
           verifyHtml:
             'Test offline: <code>retype test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
@@ -2814,7 +2814,7 @@
             tarLink.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
             tarLink.removeAttribute("download");
             tarLink.target = "_blank";
-            tarLink.rel = "noopener noreferrer";
+            tarLink.rel = "noopener";
             tarLink.title = "View latest release on GitHub";
           }
         }
@@ -2842,7 +2842,7 @@
           } else {
             a.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
             a.target = "_blank";
-            a.rel = "noopener noreferrer";
+            a.rel = "noopener";
             a.title = "View latest release on GitHub";
           }
           a.innerHTML =

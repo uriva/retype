@@ -1826,3 +1826,67 @@ test("alternatives pages reflect native Linux Wayland compositors (GNOME, KDE Pl
     }
   }
 });
+
+test("GitHub repo links on site/ preserve Referer (rel=noopener) while third-party links keep noreferrer", () => {
+  const pages = [
+    "site/index.html",
+    "site/he/index.html",
+    "site/ru/index.html",
+    "site/linux/index.html",
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+    "site/ru/alternatives/index.html",
+  ];
+  let repoLinksChecked = 0;
+  let sponsorLinksChecked = 0;
+
+  for (const relPath of pages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    const anchors = [...html.matchAll(/<a\b[^>]*>/g)];
+    for (const [tag] of anchors) {
+      const hrefMatch = tag.match(/href="([^"]+)"/);
+      if (!hrefMatch) continue;
+      const href = hrefMatch[1];
+      if (href.startsWith("https://github.com/uriva/retype") && /target="_blank"/.test(tag)) {
+        repoLinksChecked += 1;
+        assert.ok(
+          /rel="noopener"/.test(tag) && !/noreferrer/i.test(tag),
+          `${relPath}: GitHub repo link must use rel="noopener" without noreferrer: ${tag}`
+        );
+      } else if (/^https:\/\/(heyintro\.me|prompt2bot\.com|supergreen\.cc)\b/.test(href)) {
+        sponsorLinksChecked += 1;
+        assert.ok(
+          /rel="noopener noreferrer"/.test(tag),
+          `${relPath}: third-party link must preserve rel="noopener noreferrer": ${tag}`
+        );
+      }
+    }
+    assert.ok(
+      !html.includes('.rel = "noopener noreferrer"'),
+      `${relPath}: JS GitHub release fallback links must use rel = "noopener"`
+    );
+  }
+
+  assert.ok(repoLinksChecked >= 70, `expected >= 70 GitHub repo links checked, got ${repoLinksChecked}`);
+  assert.equal(sponsorLinksChecked, 9, `expected 9 third-party sponsor links checked, got ${sponsorLinksChecked}`);
+});
+
+test("macOS Secure Event Input defense-in-depth note is synced across READMEs and EN/HE/RU site pages", () => {
+  for (const relPath of [
+    "README.md",
+    "README.ru.md",
+    "SECURITY.md",
+    "site/index.html",
+    "site/he/index.html",
+    "site/ru/index.html",
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+    "site/ru/alternatives/index.html",
+  ]) {
+    const content = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      content.includes("Secure Event Input") && content.includes("IsSecureEventInputEnabled()"),
+      `${relPath}: must document macOS Secure Event Input / IsSecureEventInputEnabled()`
+    );
+  }
+});

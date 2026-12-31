@@ -98,7 +98,7 @@
             "name": "Отправляет ли Retype мой текст в интернет или облако?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Нет. Определение раскладки и исправление опечаток работают на 100% локально на вашем компьютере с нулём фоновых сетевых запросов и без телеметрии. Проверка обновлений по умолчанию отключена — она запускается только вручную (retype update --check) или по явному согласию (retype updates on). Отчёт об ошибке создаётся только по двойному нажатию Right Ctrl после строгой локальной проверки на личные данные и секреты, а команда retype reporting off оставляет отчёты строго локальными."
+              "text": "Нет. Определение раскладки и исправление опечаток работают на 100% локально на вашем компьютере с нулём фоновых сетевых запросов и без телеметрии. Проверка обновлений по умолчанию отключена — она запускается только вручную (retype update --check) или по явному согласию (retype updates on). Отчёт об ошибке создаётся только по двойному нажатию Right Ctrl после строгой локальной проверки на личные данные и секреты, а команда retype reporting off оставляет отчёты строго локальными. На macOS Retype дополнительно проверяет Secure Event Input (IsSecureEventInputEnabled()), приостанавливая обработку в полях паролей и очищая буфер в памяти."
             }
           },
           {
@@ -1993,7 +1993,7 @@
                 class="btn-secondary"
                 href="https://github.com/uriva/retype"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
               >
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -2130,7 +2130,7 @@
                 class="version-pill mono"
                 href="https://github.com/uriva/retype/releases/latest"
                 target="_blank"
-                rel="noopener noreferrer"
+                rel="noopener"
                 title="Смотреть релизы на GitHub"
               >
                 Releases
@@ -2143,7 +2143,7 @@
                   class="dl-btn dl-btn-primary"
                   href="https://github.com/uriva/retype/releases/latest"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -2159,7 +2159,7 @@
                   class="dl-btn dl-btn-secondary"
                   href="https://github.com/uriva/retype/releases/latest"
                   target="_blank"
-                  rel="noopener noreferrer"
+                  rel="noopener"
                 >
                   <svg class="dl-btn-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
@@ -2191,7 +2191,7 @@
                     class="post-dl-star-btn"
                     href="https://github.com/uriva/retype"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
                       <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
@@ -2218,7 +2218,7 @@
                   <a
                     href="https://github.com/uriva/retype/blob/main/SECURITY.md"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     Приватность
                   </a>
@@ -2226,7 +2226,7 @@
                   <a
                     href="https://github.com/uriva/retype/blob/main/README.ru.md"
                     target="_blank"
-                    rel="noopener noreferrer"
+                    rel="noopener"
                   >
                     README (RU)
                   </a>
@@ -2333,7 +2333,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Нет. Всё работает 100% локально без фоновых запросов и телеметрии. Обновления проверяются только вручную (<code>retype update --check</code>) или по согласию (<code>retype updates on</code>). Отчёт создаётся только по двойному нажатию <code>Right Ctrl</code> после проверки на PII (или отключите через <code>retype reporting off</code>). Подробнее: <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+              Нет. Всё работает 100% локально без фоновых запросов и телеметрии. Обновления проверяются только вручную (<code>retype update --check</code>) или по согласию (<code>retype updates on</code>). Отчёт создаётся только по двойному нажатию <code>Right Ctrl</code> после проверки на PII (или отключите через <code>retype reporting off</code>). На macOS Retype дополнительно проверяет Secure Event Input (<code>IsSecureEventInputEnabled()</code>), приостанавливая обработку в полях паролей и очищая буфер в памяти. Подробнее: <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener">SECURITY.md</a>.
             </p>
           </details>
 
@@ -2472,21 +2472,21 @@
           <a
             href="https://github.com/uriva/retype/blob/main/README.ru.md"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
           >
             README.ru
           </a>
           <a
             href="https://github.com/uriva/retype/blob/main/SECURITY.md"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
           >
             Security
           </a>
           <a
             href="https://github.com/uriva/retype"
             target="_blank"
-            rel="noopener noreferrer"
+            rel="noopener"
           >
             GitHub
           </a>
@@ -2552,7 +2552,7 @@
         punto:
           'Бесплатная открытая альтернатива Punto Switcher и Caramba Switcher под лицензией MIT. Написана на Rust (~3 МБ), без подписок и закрытых модулей, работает на Linux (Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11 через <code>evdev</code> + <code>uinput</code>), macOS (Apple Silicon и Intel) и Windows без прав администратора.',
         privacy:
-          'Ноль фоновых сетевых запросов по умолчанию: модели работают локально на CPU. Проверка обновлений запускается только вручную (<code>retype update --check</code>) или по явному согласию (<code>retype updates on</code>). Отчёты отправляются только по двойному нажатию <code>Right Ctrl</code> после офлайн-проверки на PII (или остаются строго локальными с <code>retype reporting off</code>). Подробнее: <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
+          'Ноль фоновых сетевых запросов по умолчанию: модели работают локально на CPU. Проверка обновлений запускается только вручную (<code>retype update --check</code>) или по явному согласию (<code>retype updates on</code>). Отчёты отправляются только по двойному нажатию <code>Right Ctrl</code> после офлайн-проверки на PII (или остаются строго локальными с <code>retype reporting off</code>). Подробнее: <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
         code:
           'Локальные модели <code>TypoMLP</code> и <code>ContextGRU-LM</code> исправляют английские опечатки (<code>wroks</code> &rarr; <code>works</code>, <code>definately</code> &rarr; <code>definitely</code>, <code>where ware you</code> &rarr; <code>where are you</code>), оставляя нетронутыми код (<code>const user_id = 42</code>), CLI-флаги, пути и URL. Пауза в любой момент — двойной <code>Right Shift</code>.',
       };
@@ -2685,7 +2685,7 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11, запускается через systemd. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz</a>',
+            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11, запускается через systemd. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz</a>',
           verifyHtml:
             'Тест офлайн: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
@@ -2841,7 +2841,7 @@
             tarLink.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
             tarLink.removeAttribute("download");
             tarLink.target = "_blank";
-            tarLink.rel = "noopener noreferrer";
+            tarLink.rel = "noopener";
             tarLink.title = "Смотреть последний релиз на GitHub";
           }
         }
@@ -2869,7 +2869,7 @@
           } else {
             a.href = (latestRelease && latestRelease.htmlUrl) || RELEASES_FALLBACK_URL;
             a.target = "_blank";
-            a.rel = "noopener noreferrer";
+            a.rel = "noopener";
             a.title = "Смотреть последний релиз на GitHub";
           }
           a.innerHTML =
