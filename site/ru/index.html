@@ -106,7 +106,7 @@
             "name": "Чем Retype отличается от Punto Switcher и Caramba Switcher?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Retype полностью бесплатен и открыт под лицензией MIT: каждая строка кода на Rust доступна для проверки на GitHub. В отличие от Punto Switcher (закрытый код, нет Linux) и Caramba Switcher (платная подписка, нет Linux), Retype работает 100% офлайн, не собирает телеметрию, поддерживает Linux (включая GNOME Wayland и X11 через evdev/uinput), macOS (Apple Silicon и Intel) и Windows, а также исправляет английские опечатки, не трогая код."
+              "text": "Retype полностью бесплатен и открыт под лицензией MIT: каждая строка кода на Rust доступна для проверки на GitHub. В отличие от Punto Switcher (закрытый код, нет Linux) и Caramba Switcher (платная подписка, нет Linux), Retype работает 100% офлайн, не собирает телеметрию, поддерживает Linux (Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11 через evdev/uinput), macOS (Apple Silicon и Intel) и Windows, а также исправляет английские опечатки, не трогая код."
             }
           },
           {
@@ -122,7 +122,7 @@
             "name": "На каких операционных системах и раскладках работает Retype?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; GNOME Wayland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
+              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
             }
           },
           {
@@ -2345,7 +2345,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Бесплатный, открытый (MIT, Rust), 100% офлайн, поддерживает Linux (GNOME Wayland и X11), macOS и Windows, плюс чинит английские опечатки, не трогая код.
+              Бесплатный, открытый (MIT, Rust), 100% офлайн, поддерживает Linux (Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS и Windows, плюс чинит английские опечатки, не трогая код.
             </p>
           </details>
 
@@ -2550,7 +2550,7 @@
         midword:
           'Мгновенно ловит слова в неправильной раскладке прямо по ходу набора и по границе слова (<code>ghbdtn</code> &rarr; <code>привет</code>, <code>[jhjij</code> &rarr; <code>хорошо</code>, <code>руддщ</code> &rarr; <code>hello</code>), поддерживает буквы на клавишах пунктуации (<code>х</code>, <code>ъ</code>, <code>ж</code>, <code>э</code>, <code>б</code>, <code>ю</code>, <code>ё</code>) и включает RU/EN автоматически, только если русская раскладка установлена в системе.',
         punto:
-          'Бесплатная открытая альтернатива Punto Switcher и Caramba Switcher под лицензией MIT. Написана на Rust (~3 МБ), без подписок и закрытых модулей, работает на Linux (GNOME Wayland и X11 через <code>evdev</code> + <code>uinput</code>), macOS (Apple Silicon и Intel) и Windows без прав администратора.',
+          'Бесплатная открытая альтернатива Punto Switcher и Caramba Switcher под лицензией MIT. Написана на Rust (~3 МБ), без подписок и закрытых модулей, работает на Linux (Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11 через <code>evdev</code> + <code>uinput</code>), macOS (Apple Silicon и Intel) и Windows без прав администратора.',
         privacy:
           'Ноль фоновых сетевых запросов по умолчанию: модели работают локально на CPU. Проверка обновлений запускается только вручную (<code>retype update --check</code>) или по явному согласию (<code>retype updates on</code>). Отчёты отправляются только по двойному нажатию <code>Right Ctrl</code> после офлайн-проверки на PII (или остаются строго локальными с <code>retype reporting off</code>). Подробнее: <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">SECURITY.md</a>.',
         code:
@@ -2685,11 +2685,11 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'GNOME Wayland и X11, запускается через systemd. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz</a>',
+            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11, запускается через systemd. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz</a>',
           verifyHtml:
             'Тест офлайн: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
-          note: "Сборка из исходников (требуется Rust / Cargo). Нативный бинарник (evdev + uinput + GNOME/IBus/XKB), работает на Wayland и X11 без перезагрузки.",
+          note: "Сборка из исходников (требуется Rust / Cargo). Нативный бинарник (evdev + uinput, GNOME/KDE/Sway/Hyprland и X11), работает на Wayland и X11 без перезагрузки.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           uninstall: "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall",
         },

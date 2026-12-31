@@ -26,7 +26,7 @@
     <link rel="canonical" href="https://retype.uriv.me/linux/" />
     <meta
       name="description"
-      content="Fix wrong keyboard layouts automatically on Ubuntu GNOME Wayland and X11 plus offline desktop autocorrect for Linux. Native Rust evdev/uinput binary, MIT open source, .deb and one-line installer."
+      content="Fix wrong keyboard layouts automatically on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 plus offline desktop autocorrect for Linux. Native Rust evdev/uinput binary, MIT open source, .deb and one-line installer."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://retype.uriv.me/linux/" />
@@ -37,7 +37,7 @@
     />
     <meta
       property="og:description"
-      content="Auto switch keyboard layout on Ubuntu GNOME Wayland and X11 plus 100% offline desktop autocorrect for Linux. Native Rust evdev/uinput binary with .deb package and one-line installer."
+      content="Auto switch keyboard layout on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 plus 100% offline desktop autocorrect for Linux. Native Rust evdev/uinput binary with .deb package and one-line installer."
     />
     <meta property="og:image" content="https://retype.uriv.me/og.png?v=5" />
     <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=5" />
@@ -55,7 +55,7 @@
     />
     <meta
       name="twitter:description"
-      content="Auto switch keyboard layout on Ubuntu GNOME Wayland and X11 plus offline autocorrect for Linux desktop. Free, MIT open-source Rust binary."
+      content="Auto switch keyboard layout on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 plus offline autocorrect for Linux desktop. Free, MIT open-source Rust binary."
     />
     <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=5" />
     <meta
@@ -73,7 +73,7 @@
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
         "inLanguage": ["en", "he", "ru"],
-        "description": "Free, MIT open-source, 100% offline Linux desktop autocorrect and automatic English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layout switcher that works natively on GNOME Wayland and X11 via evdev, uinput, and IBus.",
+        "description": "Free, MIT open-source, 100% offline Linux desktop autocorrect and automatic English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layout switcher that works natively on Wayland (GNOME/IBus, KDE Plasma, Sway, Hyprland) and X11 via evdev and uinput.",
         "downloadUrl": "https://github.com/uriva/retype/releases/latest",
         "codeRepository": "https://github.com/uriva/retype",
         "offers": {
@@ -90,10 +90,10 @@
         "mainEntity": [
           {
             "@type": "Question",
-            "name": "How does retype work on Ubuntu GNOME Wayland when xdotool fails?",
+            "name": "How does retype work on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) when xdotool fails?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Wayland isolates application windows so X11 tools like xdotool and xkb-switch cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux evdev (EVIOCGRAB) to uinput pass-through paired with live IBus layout switching, so it works consistently on both Wayland and X11 without race conditions."
+              "text": "Wayland isolates application windows so X11 tools like xdotool and xkb-switch cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux evdev (EVIOCGRAB) to uinput pass-through paired with native layout switching on GNOME (IBus), KDE Plasma, Sway, and Hyprland, so it works consistently on both Wayland and X11 without race conditions. On Sway or Hyprland with systemd user services, make sure SWAYSOCK or HYPRLAND_INSTANCE_SIGNATURE is imported into systemd --user."
             }
           },
           {
@@ -1457,7 +1457,7 @@
             <span class="eyebrow mono">Linux · Wayland &amp; X11</span>
             <h1>Fix wrong keyboard layouts &amp; typos natively on Linux.</h1>
             <p class="sub">
-              Built for Ubuntu GNOME Wayland and X11 where <code>xdotool</code> scripts break. retype runs a ~3 MB native Rust binary using <code>evdev</code> + <code>uinput</code> pass-through and IBus for automatic English/Hebrew and English/Russian (ЙЦУКЕН) layout switching (active only when installed on your OS) and 100% offline desktop autocorrect (&lt;1ms per word, MIT open source).
+              Built for Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 where <code>xdotool</code> scripts break. retype runs a ~3 MB native Rust binary using <code>evdev</code> + <code>uinput</code> pass-through with native compositor/IBus layout switching for automatic English/Hebrew and English/Russian (ЙЦУКЕН) switching (active only when installed on your OS) and 100% offline desktop autocorrect (&lt;1ms per word, MIT open source).
             </p>
             <div class="actions">
               <a id="hero-download-btn" class="btn-primary" href="#download">
@@ -1606,7 +1606,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), or run the one-line installer on Fedora, Arch, or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on GNOME Wayland and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.
+                  Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), or run the one-line installer on Fedora, Arch, or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.
                 </p>
                 <div class="trust-line">
                   <span>MIT open source</span>
@@ -1655,16 +1655,16 @@ cd retype &amp;&amp; ./install.sh</pre>
       <section class="arch-section wrap" aria-labelledby="arch-heading">
         <h2 id="arch-heading" class="section-heading">Why it works reliably on Wayland &amp; X11</h2>
         <p class="section-sub">
-          Traditional Linux keyboard switchers depend on X11 APIs like <code>xdotool</code> and <code>xkb-switch</code>, which stop working inside GNOME Wayland sessions. retype takes a clean kernel-input approach instead.
+          Traditional Linux keyboard switchers depend on X11 APIs like <code>xdotool</code> and <code>xkb-switch</code>, which stop working inside Wayland sessions. retype takes a clean kernel-input approach instead.
         </p>
 
         <div class="arch-grid">
           <article class="arch-card">
             <h3>Native evdev + uinput pass-through (no xdotool hacks)</h3>
             <p>
-              Wayland intentionally isolates windows so one X11 utility cannot inspect or inject keystrokes into native Wayland apps. retype grabs physical keyboard events via Linux <code>evdev</code> (<code>EVIOCGRAB</code>), scores words locally in under 1ms, and forwards keystrokes through a single virtual <code>uinput</code> stream paired with live <code>IBus</code> layout switching.
+              Wayland intentionally isolates windows so one X11 utility cannot inspect or inject keystrokes into native Wayland apps. retype grabs physical keyboard events via Linux <code>evdev</code> (<code>EVIOCGRAB</code>), scores words locally in under 1ms, and forwards keystrokes through a single virtual <code>uinput</code> stream paired with native layout switching on GNOME (<code>IBus</code>), KDE Plasma, Sway, and Hyprland.
             </p>
-            <div class="pipeline-box mono">Keyboard (evdev EVIOCGRAB) &rarr; Rust &lt;1ms models &rarr; uinput + IBus &rarr; Wayland / X11 apps</div>
+            <div class="pipeline-box mono">Keyboard (evdev EVIOCGRAB) &rarr; Rust &lt;1ms models &rarr; uinput + compositor/IBus &rarr; Wayland / X11 apps</div>
           </article>
 
           <article class="arch-card">
@@ -1695,13 +1695,13 @@ cd retype &amp;&amp; ./install.sh</pre>
         <div class="faq-list faq-grid">
           <details class="faq-item">
             <summary>
-              <span>How does retype work on Ubuntu GNOME Wayland when xdotool fails?</span>
+              <span>How does retype work on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) when xdotool fails?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              Wayland isolates application windows so X11 tools like <code>xdotool</code> and <code>xkb-switch</code> cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux <code>evdev</code> (<code>EVIOCGRAB</code>) to <code>uinput</code> pass-through paired with live <code>IBus</code> layout switching, so it works consistently on both Wayland and X11 without race conditions.
+              Wayland isolates application windows so X11 tools like <code>xdotool</code> and <code>xkb-switch</code> cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux <code>evdev</code> (<code>EVIOCGRAB</code>) to <code>uinput</code> pass-through paired with native layout switching on GNOME (<code>IBus</code>), KDE Plasma, Sway, and Hyprland, so it works consistently on both Wayland and X11 without race conditions. On Sway or Hyprland with systemd user services, make sure <code>SWAYSOCK</code> or <code>HYPRLAND_INSTANCE_SIGNATURE</code> is imported into <code>systemd --user</code>.
             </p>
           </details>
 
@@ -1780,7 +1780,7 @@ cd retype &amp;&amp; ./install.sh</pre>
       </section>
 
       <footer class="wrap">
-        <span>MIT Open Source · Native Rust (&lt;1ms) · evdev + uinput + IBus · 100% local</span>
+        <span>MIT Open Source · Native Rust (&lt;1ms) · evdev + uinput · Wayland &amp; X11 · 100% local</span>
         <div class="footer-links">
           <a href="/">Home</a>
           <a href="/alternatives/">Alternatives</a>
