@@ -97,7 +97,7 @@
             "name": "What is the best open-source Punto Switcher alternative for Mac and Linux?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland and X11), macOS (Apple Silicon and Intel, via .dmg or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry."
+              "text": "retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS (Apple Silicon and Intel, via .dmg or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry."
             }
           },
           {
@@ -138,6 +138,14 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Any tool that fixes wrong keyboard layouts must listen to keystrokes on your system. With closed-source switchers you have to take privacy claims on trust. retype is MIT open source, runs small local neural models completely offline with zero background network calls by default (update checks are manual via retype update --check or opt-in via retype updates on), and can be audited or compiled from source on GitHub."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How do I undo an automatic fix, pause retype, or ignore a word?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Double-tap Right Option on macOS (or Right Alt on Windows and Linux) right after any automatic layout switch or typo fix to revert it and stop repeating that swap during the session (configurable via undo_hotkey in config.json). Double-tap Right Shift anytime (or click the system tray / menu bar icon) to pause or resume retype, and run retype ignore <word> to permanently skip any specific word."
             }
           },
           {
@@ -1643,7 +1651,7 @@
             </div>
             <div class="fact-item">
               <strong>Linux, macOS &amp; Windows</strong>
-              Native GNOME Wayland/X11, Apple Silicon/Intel, and Windows 64-bit.
+              Native Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) &amp; X11, Apple Silicon/Intel, and Windows 64-bit.
             </div>
             <div class="fact-item">
               <strong>100% Local &amp; Offline</strong>
@@ -1844,10 +1852,10 @@
               <tbody>
                 <tr class="row-retype">
                   <td class="tool-name">retype <span class="badge-pill">MIT</span></td>
-                  <td>Linux (Wayland &amp; X11), macOS, Windows</td>
+                  <td>Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland &amp; X11), macOS, Windows</td>
                   <td>Yes (MIT, auditable Rust)</td>
                   <td>100% local &amp; offline, zero background network calls by default</td>
-                  <td>Automatic live mid-word (EN/HE &amp; EN/RU ЙЦУКЕН) + contextual English autocorrect</td>
+                  <td>Automatic live mid-word (EN/HE &amp; EN/RU ЙЦУКЕН) + contextual English autocorrect + Quick Undo</td>
                   <td>Free (unlimited)</td>
                 </tr>
                 <tr>
@@ -1964,7 +1972,7 @@
           <article class="alt-card">
             <h3>Unfumble, Boomkey &amp; RuSwitcher alternative across every OS</h3>
             <p>
-              Unfumble and Boomkey are proprietary macOS-only paid utilities, while RuSwitcher is a great MIT open-source Swift switcher focused on macOS 13+ (hotkey-first, with optional beta word-boundary auto-conversion). If you switch between a Mac laptop, a Windows desktop, and a Linux workstation, or want live mid-word neural switching plus contextual English typo autocorrect out of the box, retype gives you the same behavior, tray controls, and double-tap <code>Right Shift</code> pause shortcut everywhere at zero cost.
+              Unfumble and Boomkey are proprietary macOS-only paid utilities, while RuSwitcher is a great MIT open-source Swift switcher focused on macOS 13+ (hotkey-first, with optional beta word-boundary auto-conversion). If you switch between a Mac laptop, a Windows desktop, and a Linux workstation, or want live mid-word neural switching plus contextual English typo autocorrect out of the box, retype gives you the same behavior, tray controls, double-tap <code>Right Option</code> / <code>Right Alt</code> Quick Undo, and double-tap <code>Right Shift</code> pause shortcut everywhere at zero cost.
             </p>
           </article>
 
@@ -1988,7 +1996,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland and X11), macOS (Apple Silicon and Intel, via <code>.dmg</code> or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry.
+              retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS (Apple Silicon and Intel, via <code>.dmg</code> or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry.
             </p>
           </details>
 
@@ -2049,6 +2057,18 @@
             </summary>
             <p class="faq-answer">
               Any tool that fixes wrong keyboard layouts must listen to keystrokes on your system. With closed-source switchers you have to take privacy claims on trust. retype is MIT open source, runs small local neural models completely offline with zero background network calls by default (update checks are manual via <code>retype update --check</code> or opt-in via <code>retype updates on</code>), and can be audited or compiled from source on GitHub. Read <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>How do I undo an automatic fix, pause retype, or ignore a word?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Double-tap <code>Right Option</code> (macOS) or <code>Right Alt</code> (Windows &amp; Linux) right after any automatic layout switch or typo fix to revert it and stop repeating that swap during the session (configurable via <code>undo_hotkey</code> in <code>config.json</code>). Double-tap <code>Right Shift</code> anytime (or click the system tray / menu bar icon) to pause or resume, and run <code>retype ignore &lt;word&gt;</code> to permanently skip a word.
             </p>
           </details>
 
@@ -2226,9 +2246,9 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'Double-click the <code>.deb</code> on Ubuntu / Debian, or run the one-line command on any Linux distro. Installs the native binary, udev rule, and systemd user service and starts <code>retype</code> immediately (GNOME Wayland &amp; X11). <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Linux guide</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.',
+            'Double-click the <code>.deb</code> on Ubuntu / Debian, or run the one-line command on any Linux distro. Installs the native binary, udev rule, and systemd user service and starts <code>retype</code> immediately (Wayland on GNOME, KDE Plasma, Sway, Hyprland &amp; X11). <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Linux guide</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
-          note: "Native Rust binary (evdev + uinput + IBus). Installs systemd user service and udev rule, no logout needed.",
+          note: "Native Rust binary (evdev + uinput, GNOME/KDE/Sway/Hyprland & X11). Installs systemd user service and udev rule, no logout needed.",
         },
       };
 

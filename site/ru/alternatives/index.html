@@ -98,7 +98,7 @@
             "name": "Какая лучшая открытая альтернатива Punto Switcher для macOS, Windows и Linux?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Retype это бесплатная утилита с открытым кодом (MIT) на Rust (~3 МБ), которая работает нативно на macOS 12 Monterey и новее (Apple Silicon и Intel, через .dmg или Homebrew Cask), Windows (установщик Setup.exe без прав администратора или Scoop) и Linux (пакет .deb и однострочный установщик для Wayland и X11). Она автоматически переключает раскладку RU/EN (ЙЦУКЕН) и EN/HE прямо в середине слова, исправляет английские опечатки и работает 100% локально без фоновых сетевых запросов."
+              "text": "Retype это бесплатная утилита с открытым кодом (MIT) на Rust (~3 МБ), которая работает нативно на macOS 12 Monterey и новее (Apple Silicon и Intel, через .dmg или Homebrew Cask), Windows (установщик Setup.exe без прав администратора или Scoop) и Linux (пакет .deb и однострочный установщик для Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11). Она автоматически переключает раскладку RU/EN (ЙЦУКЕН) и EN/HE прямо в середине слова, исправляет английские опечатки и работает 100% локально без фоновых сетевых запросов."
             }
           },
           {
@@ -106,7 +106,7 @@
             "name": "Чем Retype отличается от Caramba Switcher?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Caramba Switcher распространяется по платной подписке, имеет закрытый исходный код и не поддерживает Linux. Retype полностью бесплатен, открыт под лицензией MIT (весь код можно проверить на GitHub), поддерживает Linux (Wayland и X11), macOS и Windows, а также умеет исправлять английские опечатки в контексте, не трогая код."
+              "text": "Caramba Switcher распространяется по платной подписке, имеет закрытый исходный код и не поддерживает Linux. Retype полностью бесплатен, открыт под лицензией MIT (весь код можно проверить на GitHub), поддерживает Linux (Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS и Windows, а также умеет исправлять английские опечатки в контексте, не трогая код."
             }
           },
           {
@@ -131,6 +131,14 @@
             "acceptedAnswer": {
               "@type": "Answer",
               "text": "Любой переключатель раскладки читает нажатия клавиш в системе. В закрытых программах приходится верить обещаниям приватности на слово. Retype открыт под лицензией MIT, работает на 100% локально с нулём фоновых сетевых запросов по умолчанию (проверка обновлений только вручную через retype update --check или по явному включению retype updates on), и его можно собрать самостоятельно из исходников на GitHub."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Как отменить автоисправление, поставить Retype на паузу или добавить слово в исключения?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Дважды нажмите Right Option (macOS) или Right Alt (Windows и Linux) сразу после автопереключения или правки опечатки, чтобы откатить замену и не повторять её в текущей сессии (настраивается через undo_hotkey в config.json). Дважды нажмите Right Shift (или нажмите на значок в трее / строке меню), чтобы приостановить или возобновить работу, а команда retype ignore <слово> навсегда добавит слово в исключения."
             }
           },
           {
@@ -1677,7 +1685,7 @@
             </div>
             <div class="fact-item">
               <strong>macOS, Windows и Linux</strong>
-              Apple Silicon и Intel (Homebrew и .dmg), Windows (Scoop и Setup.exe), Linux (.deb и Wayland/X11).
+              Apple Silicon и Intel (Homebrew и .dmg), Windows (Scoop и Setup.exe), Linux (.deb, Wayland на GNOME/KDE/Sway/Hyprland и X11).
             </div>
             <div class="fact-item">
               <strong>100% локально и офлайн</strong>
@@ -1895,10 +1903,10 @@
               <tbody>
                 <tr class="row-retype">
                   <td class="tool-name">Retype <span class="badge-pill">MIT</span></td>
-                  <td>Linux (Wayland и X11), macOS 12+ (Apple Silicon и Intel), Windows</td>
+                  <td>Linux (Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS 12+ (Apple Silicon и Intel), Windows</td>
                   <td>Да (MIT, нативный Rust)</td>
                   <td>100% локально и офлайн, 0 фоновых сетевых запросов по умолчанию</td>
-                  <td>Автоматически прямо по ходу слова (EN/RU ЙЦУКЕН и EN/HE) + контекстная автокоррекция английских опечаток (код не трогает)</td>
+                  <td>Автоматически прямо по ходу слова (EN/RU ЙЦУКЕН и EN/HE) + контекстная автокоррекция английских опечаток (код не трогает) + быстрая отмена</td>
                   <td>Бесплатно (без ограничений)</td>
                 </tr>
                 <tr>
@@ -1983,7 +1991,7 @@
           <article class="alt-card">
             <h3>Сравнение с RuSwitcher и keyboop на macOS</h3>
             <p>
-              Если вы работаете исключительно на macOS, RuSwitcher предлагает аккуратный нативный интерфейс на Swift с упором на хоткеи и расширенную кириллицу, а keyboop удобен исправлением последних слов без буфера обмена, локальной диктовкой и сниппетами. Retype выигрывает, если вам нужно автоматическое переключение прямо в середине слова, контекстная автокоррекция английских опечаток и одинаковая работа на Mac, Windows и Linux.
+              Если вы работаете исключительно на macOS, RuSwitcher предлагает аккуратный нативный интерфейс на Swift с упором на хоткеи и расширенную кириллицу, а keyboop удобен исправлением последних слов без буфера обмена, локальной диктовкой и сниппетами. Retype выигрывает, если вам нужно автоматическое переключение прямо в середине слова, контекстная автокоррекция английских опечаток, быстрая отмена по двойному <code>Right Option</code> / <code>Right Alt</code> и одинаковая работа на Mac, Windows и Linux.
             </p>
           </article>
 
@@ -2007,7 +2015,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Retype это бесплатная открытая (MIT) утилита на Rust (~3 МБ), работающая на macOS 12 Monterey и новее (Apple Silicon и Intel, <code>.dmg</code> или Homebrew Cask), Windows (<code>Setup.exe</code> без прав админа или Scoop) и <a href="/linux/">Linux</a> (пакет <code>.deb</code> или <code>install.sh</code> для Wayland и X11). Автопереключение RU/EN (ЙЦУКЕН) и EN/HE включается автоматически только для установленных в системе раскладок, а всё вычисление проходит 100% локально.
+              Retype это бесплатная открытая (MIT) утилита на Rust (~3 МБ), работающая на macOS 12 Monterey и новее (Apple Silicon и Intel, <code>.dmg</code> или Homebrew Cask), Windows (<code>Setup.exe</code> без прав админа или Scoop) и <a href="/linux/">Linux</a> (пакет <code>.deb</code> или <code>install.sh</code> для Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11). Автопереключение RU/EN (ЙЦУКЕН) и EN/HE включается автоматически только для установленных в системе раскладок, а всё вычисление проходит 100% локально.
             </p>
           </details>
 
@@ -2019,7 +2027,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Caramba Switcher требует платную подписку, имеет закрытый исходный код и не поддерживает Linux. Retype полностью бесплатен под лицензией MIT, работает на Linux (включая GNOME Wayland), macOS и Windows, не отправляет ничего в сеть по умолчанию и дополнительно исправляет английские опечатки в контексте, не трогая код и URL.
+              Caramba Switcher требует платную подписку, имеет закрытый исходный код и не поддерживает Linux. Retype полностью бесплатен под лицензией MIT, работает на Linux (Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS и Windows, не отправляет ничего в сеть по умолчанию и дополнительно исправляет английские опечатки в контексте, не трогая код и URL.
             </p>
           </details>
 
@@ -2056,6 +2064,18 @@
             </summary>
             <p class="faq-answer">
               Любой переключатель раскладки перехватывает нажатия клавиш на уровне системы. В закрытых программах невозможно убедиться, что нажатия никуда не уходят. Retype открыт под лицензией MIT, работает на 100% офлайн с нулём фоновых запросов по умолчанию (проверка обновлений только вручную через <code>retype update --check</code> или по явному согласию <code>retype updates on</code>). Подробности описаны в <a href="https://github.com/uriva/retype/blob/main/SECURITY.md" target="_blank" rel="noopener noreferrer">SECURITY.md</a>.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>Как отменить автоисправление, поставить Retype на паузу или добавить слово в исключения?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              Двойной <code>Right Option</code> (macOS) или <code>Right Alt</code> (Windows и Linux) сразу после автопереключения или правки опечатки откатывает последнюю замену и не повторяет её в этой сессии (настраивается через <code>undo_hotkey</code> в <code>config.json</code>). Двойной <code>Right Shift</code> (или значок в трее / строке меню) ставит на паузу, а <code>retype ignore &lt;слово&gt;</code> добавляет слово в постоянные исключения.
             </p>
           </details>
 
@@ -2241,11 +2261,11 @@
           ],
           quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           firstOpenHtml:
-            'Откройте <code>.deb</code> в Ubuntu / Debian или выполните однострочную команду в любом дистрибутиве Linux. Скрипт установит бинарник, правило udev и пользовательский сервис systemd и сразу запустит <code>retype</code> на GNOME Wayland и X11. <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Гайд для Linux</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Архив .tar.gz</a>.',
+            'Откройте <code>.deb</code> в Ubuntu / Debian или выполните однострочную команду в любом дистрибутиве Linux. Скрипт установит бинарник, правило udev и пользовательский сервис systemd и сразу запустит <code>retype</code> на Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11. <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Гайд для Linux</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Архив .tar.gz</a>.',
           verifyHtml:
             'Тест офлайн: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
-          note: "Нативный бинарник Rust (evdev + uinput + GNOME/IBus/XKB). Устанавливает правило udev и systemd user service без перезагрузки и выхода из сессии.",
+          note: "Нативный бинарник Rust (evdev + uinput, GNOME/KDE/Sway/Hyprland и X11). Устанавливает правило udev и systemd user service без перезагрузки и выхода из сессии.",
           update: "curl -fsSL https://retype.uriv.me/install.sh | sh",
           uninstall: "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall",
         },
