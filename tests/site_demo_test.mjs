@@ -502,7 +502,7 @@ test("site/he/index.html structure, scripts, metadata, FAQs, Hebrew keywords, an
 });
 
 test("site/alternatives/index.html structure, comparison table, SEO metadata, and zero em dashes", () => {
-  const { html, appSchema } = validateHtmlPage("site/alternatives/index.html", {
+  const { html, appSchema, faqSchema, faqSectionHtml } = validateHtmlPage("site/alternatives/index.html", {
     canonical: "https://retype.uriv.me/alternatives/",
     hreflangs: {
       en: "https://retype.uriv.me/alternatives/",
@@ -526,13 +526,18 @@ test("site/alternatives/index.html structure, comparison table, SEO metadata, an
 
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/alternatives/index.html: missing comparison table");
-  for (const tool of ["Punto Switcher", "Caramba Switcher", "RuSwitcher", "Kavanati", "Boomkey", "Unfumble", "LangOver", "הפוך על הפוך"]) {
+  for (const tool of ["Punto Switcher", "Caramba Switcher", "RuSwitcher", "PolterType", "Keyboop", "WaySwitch", "FluentSwitcher", "Kavanati", "Boomkey", "Unfumble", "LangOver", "הפוך על הפוך"]) {
     assert.ok(tableMatch[0].includes(tool), `EN alternatives table missing ${tool}`);
+  }
+  const faqJson = JSON.stringify(faqSchema);
+  for (const tool of ["PolterType", "Keyboop", "WaySwitch", "FluentSwitcher"]) {
+    assert.ok(faqJson.includes(tool), `EN alternatives JSON-LD FAQ missing ${tool}`);
+    assert.ok(faqSectionHtml.includes(tool), `EN alternatives visible FAQ missing ${tool}`);
   }
 });
 
 test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SEO metadata, and zero em dashes", () => {
-  const { html, appSchema } = validateHtmlPage("site/he/alternatives/index.html", {
+  const { html, appSchema, faqSchema, faqSectionHtml } = validateHtmlPage("site/he/alternatives/index.html", {
     canonical: "https://retype.uriv.me/he/alternatives/",
     hreflangs: {
       en: "https://retype.uriv.me/alternatives/",
@@ -555,13 +560,18 @@ test("site/he/alternatives/index.html structure, Hebrew RTL comparison table, SE
 
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/he/alternatives/index.html: missing comparison table");
-  for (const tool of ["הפוך על הפוך", "כוונתי (Kavanati)", "Punto Switcher", "Caramba Switcher", "RuSwitcher", "Unfumble", "Boomkey"]) {
+  for (const tool of ["הפוך על הפוך", "כוונתי (Kavanati)", "Punto Switcher", "Caramba Switcher", "RuSwitcher", "PolterType", "Keyboop", "WaySwitch", "FluentSwitcher", "Unfumble", "Boomkey"]) {
     assert.ok(tableMatch[0].includes(tool), `HE alternatives table missing ${tool}`);
+  }
+  const faqJson = JSON.stringify(faqSchema);
+  for (const tool of ["PolterType", "Keyboop", "WaySwitch", "FluentSwitcher"]) {
+    assert.ok(faqJson.includes(tool), `HE alternatives JSON-LD FAQ missing ${tool}`);
+    assert.ok(faqSectionHtml.includes(tool), `HE alternatives visible FAQ missing ${tool}`);
   }
 });
 
 test("site/ru/alternatives/index.html structure, Russian comparison table, SEO metadata, and zero em dashes", () => {
-  const { html, appSchema } = validateHtmlPage("site/ru/alternatives/index.html", {
+  const { html, appSchema, faqSchema, faqSectionHtml } = validateHtmlPage("site/ru/alternatives/index.html", {
     canonical: "https://retype.uriv.me/ru/alternatives/",
     hreflangs: {
       en: "https://retype.uriv.me/alternatives/",
@@ -586,13 +596,18 @@ test("site/ru/alternatives/index.html structure, Russian comparison table, SEO m
 
   const tableMatch = html.match(/<table class="compare-table">[\s\S]*?<\/table>/);
   assert.ok(tableMatch, "site/ru/alternatives/index.html: missing comparison table");
-  for (const tool of ["Retype", "Punto Switcher", "Caramba Switcher", "RuSwitcher", "keyboop", "PolterType"]) {
+  for (const tool of ["Retype", "Punto Switcher", "Caramba Switcher", "RuSwitcher", "keyboop", "PolterType", "WaySwitch", "FluentSwitcher"]) {
     assert.ok(tableMatch[0].includes(tool), `RU alternatives table missing ${tool}`);
+  }
+  const faqJson = JSON.stringify(faqSchema);
+  for (const tool of ["keyboop", "PolterType", "WaySwitch", "FluentSwitcher"]) {
+    assert.ok(faqJson.includes(tool), `RU alternatives JSON-LD FAQ missing ${tool}`);
+    assert.ok(faqSectionHtml.includes(tool), `RU alternatives visible FAQ missing ${tool}`);
   }
 });
 
 test("site/linux/index.html structure, Wayland/evdev/uinput copy, SEO metadata, and zero em dashes", () => {
-  const { html, appSchema } = validateHtmlPage("site/linux/index.html", {
+  const { html, appSchema, faqSchema, faqSectionHtml } = validateHtmlPage("site/linux/index.html", {
     canonical: "https://retype.uriv.me/linux/",
     starCtaText: "<span>Star on GitHub</span>",
     forbidEmDash: true,
@@ -605,6 +620,13 @@ test("site/linux/index.html structure, Wayland/evdev/uinput copy, SEO metadata, 
   assert.ok(html.includes("helps more people discover it"), "site/linux/index.html: post-download star CTA must use broadened 'more people' copy");
   for (const term of ["Wayland", "X11", "evdev", "uinput", "xdotool", "ЙЦУКЕН", "curl -fsSL https://retype.uriv.me/install.sh | sh"]) {
     assert.ok(html.includes(term), `site/linux/index.html missing "${term}"`);
+  }
+
+  // Quick Undo FAQ parity in both JSON-LD and visible FAQ
+  const faqJson = JSON.stringify(faqSchema);
+  for (const term of ["Right Alt", "undo_hotkey", "session"]) {
+    assert.ok(faqJson.includes(term), `site/linux/index.html JSON-LD FAQ missing Quick Undo detail "${term}"`);
+    assert.ok(faqSectionHtml.includes(term), `site/linux/index.html visible FAQ missing Quick Undo detail "${term}"`);
   }
 });
 
@@ -1742,4 +1764,32 @@ test("Casks/retype.rb, READMEs, site pages, and release workflow stay in sync on
     releaseWorkflow.includes("scoop bucket add retype https://github.com/uriva/retype; scoop install retype"),
     ".github/workflows/release.yml: release notes template must include Windows Scoop install command"
   );
+});
+
+test("Quick Undo hotkey is documented consistently across READMEs and landing FAQs", () => {
+  const readmeEn = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8");
+  assert.ok(
+    readmeEn.includes("Quick Undo") &&
+      readmeEn.includes("Right Option") &&
+      readmeEn.includes("Right Alt") &&
+      readmeEn.includes("undo_hotkey"),
+    "README.md must surface Quick Undo with Right Option / Right Alt and undo_hotkey"
+  );
+
+  const readmeRu = fs.readFileSync(path.join(REPO_ROOT, "README.ru.md"), "utf8");
+  assert.ok(
+    readmeRu.includes("Quick Undo") &&
+      readmeRu.includes("правого Option") &&
+      readmeRu.includes("правого Alt") &&
+      readmeRu.includes("undo_hotkey"),
+    "README.ru.md must surface Quick Undo with Right Option / Right Alt and undo_hotkey"
+  );
+
+  for (const relPath of ["site/index.html", "site/he/index.html", "site/ru/index.html", "site/linux/index.html"]) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      html.includes("Right Alt") && html.includes("undo_hotkey"),
+      `${relPath} must document Quick Undo hotkey (Right Alt / undo_hotkey)`
+    );
+  }
 });

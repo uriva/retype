@@ -30,7 +30,7 @@
     <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/alternatives/" />
     <meta
       name="description"
-      content="Честное сравнение Retype с Punto Switcher, Caramba Switcher, RuSwitcher, keyboop и PolterType. Бесплатная, 100% локальная альтернатива с открытым кодом (MIT) для macOS, Windows и Linux (Wayland и X11)."
+      content="Честное сравнение Retype с Punto Switcher, Caramba Switcher, RuSwitcher, keyboop, PolterType, WaySwitch и FluentSwitcher. Бесплатная, 100% локальная альтернатива с открытым кодом (MIT) для macOS, Windows и Linux (Wayland и X11)."
     />
     <meta property="og:type" content="website" />
     <meta property="og:locale" content="ru_RU" />
@@ -78,7 +78,7 @@
         "license": "https://opensource.org/licenses/MIT",
         "isAccessibleForFree": true,
         "inLanguage": ["ru", "en", "he"],
-        "description": "Бесплатная, открытая (MIT) и на 100% локальная альтернатива Punto Switcher, Caramba Switcher, RuSwitcher, keyboop и PolterType. Автоматически исправляет раскладку RU/EN (ЙЦУКЕН) и EN/HE на лету и чинит английские опечатки на macOS, Windows и Linux.",
+        "description": "Бесплатная, открытая (MIT) и на 100% локальная альтернатива Punto Switcher, Caramba Switcher, RuSwitcher, keyboop, PolterType, WaySwitch и FluentSwitcher. Автоматически исправляет раскладку RU/EN (ЙЦУКЕН) и EN/HE на лету и чинит английские опечатки на macOS, Windows и Linux.",
         "downloadUrl": "https://github.com/uriva/retype/releases/latest",
         "codeRepository": "https://github.com/uriva/retype",
         "offers": {
@@ -111,10 +111,10 @@
           },
           {
             "@type": "Question",
-            "name": "Как Retype соотносится с RuSwitcher, keyboop и PolterType?",
+            "name": "Как Retype соотносится с RuSwitcher, keyboop, PolterType, WaySwitch и FluentSwitcher?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "RuSwitcher (MIT, Swift) и keyboop это отличные открытые утилиты, но они работают только на macOS (причём RuSwitcher ориентирован в первую очередь на горячую клавишу с бета-авторежимом и нативным интерфейсом macOS, а keyboop выделяется исправлением по хоткею без буфера обмена, локальной диктовкой и сниппетами). PolterType (MIT, Rust) тоже кроссплатформенный и поддерживает множество раскладок через TOML-конфиги. Retype делает упор на мгновенное автопереключение прямо по ходу слова (CharGRU-LM), контекстную автокоррекцию английских опечаток (TypoMLP + ContextGRU-LM) и готовые пакеты для Homebrew, Scoop и Ubuntu/Debian (.deb)."
+              "text": "RuSwitcher (MIT, Swift) и keyboop это открытые утилиты только для macOS (RuSwitcher ориентирован в первую очередь на горячую клавишу с бета-авторежимом, а keyboop на исправление EN/RU по хоткею без буфера обмена, локальную диктовку и сниппеты, без иврита и автокоррекции опечаток). WaySwitch это открытый переключатель RU/EN только для Linux Wayland, а FluentSwitcher только для Windows (оба без иврита и без автокоррекции опечаток). PolterType (MIT, Rust) тоже кроссплатформенный и поддерживает множество раскладок, включая русский и иврит, через TOML-конфиги, но ограничивается переключением раскладки без автокоррекции английских опечаток. Retype объединяет macOS, Windows и Linux (Wayland и X11), автопереключение прямо по ходу слова (CharGRU-LM), контекстную автокоррекцию английских опечаток (TypoMLP + ContextGRU-LM) и готовые пакеты для Homebrew, Scoop и Ubuntu/Debian (.deb)."
             }
           },
           {
@@ -1930,7 +1930,7 @@
                   <td class="cell-muted">Только macOS (13+ Intel / 14+ Apple Silicon; нет Windows и Linux)</td>
                   <td class="cell-muted">Да (открытый код, GitHub)</td>
                   <td class="cell-muted">100% локально (без подмены буфера обмена)</td>
-                  <td class="cell-muted">Исправление по горячей клавише (последнее слово, N слов или отрезок времени) + локальная диктовка и текстовые сниппеты</td>
+                  <td class="cell-muted">Переключение EN/RU по горячей клавише (последнее слово, N слов или отрезок времени) + локальная диктовка и сниппеты (без иврита и без автокоррекции опечаток)</td>
                   <td class="cell-muted">Бесплатно</td>
                 </tr>
                 <tr>
@@ -1938,8 +1938,24 @@
                   <td class="cell-muted">Linux (Wayland и X11), macOS, Windows</td>
                   <td class="cell-muted">Да (MIT, чистый Rust)</td>
                   <td class="cell-muted">100% локально, без телеметрии</td>
-                  <td class="cell-muted">Автоматическое переключение раскладки для множества языков и кастомных TOML-раскладок (без нейросетевой контекстной автокоррекции английских опечаток)</td>
+                  <td class="cell-muted">Автоматическое переключение раскладки для множества языков (включая русский и иврит) и кастомных TOML-раскладок (только раскладка, без автокоррекции английских опечаток)</td>
                   <td class="cell-muted">Бесплатно (MIT)</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">WaySwitch</td>
+                  <td class="cell-muted">Только Linux Wayland (нет X11, macOS и Windows)</td>
+                  <td class="cell-muted">Да (открытый код)</td>
+                  <td class="cell-muted">100% локально</td>
+                  <td class="cell-muted">Переключение раскладки RU/EN на Wayland (без иврита и без автокоррекции опечаток)</td>
+                  <td class="cell-muted">Бесплатно</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">FluentSwitcher</td>
+                  <td class="cell-muted">Только Windows (нет macOS и Linux)</td>
+                  <td class="cell-muted">Да (открытый код)</td>
+                  <td class="cell-muted">100% локально</td>
+                  <td class="cell-muted">Переключение раскладки RU/EN на Windows (без иврита и без автокоррекции опечаток)</td>
+                  <td class="cell-muted">Бесплатно</td>
                 </tr>
               </tbody>
             </table>
@@ -2009,13 +2025,13 @@
 
           <details class="faq-item">
             <summary>
-              <span>Как Retype соотносится с RuSwitcher, keyboop и PolterType?</span>
+              <span>Как Retype соотносится с RuSwitcher, keyboop, PolterType, WaySwitch и FluentSwitcher?</span>
               <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <path d="m6 9 6 6 6-6" />
               </svg>
             </summary>
             <p class="faq-answer">
-              RuSwitcher и keyboop это сильные открытые инструменты для macOS (у RuSwitcher нативный Swift-интерфейс и хоткей по умолчанию, у keyboop исправление без буфера обмена, диктовка и сниппеты), но у них нет версий для Windows и Linux. PolterType тоже написан на Rust (MIT) для всех трёх ОС и поддерживает много раскладок через TOML. Retype выделяется автопереключением прямо по ходу слова, локальной нейросетевой автокоррекцией английских опечаток и пакетами Homebrew, Scoop и <code>.deb</code>.
+              RuSwitcher и keyboop это сильные открытые инструменты только для macOS (у RuSwitcher нативный Swift-интерфейс и хоткей по умолчанию, у keyboop исправление EN/RU без буфера обмена, диктовка и сниппеты, без иврита и автокоррекции опечаток). WaySwitch решает переключение RU/EN только на Linux Wayland, а FluentSwitcher только на Windows (оба без иврита и без автокоррекции опечаток). PolterType тоже написан на Rust (MIT) для всех трёх ОС и поддерживает много раскладок, включая русский и иврит, но без автокоррекции английских опечаток. Retype объединяет все три ОС, автопереключение прямо по ходу слова, локальную нейросетевую автокоррекцию английских опечаток и пакеты Homebrew, Scoop и <code>.deb</code>.
             </p>
           </details>
 

@@ -119,6 +119,14 @@
           },
           {
             "@type": "Question",
+            "name": "איך retype משתווה לכלי קוד פתוח כמו PolterType, Keyboop, WaySwitch ו-FluentSwitcher?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "לכל כלי קוד פתוח יש מיקוד מערכת שונה: Keyboop מיועד ל-macOS בלבד (אנגלית/רוסית), WaySwitch מיועד ל-Linux Wayland בלבד (רוסית/אנגלית), FluentSwitcher מיועד ל-Windows בלבד (רוסית/אנגלית), ו-PolterType חוצה פלטפורמות ותומך בהחלפת פריסה רב-לשונית כולל עברית ורוסית. אף אחד מארבעתם לא כולל תיקון שגיאות הקלדה באנגלית. retype מאחד תמיכה ב-Linux (Wayland ו-X11), macOS ו-Windows עם החלפה אוטומטית באמצע מילה לעברית/אנגלית ורוסית/אנגלית (ЙЦУКЕН) יחד עם תיקון שגיאות הקלדה באנגלית מבוסס הקשר."
+            }
+          },
+          {
+            "@type": "Question",
             "name": "האם הכלי שולח הקלדות לענן או אוסף מידע?",
             "acceptedAnswer": {
               "@type": "Answer",
@@ -1901,6 +1909,38 @@
                   <td class="cell-muted">חינם (MIT)</td>
                 </tr>
                 <tr>
+                  <td class="tool-name">PolterType</td>
+                  <td class="cell-muted">Linux (Wayland ו-X11), macOS, Windows</td>
+                  <td class="cell-muted">כן (קוד פתוח, Rust)</td>
+                  <td class="cell-muted">100% מקומי</td>
+                  <td class="cell-muted">החלפת פריסה רב-לשונית כולל עברית ורוסית (החלפת פריסה בלבד, ללא תיקון שגיאות הקלדה באנגלית)</td>
+                  <td class="cell-muted">חינם</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">Keyboop</td>
+                  <td class="cell-muted">macOS בלבד (ללא Windows ו-Linux)</td>
+                  <td class="cell-muted">כן (קוד פתוח)</td>
+                  <td class="cell-muted">100% מקומי</td>
+                  <td class="cell-muted">החלפת פריסה אנגלית/רוסית (ללא עברית וללא תיקון שגיאות הקלדה)</td>
+                  <td class="cell-muted">חינם</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">WaySwitch</td>
+                  <td class="cell-muted">Linux Wayland בלבד (ללא X11, macOS ו-Windows)</td>
+                  <td class="cell-muted">כן (קוד פתוח)</td>
+                  <td class="cell-muted">100% מקומי</td>
+                  <td class="cell-muted">החלפת פריסה רוסית/אנגלית (ללא עברית וללא תיקון שגיאות הקלדה)</td>
+                  <td class="cell-muted">חינם</td>
+                </tr>
+                <tr>
+                  <td class="tool-name">FluentSwitcher</td>
+                  <td class="cell-muted">Windows בלבד (ללא macOS ו-Linux)</td>
+                  <td class="cell-muted">כן (קוד פתוח)</td>
+                  <td class="cell-muted">100% מקומי</td>
+                  <td class="cell-muted">החלפת פריסה רוסית/אנגלית (ללא עברית וללא תיקון שגיאות הקלדה)</td>
+                  <td class="cell-muted">חינם</td>
+                </tr>
+                <tr>
                   <td class="tool-name">Unfumble</td>
                   <td class="cell-muted">macOS 13+ בלבד (ללא Windows/Linux)</td>
                   <td class="cell-muted">לא</td>
@@ -1921,7 +1961,7 @@
           </div>
         </div>
         <p class="table-note">
-          הערת שפות: retype כולל מהקופסה החלפה אוטומטית אופליין בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית (כל זוג מופעל אוטומטית רק כשהפריסה מותקנת במערכת ההפעלה) ובנוסף תיקון שגיאות הקלדה באנגלית, יחד עם סקריפטים פתוחים להוספת שפות נוספות. אם אתם צריכים מהקופסה אוקראינית או ערבית על מק, RuSwitcher (קוד פתוח MIT), Unfumble או Boomkey כוללים שפות נוספות מובנות.
+          הערת שפות: retype כולל מהקופסה החלפה אוטומטית אופליין בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית (כל זוג מופעל אוטומטית רק כשהפריסה מותקנת במערכת ההפעלה) ובנוסף תיקון שגיאות הקלדה באנגלית, יחד עם סקריפטים פתוחים להוספת שפות נוספות. אם אתם צריכים מהקופסה אוקראינית או ערבית היום, PolterType (חוצה פלטפורמות), RuSwitcher (קוד פתוח MIT למק), Unfumble או Boomkey כוללים שפות נוספות מובנות.
         </p>
 
         <div class="alt-grid">
@@ -1991,6 +2031,18 @@
             </summary>
             <p class="faq-answer">
               Punto Switcher הוא כלי סגור שלא תומך בלינוקס וזמין במק רק בגרסה ישנה, Caramba Switcher דורש מנוי בתשלום בלי לינוקס, ו-Unfumble ו-Boomkey הם כלים סגורים בתשלום למק בלבד. retype פתוח בקוד פתוח MIT, חינמי לגמרי, תומך בהחלפה אוטומטית בין עברית לאנגלית ובין רוסית (ЙЦУКЕН) לאנגלית (רק לשפות שמותקנות במערכת) ורץ 100% אופליין בקובץ Rust של כ-3 MB על מק, ווינדוס ולינוקס.
+            </p>
+          </details>
+
+          <details class="faq-item">
+            <summary>
+              <span>איך retype משתווה לכלי קוד פתוח כמו PolterType, Keyboop, WaySwitch ו-FluentSwitcher?</span>
+              <svg class="faq-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </summary>
+            <p class="faq-answer">
+              לכל כלי קוד פתוח יש מיקוד מערכת שונה: Keyboop מיועד ל-macOS בלבד (אנגלית/רוסית), WaySwitch מיועד ל-Linux Wayland בלבד (רוסית/אנגלית), FluentSwitcher מיועד ל-Windows בלבד (רוסית/אנגלית), ו-PolterType חוצה פלטפורמות ותומך בהחלפת פריסה רב-לשונית כולל עברית ורוסית. אף אחד מארבעתם לא כולל תיקון שגיאות הקלדה באנגלית. retype מאחד תמיכה ב-Linux (Wayland ו-X11), macOS ו-Windows עם החלפה אוטומטית באמצע מילה לעברית/אנגלית ורוסית/אנגלית (ЙЦУКЕН) יחד עם תיקון שגיאות הקלדה באנגלית מבוסס הקשר.
             </p>
           </details>
 
