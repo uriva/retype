@@ -122,7 +122,7 @@
             "name": "На каких операционных системах и раскладках работает Retype?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора, WinGet, Scoop или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
+              "text": "На Linux (пакет .deb для Ubuntu/Debian, пакет .rpm для Fedora/RHEL/openSUSE или однострочная установка для любого дистрибутива; Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора, WinGet, Scoop или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
             }
           },
           {
@@ -2444,7 +2444,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Linux (<code>.deb</code> или скрипт для любого дистрибутива; Wayland и X11), macOS (<code>.dmg</code> и Homebrew Cask) и Windows (<code>Setup.exe</code> без прав админа, WinGet и Scoop). Стандартная раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC).
+              Linux (<code>.deb</code>, <code>.rpm</code> или скрипт для любого дистрибутива; Wayland и X11), macOS (<code>.dmg</code> и Homebrew Cask) и Windows (<code>Setup.exe</code> без прав админа, WinGet и Scoop). Стандартная раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC).
             </p>
           </details>
 
@@ -2670,6 +2670,7 @@
         "</svg>";
 
       const LINUX_DEB_PATTERN = /^retype_.*_amd64\.deb$/i;
+      const LINUX_RPM_PATTERN = /^retype-.*\.x86_64\.rpm$/i;
       const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
 
       const OS_CONFIG = {
@@ -2756,6 +2757,22 @@
                   assetKey: "linuxDeb",
                   pattern: LINUX_DEB_PATTERN,
                   sub: "Linux .deb · 64-bit · без терминала",
+                  kind: "native",
+                },
+              ],
+            },
+            {
+              key: "linuxRpm",
+              id: "linux-rpm-btn",
+              title: "Fedora / RHEL (.rpm)",
+              sub: "Linux .rpm · 64-bit · openSUSE",
+              variant: "secondary",
+              onlyWhenAssetPresent: true,
+              candidates: [
+                {
+                  assetKey: "linuxRpm",
+                  pattern: LINUX_RPM_PATTERN,
+                  sub: "Linux .rpm · 64-bit · openSUSE",
                   kind: "native",
                 },
               ],
@@ -2931,9 +2948,11 @@
         const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
+        const resolved = buttons
+          .map((btn) => ({ btn, match: resolveButtonAsset(btn) }))
+          .filter(({ btn, match }) => !btn.onlyWhenAssetPresent || Boolean(match.asset && match.asset.url));
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 ? " single" : "");
-        const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
+          "dl-grid" + (resolved.length <= 1 ? " single" : "");
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
         resolved.forEach(({ btn, match }) => {

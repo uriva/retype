@@ -745,8 +745,30 @@
 
       @media (min-width: 780px) {
         .quick-install-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: repeat(3, minmax(0, 1fr));
         }
+      }
+
+      .quick-install-meta {
+        margin: -0.35rem 0 0;
+        font-size: 0.76rem;
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+
+      .quick-install-meta code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.7rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .quick-install-meta a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
       }
 
       .quick-cmd-box {
@@ -1129,7 +1151,19 @@
                 data-copy="winget install UriValevski.Retype"
               >Copy</button>
             </div>
+            <div class="quick-cmd-box">
+              <span class="quick-cmd-os">Linux</span>
+              <code class="quick-cmd-code mono">curl -fsSL https://retype.uriv.me/install.sh | sh</code>
+              <button
+                class="quick-copy-btn"
+                type="button"
+                data-copy="curl -fsSL https://retype.uriv.me/install.sh | sh"
+              >Copy</button>
+            </div>
           </div>
+          <p class="quick-install-meta">
+            Linux packages: direct <code>.deb</code> (Ubuntu / Debian) &amp; <code>.rpm</code> (Fedora / RHEL / openSUSE) on the <a href="/linux/">Linux install page</a>.
+          </p>
         </section>
       </main>
 

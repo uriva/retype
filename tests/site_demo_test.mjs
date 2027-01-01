@@ -406,9 +406,11 @@ function validateHtmlPage(relPath, opts) {
     assert.ok(!html.includes("—") && !html.includes("&mdash;"), `${relPath}: must not contain em dashes`);
   }
 
-  // 8. Linux .deb button & version.json linuxDeb wiring present
+  // 8. Linux .deb & .rpm button + version.json linuxDeb / linuxRpm wiring present
   assert.ok(html.includes('id: "linux-deb-btn"'), `${relPath}: missing linux-deb-btn id`);
   assert.ok(html.includes('assetKey: "linuxDeb"'), `${relPath}: missing linuxDeb assetKey wiring`);
+  assert.ok(html.includes('id: "linux-rpm-btn"'), `${relPath}: missing linux-rpm-btn id`);
+  assert.ok(html.includes('assetKey: "linuxRpm"'), `${relPath}: missing linuxRpm assetKey wiring`);
 
   return { html, appSchema, faqSchema, faqSectionHtml: faqSectionMatch[0] };
 }
@@ -691,7 +693,7 @@ test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, a
   assert.ok(html.includes("retype updates on"), "site/ru/index.html: missing opt-in update check info");
 });
 
-test("site/sitemap.xml covers all 10 canonical URLs with lastmod 2026-12-30", () => {
+test("site/sitemap.xml covers all 10 canonical URLs with lastmod 2027-01-01", () => {
   const sitemap = fs.readFileSync(path.join(REPO_ROOT, "site/sitemap.xml"), "utf8");
   const expectedUrls = [
     "https://retype.uriv.me/",
@@ -712,7 +714,7 @@ test("site/sitemap.xml covers all 10 canonical URLs with lastmod 2026-12-30", ()
   const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
   assert.equal(lastmods.length, 10, "sitemap.xml must include <lastmod> on all 10 URLs");
   for (const lm of lastmods) {
-    assert.equal(lm, "2026-12-30", `unexpected lastmod ${lm}`);
+    assert.equal(lm, "2027-01-01", `unexpected lastmod ${lm}`);
   }
 
   for (const href of [
@@ -846,11 +848,149 @@ test("Linux .deb download button wires directly to version.json assets.linuxDeb 
     await new Promise((r) => setImmediate(r));
     const dlContainer = byId.get("download-buttons");
     const debBtn = dlContainer.children.find((c) => c.id === "linux-deb-btn");
+    const rpmBtn = dlContainer.children.find((c) => c.id === "linux-rpm-btn");
     const quickBox = dlContainer.children.find((c) => c.className === "quick-cmd-box");
     assert.ok(debBtn, `${relPath}: linux-deb-btn not rendered on Linux tab`);
     assert.equal(debBtn.href, mockManifest.assets.linuxDeb, `${relPath}: linux-deb-btn href mismatch`);
     assert.equal(debBtn.attrs.download, "retype_0.3.20_amd64.deb");
+    assert.equal(rpmBtn, undefined, `${relPath}: linux-rpm-btn must stay hidden when assets.linuxRpm is absent`);
+    assert.equal(dlContainer.className, "dl-grid single", `${relPath}: single .deb button should use dl-grid single`);
     assert.ok(quickBox, `${relPath}: quick-cmd-box (curl | sh) not rendered alongside .deb button`);
+  }
+});
+
+test("Linux .rpm download button renders and wires directly when version.json provides assets.linuxRpm in all 7 pages", async () => {
+  const allPages = [
+    "site/index.html",
+    "site/he/index.html",
+    "site/ru/index.html",
+    "site/alternatives/index.html",
+    "site/he/alternatives/index.html",
+    "site/ru/alternatives/index.html",
+    "site/linux/index.html",
+  ];
+  const mockManifestWithRpm = {
+    version: "0.3.35",
+    tag: "v0.3.35",
+    releaseUrl: "https://github.com/uriva/retype/releases/tag/v0.3.35",
+    assets: {
+      linuxDeb: "https://github.com/uriva/retype/releases/download/v0.3.35/retype_0.3.35_amd64.deb",
+      linuxRpm: "https://github.com/uriva/retype/releases/download/v0.3.35/retype-0.3.35-1.x86_64.rpm",
+      linuxTar: "https://github.com/uriva/retype/releases/download/v0.3.35/retype-0.3.35-linux-x86_64.tar.gz",
+    },
+  };
+
+  for (const relPath of allPages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts[scripts.length - 1][1];
+
+    function makeEl(tag = "div") {
+      const listeners = {};
+      return {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        href: "",
+        title: "",
+        value: "",
+        textContent: "",
+        _innerHTML: "",
+        get innerHTML() {
+          return this._innerHTML;
+        },
+        set innerHTML(v) {
+          this._innerHTML = String(v);
+          if (v === "") this.children = [];
+        },
+        hidden: false,
+        dataset: {},
+        style: {},
+        children: [],
+        attrs: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        removeAttribute(k) {
+          delete this.attrs[k];
+        },
+        addEventListener(ev, fn) {
+          (listeners[ev] ||= []).push(fn);
+        },
+        click() {
+          (listeners.click || []).forEach((fn) => fn({ target: this }));
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+          if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+          return null;
+        },
+        getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+      };
+    }
+
+    const byId = new Map();
+    const getEl = (id) => {
+      if (!byId.has(id)) {
+        const el = makeEl("div");
+        el.id = id;
+        if (id === "post-download-star" || id === "post-dl-brew") el.hidden = true;
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    };
+    const sandbox = {
+      console,
+      URL,
+      URLSearchParams,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      Promise,
+      Date,
+      Math,
+      JSON,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+      navigator: { userAgent: "Mozilla/5.0 (X11; Linux x86_64)", languages: ["en-US"] },
+      window: {
+        location: { search: "" },
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl("meta"),
+        querySelectorAll: () => [],
+        addEventListener() {},
+        createElement: (tag) => makeEl(tag),
+      },
+      fetch: async () => ({ ok: true, json: async () => mockManifestWithRpm }),
+    };
+
+    vm.runInNewContext(mainScript, sandbox);
+    await new Promise((r) => setImmediate(r));
+
+    const dlContainer = byId.get("download-buttons");
+    const debBtn = dlContainer.children.find((c) => c.id === "linux-deb-btn");
+    const rpmBtn = dlContainer.children.find((c) => c.id === "linux-rpm-btn");
+    const banner = byId.get("post-download-star");
+
+    assert.ok(debBtn, `${relPath}: linux-deb-btn missing when linuxRpm is present`);
+    assert.ok(rpmBtn, `${relPath}: linux-rpm-btn must render when version.json provides assets.linuxRpm`);
+    assert.equal(dlContainer.className, "dl-grid", `${relPath}: .deb + .rpm buttons must render side-by-side in dl-grid`);
+    assert.equal(rpmBtn.href, mockManifestWithRpm.assets.linuxRpm, `${relPath}: linux-rpm-btn href mismatch`);
+    assert.equal(rpmBtn.attrs.download, "retype-0.3.35-1.x86_64.rpm");
+    assert.equal(banner.hidden, true);
+    rpmBtn.click();
+    assert.equal(banner.hidden, false, `${relPath}: clicking linux-rpm-btn must reveal post-download star banner`);
   }
 });
 
@@ -2239,6 +2379,8 @@ test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO
     assert.ok(html.includes(spec.downloadHref), `${spec.relPath}: missing localized download CTA ${spec.downloadHref}`);
     assert.ok(html.includes("brew tap uriva/retype https://github.com/uriva/retype"), `${spec.relPath}: missing Homebrew snippet`);
     assert.ok(html.includes("winget install UriValevski.Retype"), `${spec.relPath}: missing WinGet snippet`);
+    assert.ok(html.includes("curl -fsSL https://retype.uriv.me/install.sh | sh"), `${spec.relPath}: missing Linux curl quick-install snippet`);
+    assert.ok(html.includes(".deb") && html.includes(".rpm") && html.includes('href="/linux/"'), `${spec.relPath}: missing Linux .deb/.rpm package note linking /linux/`);
 
     for (const [lang, href] of [
       ["en", "https://retype.uriv.me/fix/"],
@@ -2436,4 +2578,32 @@ test("README.he.md exists with full v0.3.34 parity and all 3 READMEs have 3-way 
   ]) {
     assert.ok(heText.includes(required), `README.he.md missing "${required}"`);
   }
+});
+
+test("all 3 READMEs link localized /fix/ tools and document Linux .rpm packages", () => {
+  const specs = [
+    ["README.md", "https://retype.uriv.me/fix/", "sudo dnf install"],
+    ["README.he.md", "https://retype.uriv.me/he/fix/", "sudo dnf install"],
+    ["README.ru.md", "https://retype.uriv.me/ru/fix/", "sudo dnf install"],
+  ];
+  for (const [relPath, fixUrl, dnfCmd] of specs) {
+    const content = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(content.includes(fixUrl), `${relPath}: missing localized online layout fixer link ${fixUrl}`);
+    assert.ok(content.includes(".rpm") && content.includes(dnfCmd), `${relPath}: missing Linux .rpm install documentation`);
+  }
+});
+
+test("IndexNow static key file and non-blocking deploy.yml ping stay in sync", () => {
+  const key = "8f4c2a9e7b1d4056a3e9c82f1b6d4e70";
+  assert.match(key, /^[0-9a-f]{32}$/);
+  const keyPath = path.join(REPO_ROOT, "site", `${key}.txt`);
+  assert.ok(fs.existsSync(keyPath), `missing IndexNow key file site/${key}.txt`);
+  const keyBody = fs.readFileSync(keyPath, "utf8").trim();
+  assert.equal(keyBody, key, `site/${key}.txt must contain exact key`);
+
+  const deployYml = fs.readFileSync(path.join(REPO_ROOT, ".github/workflows/deploy.yml"), "utf8");
+  assert.ok(deployYml.includes("continue-on-error: true"), "deploy.yml: IndexNow step must be non-blocking");
+  assert.ok(deployYml.includes(key), "deploy.yml: IndexNow step must reference the exact static key");
+  assert.ok(deployYml.includes("https://api.indexnow.org/indexnow"), "deploy.yml: missing api.indexnow.org endpoint");
+  assert.ok(deployYml.includes("https://yandex.com/indexnow"), "deploy.yml: missing yandex.com/indexnow endpoint");
 });
