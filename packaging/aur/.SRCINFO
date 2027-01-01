@@ -1,0 +1,27 @@
+pkgbase = retype-bin
+	pkgdesc = 100% local desktop autocorrect and automatic keyboard language switcher (EN/HE/RU)
+	pkgver = 0.3.34
+	pkgrel = 1
+	url = https://retype.uriv.me
+	install = retype-bin.install
+	arch = x86_64
+	license = MIT
+	depends = glibc
+	depends = libgcc
+	optdepends = glib2: GNOME/KDE D-Bus layout detection (gdbus, gsettings) and desktop notifications
+	optdepends = libnotify: desktop notification fallback (notify-send)
+	optdepends = hyprland: native Hyprland keyboard layout switching (hyprctl)
+	optdepends = sway: native Sway keyboard layout switching (swaymsg)
+	optdepends = ibus: GNOME/IBus keyboard layout detection
+	optdepends = xorg-setxkbmap: X11 keyboard layout detection (setxkbmap)
+	optdepends = curl: CLI update installer helper
+	provides = retype
+	conflicts = retype
+	options = !strip
+	options = !debug
+	source = https://github.com/uriva/retype/releases/download/v0.3.34/retype_0.3.34_amd64.deb
+	source = LICENSE-v0.3.34::https://raw.githubusercontent.com/uriva/retype/v0.3.34/LICENSE
+	sha256sums = 894404f2bec73ef07c4c44d76895db7eaa6a61a354130b27410d9c2d51a6ec25
+	sha256sums = ee22e92222de729c8610c181f498a3c7dfcce678dc808fd0ca117961741cb69c
+
+pkgname = retype-bin

@@ -204,14 +204,15 @@ jobs:
               --notes-file release-notes-header.md \
               --generate-notes
           fi
-      - name: Update Homebrew Cask and Scoop bucket on main
+      - name: Update Homebrew Cask, Scoop bucket, and AUR package on main
         continue-on-error: true
         run: |
           ARM_SHA=$(awk -v f="Retype-v${VERSION}-macos-arm64.dmg" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
           X64_SHA=$(awk -v f="Retype-v${VERSION}-macos-x64.dmg" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
           WIN_ZIP_SHA=$(awk -v f="Retype-${VERSION}-windows-x64.zip" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
-          if [ -z "$ARM_SHA" ] || [ -z "$X64_SHA" ] || [ -z "$WIN_ZIP_SHA" ]; then
-            echo "Skipping package manifest update: missing checksums for v${VERSION} (arm=${ARM_SHA}, x64=${X64_SHA}, win_zip=${WIN_ZIP_SHA})" >&2
+          LINUX_DEB_SHA=$(awk -v f="retype_${VERSION}_amd64.deb" '$2 == f { print $1; exit }' release-artifacts/SHA256SUMS.txt)
+          if [ -z "$ARM_SHA" ] || [ -z "$X64_SHA" ] || [ -z "$WIN_ZIP_SHA" ] || [ -z "$LINUX_DEB_SHA" ]; then
+            echo "Skipping package manifest update: missing checksums for v${VERSION} (arm=${ARM_SHA}, x64=${X64_SHA}, win_zip=${WIN_ZIP_SHA}, linux_deb=${LINUX_DEB_SHA})" >&2
             exit 1
           fi
           git clone --depth 1 --branch main "https://github.com/${GITHUB_REPOSITORY}.git" pkg-repo
@@ -238,14 +239,52 @@ jobs:
           arch64["extract_dir"] = f"Retype-{ver}-windows-x64"
           scoop_path.write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
           PY
-          if git diff --quiet Casks/retype.rb bucket/retype.json; then
-            echo "Casks/retype.rb and bucket/retype.json are already up to date for v${VERSION}"
+          python3 packaging/update_aur.py --version "${VERSION}" --deb-sha256 "${LINUX_DEB_SHA}"
+          if git diff --quiet Casks/retype.rb bucket/retype.json packaging/aur/PKGBUILD packaging/aur/.SRCINFO; then
+            echo "Package manifests (Homebrew, Scoop, AUR) are already up to date for v${VERSION}"
             exit 0
           fi
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Casks/retype.rb bucket/retype.json
-          git commit -m "chore: update Homebrew Cask and Scoop bucket to v${VERSION} [skip ci]"
+          git add Casks/retype.rb bucket/retype.json packaging/aur/PKGBUILD packaging/aur/.SRCINFO
+          git commit -m "chore: update Homebrew Cask, Scoop bucket, and AUR package to v${VERSION} [skip ci]"
           git push origin HEAD:main
+      - name: Publish retype-bin to Arch Linux AUR
+        continue-on-error: true
+        env:
+          AUR_SSH_PRIVATE_KEY: ${{ secrets.AUR_SSH_PRIVATE_KEY }}
+          AUR_GIT_NAME: ${{ secrets.AUR_GIT_NAME }}
+          AUR_GIT_EMAIL: ${{ secrets.AUR_GIT_EMAIL }}
+        run: |
+          if [ -z "${AUR_SSH_PRIVATE_KEY:-}" ]; then
+            echo "Skipping AUR publish: AUR_SSH_PRIVATE_KEY secret is not configured."
+            exit 0
+          fi
+          if [ ! -d pkg-repo/packaging/aur ]; then
+            echo "Skipping AUR publish: pkg-repo/packaging/aur not found." >&2
+            exit 1
+          fi
+
+          SSH_DIR="$(mktemp -d)"
+          trap 'rm -rf "$SSH_DIR"' EXIT
+          chmod 700 "$SSH_DIR"
+          printf '%s\n' "$AUR_SSH_PRIVATE_KEY" > "$SSH_DIR/id_aur"
+          chmod 600 "$SSH_DIR/id_aur"
+          ssh-keyscan -H aur.archlinux.org > "$SSH_DIR/known_hosts" 2>/dev/null
+          chmod 644 "$SSH_DIR/known_hosts"
+
+          export GIT_SSH_COMMAND="ssh -i ${SSH_DIR}/id_aur -o UserKnownHostsFile=${SSH_DIR}/known_hosts -o IdentitiesOnly=yes"
+          git clone ssh://aur@aur.archlinux.org/retype-bin.git aur-repo
+          cp pkg-repo/packaging/aur/PKGBUILD pkg-repo/packaging/aur/.SRCINFO pkg-repo/packaging/aur/retype-bin.install aur-repo/
+          cd aur-repo
+          git add PKGBUILD .SRCINFO retype-bin.install
+          if git diff --cached --quiet; then
+            echo "AUR retype-bin is already up to date for v${VERSION}"
+            exit 0
+          fi
+          git config user.name "${AUR_GIT_NAME:-Uri Valevski}"
+          git config user.email "${AUR_GIT_EMAIL:-uri@uriv.me}"
+          git commit -m "Update to v${VERSION}"
+          git push origin HEAD:master
       - name: Trigger site deploy to sync version.json
         run: gh workflow run deploy.yml -R "${GITHUB_REPOSITORY}" --ref main

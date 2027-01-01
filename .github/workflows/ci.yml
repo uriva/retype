@@ -19,7 +19,8 @@ jobs:
           python3 -c 'import json; d=json.load(open("site/version.json")); assert isinstance(d.get("version"), str) and d["version"]'
           python3 -c 'import json, re; d=json.load(open("bucket/retype.json")); a=d["architecture"]["64bit"]; v=d["version"]; assert v and re.fullmatch(r"[0-9a-f]{64}", a["hash"]) and a["extract_dir"]==f"Retype-{v}-windows-x64" and a["url"].endswith(f"/v{v}/Retype-{v}-windows-x64.zip")'
           python3 packaging/check_windows_pe_imports.py --self-test
-          bash -n packaging/build_linux_deb.sh packaging/build_macos_dmg.sh
+          python3 packaging/update_aur.py --check
+          bash -n packaging/build_linux_deb.sh packaging/build_macos_dmg.sh packaging/aur/PKGBUILD packaging/aur/retype-bin.install
       - name: Run Rust unit & parity tests
         run: cargo test --release
       - name: Build release binary & smoke-test CLI
