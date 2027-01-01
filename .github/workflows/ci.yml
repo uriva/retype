@@ -12,6 +12,9 @@ jobs:
       - uses: actions/checkout@v7
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
       - name: Check packaging scripts & manifest JSON
         run: |
           CARGO_VER=$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' Cargo.toml)
@@ -20,7 +23,10 @@ jobs:
           python3 -c 'import json, re; d=json.load(open("bucket/retype.json")); a=d["architecture"]["64bit"]; v=d["version"]; assert v and re.fullmatch(r"[0-9a-f]{64}", a["hash"]) and a["extract_dir"]==f"Retype-{v}-windows-x64" and a["url"].endswith(f"/v{v}/Retype-{v}-windows-x64.zip")'
           python3 packaging/check_windows_pe_imports.py --self-test
           python3 packaging/update_aur.py --check
-          bash -n packaging/build_linux_deb.sh packaging/build_macos_dmg.sh packaging/aur/PKGBUILD packaging/aur/retype-bin.install
+          bash -n packaging/build_linux_deb.sh packaging/build_linux_rpm.sh packaging/build_macos_dmg.sh packaging/aur/PKGBUILD packaging/aur/retype-bin.install
+          ./packaging/build_linux_rpm.sh --check-spec
+      - name: Run site, SEO & README parity tests
+        run: node --test tests/site_demo_test.mjs
       - name: Run Rust unit & parity tests
         run: cargo test --release
       - name: Build release binary & smoke-test CLI
@@ -28,6 +34,31 @@ jobs:
           cargo build --release
           ./target/release/retype --version
           ./target/release/retype test "akuo ,usv/ teh characteristcs user_id"
+      - name: Build & verify Linux .rpm package
+        run: |
+          CARGO_VER=$(awk -F'"' '/^version[[:space:]]*=[[:space:]]*"/ { print $2; exit }' Cargo.toml)
+          sudo apt-get update && sudo apt-get install -y rpm
+          RETYPE_VERSION="${CARGO_VER}" RETYPE_BIN="target/release/retype" ./packaging/build_linux_rpm.sh x86_64
+          RPM_PATH="dist/retype-${CARGO_VER}-1.x86_64.rpm"
+          rpm -qip "${RPM_PATH}"
+          RPM_FILES="$(rpm -qlp "${RPM_PATH}")"
+          printf '%s\n' "${RPM_FILES}"
+          for expected in \
+            /usr/bin/retype \
+            /usr/lib/retype/retype \
+            /usr/lib/retype/models \
+            /usr/share/retype/models \
+            /usr/share/retype/models/char_lm_en.npz \
+            /usr/share/applications/retype.desktop \
+            /usr/share/icons/hicolor/128x128/apps/retype.png \
+            /usr/share/icons/hicolor/scalable/apps/retype.svg \
+            /usr/lib/systemd/user/retype.service \
+            /usr/lib/udev/rules.d/70-retype.rules; do
+            printf '%s\n' "${RPM_FILES}" | grep -Fxq "${expected}" || {
+              echo "Error: missing expected path in RPM payload: ${expected}" >&2
+              exit 1
+            }
+          done
 
   macos:
     runs-on: macos-latest

@@ -71,12 +71,38 @@ jobs:
           RETYPE_VERSION="${VER}" RETYPE_BIN="target/release/retype" ./packaging/build_linux_deb.sh amd64
           dpkg-deb -I "dist/retype_${VER}_amd64.deb"
           dpkg-deb -c "dist/retype_${VER}_amd64.deb"
+      - name: Build Linux .rpm package
+        run: |
+          VER="${{ needs.resolve-version.outputs.version }}"
+          sudo apt-get update && sudo apt-get install -y rpm
+          RETYPE_VERSION="${VER}" RETYPE_BIN="target/release/retype" ./packaging/build_linux_rpm.sh x86_64
+          RPM_PATH="dist/retype-${VER}-1.x86_64.rpm"
+          rpm -qip "${RPM_PATH}"
+          RPM_FILES="$(rpm -qlp "${RPM_PATH}")"
+          printf '%s\n' "${RPM_FILES}"
+          for expected in \
+            /usr/bin/retype \
+            /usr/lib/retype/retype \
+            /usr/lib/retype/models \
+            /usr/share/retype/models \
+            /usr/share/retype/models/char_lm_en.npz \
+            /usr/share/applications/retype.desktop \
+            /usr/share/icons/hicolor/128x128/apps/retype.png \
+            /usr/share/icons/hicolor/scalable/apps/retype.svg \
+            /usr/lib/systemd/user/retype.service \
+            /usr/lib/udev/rules.d/70-retype.rules; do
+            printf '%s\n' "${RPM_FILES}" | grep -Fxq "${expected}" || {
+              echo "Error: missing expected path in RPM payload: ${expected}" >&2
+              exit 1
+            }
+          done
       - uses: actions/upload-artifact@v7
         with:
           name: retype-linux-x64
           path: |
             dist/retype-*-linux-x86_64.tar.gz
             dist/retype_*_amd64.deb
+            dist/retype-*-1.x86_64.rpm
 
   build-macos:
     needs: resolve-version
@@ -196,6 +222,7 @@ jobs:
           - **Windows (Scoop):** \`scoop bucket add retype https://github.com/uriva/retype; scoop install retype\`
           - **Windows (64-bit, no admin required):** [Retype-Setup-v${VERSION}-windows-x64.exe](${DL_BASE}/Retype-Setup-v${VERSION}-windows-x64.exe)
           - **Linux (Ubuntu / Debian):** [retype_${VERSION}_amd64.deb](${DL_BASE}/retype_${VERSION}_amd64.deb) or one-line install: \`curl -fsSL https://retype.uriv.me/install.sh | sh\`
+          - **Linux (Fedora / RHEL / Nobara / openSUSE):** [retype-${VERSION}-1.x86_64.rpm](${DL_BASE}/retype-${VERSION}-1.x86_64.rpm)
 
           > **First-time opening (unsigned early release):** On **macOS**, open **System Settings → Privacy & Security** and click **Open Anyway** (macOS Sequoia) or **Allow Anyway** (older macOS) — or run \`xattr -cr /Applications/Retype.app\` — then grant **Accessibility** (after upgrading an unsigned build, if the menu bar shows \`⇄ !\`, toggle Retype off and back on in **Privacy & Security → Accessibility**). On **Windows**, click **More info → Run anyway** if SmartScreen prompts.
           EOF
