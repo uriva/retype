@@ -1,13 +1,13 @@
 {
-  "version": "0.3.34",
+  "version": "0.3.35",
   "description": "100% local desktop autocorrect and automatic keyboard language switcher",
   "homepage": "https://retype.uriv.me/",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/uriva/retype/releases/download/v0.3.34/Retype-0.3.34-windows-x64.zip",
-      "hash": "cc79b508b963cce03cc7cf59939b76785e6a491a6f61171208127f143ab5900a",
-      "extract_dir": "Retype-0.3.34-windows-x64"
+      "url": "https://github.com/uriva/retype/releases/download/v0.3.35/Retype-0.3.35-windows-x64.zip",
+      "hash": "0469ba0565b41a76e08d88bcf3cddfd667b1f87575b26c20835b9663c50c3951",
+      "extract_dir": "Retype-0.3.35-windows-x64"
     }
   },
   "bin": "retype.exe",

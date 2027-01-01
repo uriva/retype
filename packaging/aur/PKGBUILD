@@ -1,6 +1,6 @@
 # Maintainer: Uri Valevski <uri@uriv.me>
 pkgname=retype-bin
-pkgver=0.3.34
+pkgver=0.3.35
 pkgrel=1
 pkgdesc='100% local desktop autocorrect and automatic keyboard language switcher (EN/HE/RU)'
 arch=('x86_64')
@@ -25,7 +25,7 @@ source=(
   "LICENSE-v${pkgver}::https://raw.githubusercontent.com/uriva/retype/v${pkgver}/LICENSE"
 )
 sha256sums=(
-  '894404f2bec73ef07c4c44d76895db7eaa6a61a354130b27410d9c2d51a6ec25'
+  'bd74151669613d7f5512cc581e044c7cf88267a4f7af2883995dd4a788fc46a6'
   'ee22e92222de729c8610c181f498a3c7dfcce678dc808fd0ca117961741cb69c'
 )
 
