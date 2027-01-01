@@ -1376,6 +1376,17 @@ impl LanguageDetector {
             {
                 required_margin = required_margin.min(2.90);
             }
+            if current_layout == Layout::Us
+                && layout == Layout::Il
+                && effective_ctx >= 1
+                && eff_cur.zipf == 0.0
+                && eff_cur.lm_score <= -3.70
+                && tgt_core_len >= 6
+                && cand.zipf >= 2.5
+                && cand.lm_score >= -3.10
+            {
+                required_margin = required_margin.min(2.90);
+            }
 
             // Protect short (<=4 char) US tokens whose target rendering is weakly/moderately attested
             // (e.g. 'xpro' -> 'ספרם' z=3.13, 'hteh', 'btho', 'jq' -> 'ой' z=5.0) and 3-char attested
