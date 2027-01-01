@@ -98,7 +98,7 @@
             "name": "Какая лучшая открытая альтернатива Punto Switcher для macOS, Windows и Linux?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Retype это бесплатная утилита с открытым кодом (MIT) на Rust (~3 МБ), которая работает нативно на macOS 12 Monterey и новее (Apple Silicon и Intel, через .dmg или Homebrew Cask), Windows (установщик Setup.exe без прав администратора или Scoop) и Linux (пакет .deb и однострочный установщик для Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11). Она автоматически переключает раскладку RU/EN (ЙЦУКЕН) и EN/HE прямо в середине слова, исправляет английские опечатки и работает 100% локально без фоновых сетевых запросов."
+              "text": "Retype это бесплатная утилита с открытым кодом (MIT) на Rust (~3 МБ), которая работает нативно на macOS 12 Monterey и новее (Apple Silicon и Intel, через .dmg или Homebrew Cask), Windows (установщик Setup.exe без прав администратора, WinGet или Scoop) и Linux (пакет .deb и однострочный установщик для Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11). Она автоматически переключает раскладку RU/EN (ЙЦУКЕН) и EN/HE прямо в середине слова, исправляет английские опечатки и работает 100% локально без фоновых сетевых запросов."
             }
           },
           {
@@ -114,7 +114,7 @@
             "name": "Как Retype соотносится с RuSwitcher, keyboop, PolterType, WaySwitch и FluentSwitcher?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "RuSwitcher (MIT, Swift) и keyboop это открытые утилиты только для macOS (RuSwitcher ориентирован в первую очередь на горячую клавишу с бета-авторежимом, а keyboop на исправление EN/RU по хоткею без буфера обмена, локальную диктовку и сниппеты, без иврита и автокоррекции опечаток). WaySwitch это открытый переключатель RU/EN только для Linux Wayland, а FluentSwitcher только для Windows (оба без иврита и без автокоррекции опечаток). PolterType (MIT, Rust) тоже кроссплатформенный и поддерживает множество раскладок, включая русский и иврит, через TOML-конфиги, но ограничивается переключением раскладки без автокоррекции английских опечаток. Retype объединяет macOS, Windows и Linux (Wayland и X11), автопереключение прямо по ходу слова (CharGRU-LM), контекстную автокоррекцию английских опечаток (TypoMLP + ContextGRU-LM) и готовые пакеты для Homebrew, Scoop и Ubuntu/Debian (.deb)."
+              "text": "RuSwitcher (MIT, Swift) и keyboop это открытые утилиты только для macOS (RuSwitcher ориентирован в первую очередь на горячую клавишу с бета-авторежимом, а keyboop на исправление EN/RU по хоткею без буфера обмена, локальную диктовку и сниппеты, без иврита и автокоррекции опечаток). WaySwitch это открытый переключатель RU/EN только для Linux Wayland, а FluentSwitcher только для Windows (оба без иврита и без автокоррекции опечаток). PolterType (MIT, Rust) тоже кроссплатформенный и поддерживает множество раскладок, включая русский и иврит, через TOML-конфиги, но ограничивается переключением раскладки без автокоррекции английских опечаток. Retype объединяет macOS, Windows и Linux (Wayland и X11), автопереключение прямо по ходу слова (CharGRU-LM), контекстную автокоррекцию английских опечаток (TypoMLP + ContextGRU-LM) и готовые пакеты для Homebrew, WinGet, Scoop и Ubuntu/Debian (.deb)."
             }
           },
           {
@@ -1685,7 +1685,7 @@
             </div>
             <div class="fact-item">
               <strong>macOS, Windows и Linux</strong>
-              Apple Silicon и Intel (Homebrew и .dmg), Windows (Scoop и Setup.exe), Linux (.deb, Wayland на GNOME/KDE/Sway/Hyprland и X11).
+              Apple Silicon и Intel (Homebrew и .dmg), Windows (WinGet, Scoop и Setup.exe), Linux (.deb, Wayland на GNOME/KDE/Sway/Hyprland и X11).
             </div>
             <div class="fact-item">
               <strong>100% локально и офлайн</strong>
@@ -1977,7 +1977,7 @@
           <article class="alt-card">
             <h3>Переход с Punto Switcher на macOS, Windows и Linux</h3>
             <p>
-              У Punto Switcher за много лет накопилась сильная база русских исключений и автозамен на Windows, но программа остаётся закрытой, не поддерживает Linux, а версия для macOS давно устарела. Retype даёт прозрачный код на Rust (MIT), нативный запуск на macOS Apple Silicon (через Homebrew Cask или <code>.dmg</code>), <a href="/linux/">Linux Wayland и X11</a> (через <code>.deb</code> или <code>install.sh</code>) и Windows (Scoop или <code>Setup.exe</code> без прав админа).
+              У Punto Switcher за много лет накопилась сильная база русских исключений и автозамен на Windows, но программа остаётся закрытой, не поддерживает Linux, а версия для macOS давно устарела. Retype даёт прозрачный код на Rust (MIT), нативный запуск на macOS Apple Silicon (через Homebrew Cask или <code>.dmg</code>), <a href="/linux/">Linux Wayland и X11</a> (через <code>.deb</code> или <code>install.sh</code>) и Windows (WinGet, Scoop или <code>Setup.exe</code> без прав админа).
             </p>
           </article>
 
@@ -1998,7 +1998,7 @@
           <article class="alt-card">
             <h3>Сравнение с PolterType на Linux, macOS и Windows</h3>
             <p>
-              PolterType тоже написан на Rust под лицензией MIT, работает на Wayland/X11, macOS и Windows без телеметрии и удобен поддержкой произвольных раскладок через TOML. Retype делает ставку на нейросетевые локальные модели (<code>CharGRU-LM</code>, <code>TypoMLP</code>, <code>ContextGRU-LM</code>) в бинарнике ~3 МБ: переключение ещё до нажатия пробела, контекстная правка английских опечаток без ложных срабатываний в коде и готовая установка через Homebrew, Scoop и <code>.deb</code>.
+              PolterType тоже написан на Rust под лицензией MIT, работает на Wayland/X11, macOS и Windows без телеметрии и удобен поддержкой произвольных раскладок через TOML. Retype делает ставку на нейросетевые локальные модели (<code>CharGRU-LM</code>, <code>TypoMLP</code>, <code>ContextGRU-LM</code>) в бинарнике ~3 МБ: переключение ещё до нажатия пробела, контекстная правка английских опечаток без ложных срабатываний в коде и готовая установка через Homebrew, WinGet, Scoop и <code>.deb</code>.
             </p>
           </article>
         </div>
@@ -2015,7 +2015,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Retype это бесплатная открытая (MIT) утилита на Rust (~3 МБ), работающая на macOS 12 Monterey и новее (Apple Silicon и Intel, <code>.dmg</code> или Homebrew Cask), Windows (<code>Setup.exe</code> без прав админа или Scoop) и <a href="/linux/">Linux</a> (пакет <code>.deb</code> или <code>install.sh</code> для Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11). Автопереключение RU/EN (ЙЦУКЕН) и EN/HE включается автоматически только для установленных в системе раскладок, а всё вычисление проходит 100% локально.
+              Retype это бесплатная открытая (MIT) утилита на Rust (~3 МБ), работающая на macOS 12 Monterey и новее (Apple Silicon и Intel, <code>.dmg</code> или Homebrew Cask), Windows (<code>Setup.exe</code> без прав админа, WinGet или Scoop) и <a href="/linux/">Linux</a> (пакет <code>.deb</code> или <code>install.sh</code> для Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11). Автопереключение RU/EN (ЙЦУКЕН) и EN/HE включается автоматически только для установленных в системе раскладок, а всё вычисление проходит 100% локально.
             </p>
           </details>
 
@@ -2039,7 +2039,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              RuSwitcher и keyboop это сильные открытые инструменты только для macOS (у RuSwitcher нативный Swift-интерфейс и хоткей по умолчанию, у keyboop исправление EN/RU без буфера обмена, диктовка и сниппеты, без иврита и автокоррекции опечаток). WaySwitch решает переключение RU/EN только на Linux Wayland, а FluentSwitcher только на Windows (оба без иврита и без автокоррекции опечаток). PolterType тоже написан на Rust (MIT) для всех трёх ОС и поддерживает много раскладок, включая русский и иврит, но без автокоррекции английских опечаток. Retype объединяет все три ОС, автопереключение прямо по ходу слова, локальную нейросетевую автокоррекцию английских опечаток и пакеты Homebrew, Scoop и <code>.deb</code>.
+              RuSwitcher и keyboop это сильные открытые инструменты только для macOS (у RuSwitcher нативный Swift-интерфейс и хоткей по умолчанию, у keyboop исправление EN/RU без буфера обмена, диктовка и сниппеты, без иврита и автокоррекции опечаток). WaySwitch решает переключение RU/EN только на Linux Wayland, а FluentSwitcher только на Windows (оба без иврита и без автокоррекции опечаток). PolterType тоже написан на Rust (MIT) для всех трёх ОС и поддерживает много раскладок, включая русский и иврит, но без автокоррекции английских опечаток. Retype объединяет все три ОС, автопереключение прямо по ходу слова, локальную нейросетевую автокоррекцию английских опечаток и пакеты Homebrew, WinGet, Scoop и <code>.deb</code>.
             </p>
           </details>
 
@@ -2226,8 +2226,10 @@
               ],
             },
           ],
-          quickCmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
-          quickCmdLabel: "Установка через Scoop",
+          quickCmds: [
+            { cmd: "winget install UriValevski.Retype", label: "Установка через WinGet" },
+            { cmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype", label: "Установка через Scoop" },
+          ],
           firstOpenHtml:
             'Запустите установщик двойным кликом, терминал и права администратора не требуются (есть автозапуск с Windows). Если SmartScreen покажет предупреждение, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
           firstOpenFallbackHtml:
@@ -2235,9 +2237,9 @@
           verifyHtml:
             'Тест офлайн: <code>retype.exe test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + прямое переключение HKL), права администратора не требуются. Поддерживается стандартная русская раскладка ЙЦУКЕН. Установку из Scoop обновляйте через scoop update retype и удаляйте через scoop uninstall retype (для Setup .exe обновление поверх, удаление через Параметры Windows -> Приложения).",
-          update: "scoop update retype",
-          uninstall: "scoop uninstall retype",
+          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + прямое переключение HKL), права администратора не требуются. Поддерживается стандартная русская раскладка ЙЦУКЕН. Установку из WinGet обновляйте через winget upgrade UriValevski.Retype и удаляйте через winget uninstall UriValevski.Retype (для Scoop: scoop update retype и scoop uninstall retype; для Setup .exe обновление поверх, удаление через Параметры Windows -> Приложения).",
+          update: "winget upgrade UriValevski.Retype",
+          uninstall: "winget uninstall UriValevski.Retype",
         },
         linux: {
           heroLabel: "Установить на Linux",
@@ -2301,7 +2303,9 @@
       function syncPostDownloadBrew() {
         if (postDlBrewEl) {
           const cfg = OS_CONFIG[activeOs];
-          const hasInlineQuickCmd = Boolean(cfg && cfg.quickCmd);
+          const hasInlineQuickCmd = Boolean(
+            cfg && (cfg.quickCmd || (Array.isArray(cfg.quickCmds) && cfg.quickCmds.length))
+          );
           postDlBrewEl.hidden = activeOs !== "mac" || lastPostDlTrigger === "copy" || hasInlineQuickCmd;
         }
       }
@@ -2448,11 +2452,16 @@
           a.addEventListener("click", () => showPostDownloadBanner("download"));
           downloadButtonsEl.appendChild(a);
         });
-        if (cfg.quickCmd) {
+        const quickCmds = Array.isArray(cfg.quickCmds)
+          ? cfg.quickCmds
+          : cfg.quickCmd
+          ? [{ cmd: cfg.quickCmd, label: cfg.quickCmdLabel }]
+          : [];
+        quickCmds.forEach(({ cmd, label }) => {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
-          if (cfg.quickCmdLabel) {
-            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          if (label) {
+            box.setAttribute("aria-label", label);
           }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
@@ -2460,20 +2469,20 @@
           prompt.textContent = "$";
           const code = document.createElement("code");
           code.className = "quick-cmd-code mono";
-          code.textContent = cfg.quickCmd;
+          code.textContent = cmd;
           const btn = document.createElement("button");
           btn.className = "quick-copy-btn";
           btn.type = "button";
           btn.textContent = "Копировать";
           btn.addEventListener("click", () => {
-            copyText(cfg.quickCmd, btn);
+            copyText(cmd, btn);
             showPostDownloadBanner("copy");
           });
           box.appendChild(prompt);
           box.appendChild(code);
           box.appendChild(btn);
           downloadButtonsEl.appendChild(box);
-        }
+        });
         firstOpenNoteEl.innerHTML =
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml

@@ -122,7 +122,7 @@
             "name": "На каких операционных системах и раскладках работает Retype?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора, Scoop или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
+              "text": "На Linux (пакет .deb для Ubuntu/Debian или однострочная установка для любого дистрибутива; Wayland на GNOME, KDE Plasma, Sway, Hyprland и X11), macOS (установщик .dmg для Apple Silicon и Intel, а также Homebrew Cask) и Windows (установщик Setup.exe 64-bit без прав администратора, WinGet, Scoop или портативный .zip). Поддерживается стандартная русская раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC, не фонетическая)."
             }
           },
           {
@@ -2443,7 +2443,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Linux (<code>.deb</code> или скрипт для любого дистрибутива; Wayland и X11), macOS (<code>.dmg</code> и Homebrew Cask) и Windows (<code>Setup.exe</code> без прав админа и Scoop). Стандартная раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC).
+              Linux (<code>.deb</code> или скрипт для любого дистрибутива; Wayland и X11), macOS (<code>.dmg</code> и Homebrew Cask) и Windows (<code>Setup.exe</code> без прав админа, WinGet и Scoop). Стандартная раскладка ЙЦУКЕН (на macOS: Russian или Russian - PC).
             </p>
           </details>
 
@@ -2724,8 +2724,10 @@
               ],
             },
           ],
-          quickCmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
-          quickCmdLabel: "Установка через Scoop",
+          quickCmds: [
+            { cmd: "winget install UriValevski.Retype", label: "Установка через WinGet" },
+            { cmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype", label: "Установка через Scoop" },
+          ],
           firstOpenHtml:
             'Неподписанная сборка, права админа не нужны. Если появится SmartScreen, нажмите <strong>Подробнее &rarr; Выполнить в любом случае</strong>.',
           firstOpenFallbackHtml:
@@ -2733,9 +2735,9 @@
           verifyHtml:
             'Тест офлайн: <code>retype.exe test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора. Установку из Scoop обновляйте через scoop update retype и удаляйте через scoop uninstall retype (для Setup .exe запустите новый установщик поверх или удалите через Параметры Windows -> Приложения).",
-          update: "scoop update retype",
-          uninstall: "scoop uninstall retype",
+          note: "Нативный бинарник Rust (Win32 WH_KEYBOARD_LL + SendInput + WM_INPUTLANGCHANGEREQUEST). Поддерживает стандартную русскую раскладку ЙЦУКЕН без прав администратора. Установку из WinGet обновляйте через winget upgrade UriValevski.Retype и удаляйте через winget uninstall UriValevski.Retype (для Scoop: scoop update retype и scoop uninstall retype; для Setup .exe запустите новый установщик поверх или удалите через Параметры Windows -> Приложения).",
+          update: "winget upgrade UriValevski.Retype",
+          uninstall: "winget uninstall UriValevski.Retype",
         },
         linux: {
           heroLabel: "Установить на Linux",
@@ -2800,7 +2802,9 @@
       function syncPostDownloadBrew() {
         if (postDlBrewEl) {
           const cfg = OS_CONFIG[activeOs];
-          const hasInlineQuickCmd = Boolean(cfg && cfg.quickCmd);
+          const hasInlineQuickCmd = Boolean(
+            cfg && (cfg.quickCmd || (Array.isArray(cfg.quickCmds) && cfg.quickCmds.length))
+          );
           postDlBrewEl.hidden = activeOs !== "mac" || lastPostDlTrigger === "copy" || hasInlineQuickCmd;
         }
       }
@@ -2957,11 +2961,16 @@
           a.addEventListener("click", () => showPostDownloadBanner("download"));
           downloadButtonsEl.appendChild(a);
         });
-        if (cfg.quickCmd) {
+        const quickCmds = Array.isArray(cfg.quickCmds)
+          ? cfg.quickCmds
+          : cfg.quickCmd
+          ? [{ cmd: cfg.quickCmd, label: cfg.quickCmdLabel }]
+          : [];
+        quickCmds.forEach(({ cmd, label }) => {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
-          if (cfg.quickCmdLabel) {
-            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          if (label) {
+            box.setAttribute("aria-label", label);
           }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
@@ -2969,20 +2978,20 @@
           prompt.textContent = "$";
           const code = document.createElement("code");
           code.className = "quick-cmd-code mono";
-          code.textContent = cfg.quickCmd;
+          code.textContent = cmd;
           const btn = document.createElement("button");
           btn.className = "quick-copy-btn";
           btn.type = "button";
           btn.textContent = "Копировать";
           btn.addEventListener("click", () => {
-            copyText(cfg.quickCmd, btn);
+            copyText(cmd, btn);
             showPostDownloadBanner("copy");
           });
           box.appendChild(prompt);
           box.appendChild(code);
           box.appendChild(btn);
           downloadButtonsEl.appendChild(box);
-        }
+        });
         firstOpenNoteEl.innerHTML =
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml

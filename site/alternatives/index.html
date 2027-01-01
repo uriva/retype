@@ -97,7 +97,7 @@
             "name": "What is the best open-source Punto Switcher alternative for Mac and Linux?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS (Apple Silicon and Intel, via .dmg or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry."
+              "text": "retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS (Apple Silicon and Intel, via .dmg or Homebrew Cask), and Windows (Setup.exe, WinGet, or Scoop). It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry."
             }
           },
           {
@@ -1958,7 +1958,7 @@
           <article class="alt-card">
             <h3>Punto Switcher &amp; Caramba Switcher alternative for Mac &amp; Linux</h3>
             <p>
-              Punto Switcher never shipped a native Linux version, its macOS builds have lagged behind Apple Silicon, and Caramba Switcher requires a paid subscription with closed source. retype gives you automatic offline English/Russian (ЙЦУКЕН, e.g. <code>ghbdtn</code> &rarr; <code>привет</code>, <code>руддщ</code> &rarr; <code>hello</code>) and English/Hebrew switching on <a href="/linux/">Linux (Wayland &amp; X11)</a>, macOS (<code>.dmg</code> or Homebrew Cask), and Windows. See also the <a href="/ru/" hreflang="ru" lang="ru">Russian page</a>.
+              Punto Switcher never shipped a native Linux version, its macOS builds have lagged behind Apple Silicon, and Caramba Switcher requires a paid subscription with closed source. retype gives you automatic offline English/Russian (ЙЦУКЕН, e.g. <code>ghbdtn</code> &rarr; <code>привет</code>, <code>руддщ</code> &rarr; <code>hello</code>) and English/Hebrew switching on <a href="/linux/">Linux (Wayland &amp; X11)</a>, macOS (<code>.dmg</code> or Homebrew Cask), and Windows (<code>Setup.exe</code>, WinGet, or Scoop). See also the <a href="/ru/" hreflang="ru" lang="ru">Russian page</a>.
             </p>
           </article>
 
@@ -1996,7 +1996,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS (Apple Silicon and Intel, via <code>.dmg</code> or Homebrew Cask), and Windows. It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry.
+              retype is a free, MIT open-source alternative to Punto Switcher and Caramba Switcher that runs natively on Linux (Wayland on GNOME, KDE Plasma, Sway, Hyprland, plus X11), macOS (Apple Silicon and Intel, via <code>.dmg</code> or Homebrew Cask), and Windows (<code>Setup.exe</code>, WinGet, or Scoop). It detects wrong English/Hebrew and English/Russian (ЙЦУКЕН) keyboard layouts automatically mid-word (activating only for layouts installed on your OS) and runs 100% locally in a ~3 MB Rust binary with zero background network calls or telemetry.
             </p>
           </details>
 
@@ -2215,14 +2215,16 @@
               ],
             },
           ],
-          quickCmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
-          quickCmdLabel: "Install via Scoop",
+          quickCmds: [
+            { cmd: "winget install UriValevski.Retype", label: "Install via WinGet" },
+            { cmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype", label: "Install via Scoop" },
+          ],
           firstOpenHtml:
             "Double-click the installer to set up Retype with no terminal or admin password needed (optional Start with Windows). Because this early release is not signed yet, if Windows shows <strong>&ldquo;Windows protected your PC&rdquo;</strong>, click <strong>More info &rarr; Run anyway</strong>.",
           firstOpenFallbackHtml:
             "Extract and run <code>retype.exe run</code> (no admin password needed). If Windows shows <strong>&ldquo;Windows protected your PC&rdquo;</strong>, click <strong>More info &rarr; Run anyway</strong>.",
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Native Rust binary (Win32 hook + SendInput + direct HKL layout switch). No admin privileges required. Upgrade Scoop installs with scoop update retype (uninstall: scoop uninstall retype).",
+          note: "Native Rust binary (Win32 hook + SendInput + direct HKL layout switch). No admin privileges required. Upgrade WinGet installs with winget upgrade UriValevski.Retype (uninstall: winget uninstall UriValevski.Retype) or Scoop installs with scoop update retype (uninstall: scoop uninstall retype).",
         },
         linux: {
           heroLabel: "Install for Linux",
@@ -2278,7 +2280,9 @@
       function syncPostDownloadBrew() {
         if (postDlBrewEl) {
           const cfg = OS_CONFIG[activeOs];
-          const hasInlineQuickCmd = Boolean(cfg && cfg.quickCmd);
+          const hasInlineQuickCmd = Boolean(
+            cfg && (cfg.quickCmd || (Array.isArray(cfg.quickCmds) && cfg.quickCmds.length))
+          );
           postDlBrewEl.hidden = activeOs !== "mac" || lastPostDlTrigger === "copy" || hasInlineQuickCmd;
         }
       }
@@ -2425,11 +2429,16 @@
           a.addEventListener("click", () => showPostDownloadBanner("download"));
           downloadButtonsEl.appendChild(a);
         });
-        if (cfg.quickCmd) {
+        const quickCmds = Array.isArray(cfg.quickCmds)
+          ? cfg.quickCmds
+          : cfg.quickCmd
+          ? [{ cmd: cfg.quickCmd, label: cfg.quickCmdLabel }]
+          : [];
+        quickCmds.forEach(({ cmd, label }) => {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
-          if (cfg.quickCmdLabel) {
-            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          if (label) {
+            box.setAttribute("aria-label", label);
           }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
@@ -2437,20 +2446,20 @@
           prompt.textContent = "$";
           const code = document.createElement("code");
           code.className = "quick-cmd-code mono";
-          code.textContent = cfg.quickCmd;
+          code.textContent = cmd;
           const btn = document.createElement("button");
           btn.className = "quick-copy-btn";
           btn.type = "button";
           btn.textContent = "Copy";
           btn.addEventListener("click", () => {
-            copyText(cfg.quickCmd, btn);
+            copyText(cmd, btn);
             showPostDownloadBanner("copy");
           });
           box.appendChild(prompt);
           box.appendChild(code);
           box.appendChild(btn);
           downloadButtonsEl.appendChild(box);
-        }
+        });
         firstOpenNoteEl.innerHTML =
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml

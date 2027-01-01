@@ -489,12 +489,12 @@ test("site/he/index.html structure, scripts, metadata, FAQs, Hebrew keywords, an
   assert.ok(!metaDesc.includes("—") && !metaDesc.includes("&mdash;"), "HE meta description has em dash");
   assert.ok(!faqSectionHtml.includes("—") && !faqSectionHtml.includes("&mdash;"), "HE FAQ has em dash");
 
-  // FAQ #2 accurately describes Setup.exe and Linux .deb + one-line script
+  // FAQ #2 accurately describes Setup.exe, WinGet, Scoop, and Linux .deb + one-line script
   const faq2Schema = JSON.stringify(faqSchema.mainEntity[1]);
-  assert.ok(faq2Schema.includes("Setup.exe"), "HE JSON-LD FAQ #2 missing Setup.exe");
-  assert.ok(faq2Schema.includes(".deb"), "HE JSON-LD FAQ #2 missing .deb");
-  assert.ok(faqSectionHtml.includes("Setup.exe"), "HE visible FAQ #2 missing Setup.exe");
-  assert.ok(faqSectionHtml.includes(".deb"), "HE visible FAQ #2 missing .deb");
+  for (const term of ["Setup.exe", "WinGet", "Scoop", ".deb"]) {
+    assert.ok(faq2Schema.includes(term), `HE JSON-LD FAQ #2 missing ${term}`);
+    assert.ok(faqSectionHtml.includes(term), `HE visible FAQ #2 missing ${term}`);
+  }
 
   const footerMatch = html.match(/<footer[\s\S]*?<\/footer>/);
   assert.ok(footerMatch, "site/he/index.html: missing footer");
@@ -655,9 +655,9 @@ test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, a
     requireMacGatekeeperFaq: true,
   });
 
-  // FAQ #4 parity: mentions Windows Scoop alongside Homebrew Cask and Setup.exe in both JSON-LD and visible HTML
+  // FAQ #4 parity: mentions Windows WinGet and Scoop alongside Homebrew Cask and Setup.exe in both JSON-LD and visible HTML
   const faq4Schema = JSON.stringify(faqSchema.mainEntity[3]);
-  for (const term of ["Homebrew Cask", "Setup.exe", "Scoop"]) {
+  for (const term of ["Homebrew Cask", "Setup.exe", "WinGet", "Scoop"]) {
     assert.ok(faq4Schema.includes(term), `site/ru/index.html JSON-LD FAQ #4 missing "${term}"`);
     assert.ok(faqSectionHtml.includes(term), `site/ru/index.html visible FAQ #4 missing "${term}"`);
   }
@@ -850,16 +850,22 @@ test("Linux .deb download button wires directly to version.json assets.linuxDeb 
 test("post-download GitHub Star CTA banner stays hidden initially and reveals on download/copy clicks", async () => {
   for (const [relPath, osUa, expectBrewVisibleOnDownload, expectInlineCopyBtn] of [
     ["site/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/index.html", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", false, true],
     ["site/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/he/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/he/index.html", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", false, true],
     ["site/he/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/ru/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/ru/index.html", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", false, true],
     ["site/ru/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/alternatives/index.html", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", false, true],
     ["site/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/he/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/he/alternatives/index.html", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", false, true],
     ["site/he/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/ru/alternatives/index.html", "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", false, true],
+    ["site/ru/alternatives/index.html", "Mozilla/5.0 (Windows NT 10.0; Win64; x64)", false, true],
     ["site/ru/alternatives/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
     ["site/linux/index.html", "Mozilla/5.0 (X11; Linux x86_64)", false, true],
   ]) {
@@ -1180,6 +1186,8 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"',
       winCmd: 'retype.exe test "definately wroks teh akuo"',
       linuxCmd: 'retype test "definately wroks teh akuo"',
+      wingetAriaLabel: "Install via WinGet",
+      scoopAriaLabel: "Install via Scoop",
     },
     {
       relPath: "site/he/index.html",
@@ -1187,6 +1195,8 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test "definately wroks teh akuo"',
       winCmd: 'retype.exe test "definately wroks teh akuo"',
       linuxCmd: 'retype test "definately wroks teh akuo"',
+      wingetAriaLabel: "התקנה דרך WinGet",
+      scoopAriaLabel: "התקנה דרך Scoop",
     },
     {
       relPath: "site/ru/index.html",
@@ -1194,6 +1204,8 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"',
       winCmd: 'retype.exe test --layouts us,ru "ghbdtn [jhjij"',
       linuxCmd: 'retype test --layouts us,ru "ghbdtn [jhjij"',
+      wingetAriaLabel: "Установка через WinGet",
+      scoopAriaLabel: "Установка через Scoop",
     },
     {
       relPath: "site/ru/alternatives/index.html",
@@ -1201,6 +1213,8 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       macDmgCmd: '/Applications/Retype.app/Contents/MacOS/Retype test --layouts us,ru "ghbdtn [jhjij"',
       winCmd: 'retype.exe test --layouts us,ru "ghbdtn [jhjij"',
       linuxCmd: 'retype test --layouts us,ru "ghbdtn [jhjij"',
+      wingetAriaLabel: "Установка через WinGet",
+      scoopAriaLabel: "Установка через Scoop",
     },
   ];
 
@@ -1271,6 +1285,7 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       }
       return byId.get(id);
     };
+    const copied = [];
     const sandbox = {
       console,
       URL,
@@ -1283,7 +1298,15 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
       JSON,
       localStorage: { getItem: () => null, setItem() {} },
       sessionStorage: { getItem: () => null, setItem() {} },
-      navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+      navigator: {
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
+        languages: ["en-US"],
+        clipboard: {
+          writeText: async (txt) => {
+            copied.push(txt);
+          },
+        },
+      },
       window: {
         location: { search: "" },
         innerHeight: 900,
@@ -1329,22 +1352,47 @@ test("OS-aware #verify-note and Windows update command stay accurate across macO
     assert.ok(verifyNote.innerHTML.includes(spec.winCmd), `${spec.relPath}: Windows #verify-note missing Windows test command`);
     assert.equal(
       updateEl.textContent,
-      "scoop update retype",
-      `${spec.relPath}: Windows update command must show scoop update retype`
+      "winget upgrade UriValevski.Retype",
+      `${spec.relPath}: Windows update command must show winget upgrade UriValevski.Retype`
     );
     assert.equal(
       uninstallEl.textContent,
-      "scoop uninstall retype",
-      `${spec.relPath}: Windows uninstall command must show scoop uninstall retype`
+      "winget uninstall UriValevski.Retype",
+      `${spec.relPath}: Windows uninstall command must show winget uninstall UriValevski.Retype`
     );
     const winDlContainer = byId.get("download-buttons");
-    const scoopBox = winDlContainer.children.find((c) => c.className === "quick-cmd-box");
-    assert.ok(scoopBox, `${spec.relPath}: expected visible Scoop quick-cmd-box on Windows tab`);
-    const scoopCode = scoopBox.children.find((c) => c.className.includes("quick-cmd-code"));
+    const winBoxes = winDlContainer.children.filter((c) => c.className === "quick-cmd-box");
+    assert.equal(winBoxes.length, 2, `${spec.relPath}: expected WinGet + Scoop quick-cmd-box elements on Windows tab`);
+    const [wingetBox, scoopBox] = winBoxes;
     assert.equal(
-      scoopCode?.textContent,
+      wingetBox.children.find((c) => c.className.includes("quick-cmd-code"))?.textContent,
+      "winget install UriValevski.Retype",
+      `${spec.relPath}: unexpected WinGet install command`
+    );
+    assert.equal(
+      wingetBox.attrs["aria-label"],
+      spec.wingetAriaLabel,
+      `${spec.relPath}: unexpected aria-label on WinGet quick-cmd-box`
+    );
+    assert.equal(
+      scoopBox.children.find((c) => c.className.includes("quick-cmd-code"))?.textContent,
       "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
       `${spec.relPath}: unexpected Scoop install command`
+    );
+    assert.equal(
+      scoopBox.attrs["aria-label"],
+      spec.scoopAriaLabel,
+      `${spec.relPath}: unexpected aria-label on Scoop quick-cmd-box`
+    );
+    wingetBox.children.find((c) => c.className === "quick-copy-btn")?.click();
+    scoopBox.children.find((c) => c.className === "quick-copy-btn")?.click();
+    assert.deepEqual(
+      copied,
+      [
+        "winget install UriValevski.Retype",
+        "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
+      ],
+      `${spec.relPath}: clicking WinGet and Scoop copy buttons must copy their respective commands`
     );
 
     // Linux tab
@@ -1432,6 +1480,12 @@ test("bucket/retype.json Scoop manifest and README Scoop install instructions st
 
   for (const relPath of ["README.md", "README.ru.md"]) {
     const text = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(
+      text.includes("winget install UriValevski.Retype") &&
+        text.includes("winget upgrade UriValevski.Retype") &&
+        text.includes("winget uninstall UriValevski.Retype"),
+      `${relPath}: missing Windows WinGet install/upgrade/uninstall instructions`
+    );
     assert.ok(
       text.includes("scoop bucket add retype https://github.com/uriva/retype") &&
         text.includes("scoop install retype"),
@@ -1624,20 +1678,23 @@ test("OG and GitHub social preview PNG assets exist with exact dimensions, and R
   );
 });
 
-test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose Windows Scoop parity", async () => {
+test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose Windows WinGet + Scoop parity", async () => {
   const altPages = [
     {
       relPath: "site/alternatives/index.html",
+      wingetAriaLabel: "Install via WinGet",
       scoopAriaLabel: "Install via Scoop",
       expectInlineFallbackCopy: false,
     },
     {
       relPath: "site/he/alternatives/index.html",
+      wingetAriaLabel: "התקנה דרך WinGet",
       scoopAriaLabel: "התקנה דרך Scoop",
       expectInlineFallbackCopy: true,
     },
     {
       relPath: "site/ru/alternatives/index.html",
+      wingetAriaLabel: "Установка через WinGet",
       scoopAriaLabel: "Установка через Scoop",
       expectInlineFallbackCopy: true,
     },
@@ -1719,6 +1776,7 @@ test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose 
       }
       return byId.get(id);
     };
+    const copied = [];
     const sandbox = {
       console,
       URL,
@@ -1731,7 +1789,15 @@ test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose 
       JSON,
       localStorage: { getItem: () => null, setItem() {} },
       sessionStorage: { getItem: () => null, setItem() {} },
-      navigator: { userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)", languages: ["en-US"] },
+      navigator: {
+        userAgent: "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0)",
+        languages: ["en-US"],
+        clipboard: {
+          writeText: async (txt) => {
+            copied.push(txt);
+          },
+        },
+      },
       window: {
         location: { search: "" },
         innerHeight: 900,
@@ -1769,14 +1835,24 @@ test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose 
       );
     }
 
-    // Windows tab must expose Scoop parity matching main landing pages
+    // Windows tab must expose WinGet (primary) + Scoop parity matching main landing pages
     osTabs[1].click();
     const winDlContainer = byId.get("download-buttons");
-    const scoopBox = winDlContainer.children.find((c) => c.className === "quick-cmd-box");
-    assert.ok(scoopBox, `${spec.relPath}: expected visible Scoop quick-cmd-box on Windows tab`);
-    const scoopCode = scoopBox.children.find((c) => c.className.includes("quick-cmd-code"));
+    const winBoxes = winDlContainer.children.filter((c) => c.className === "quick-cmd-box");
+    assert.equal(winBoxes.length, 2, `${spec.relPath}: expected WinGet + Scoop quick-cmd-box elements on Windows tab`);
+    const [wingetBox, scoopBox] = winBoxes;
     assert.equal(
-      scoopCode?.textContent,
+      wingetBox.children.find((c) => c.className.includes("quick-cmd-code"))?.textContent,
+      "winget install UriValevski.Retype",
+      `${spec.relPath}: unexpected WinGet install command`
+    );
+    assert.equal(
+      wingetBox.attrs["aria-label"],
+      spec.wingetAriaLabel,
+      `${spec.relPath}: unexpected aria-label on WinGet quick-cmd-box`
+    );
+    assert.equal(
+      scoopBox.children.find((c) => c.className.includes("quick-cmd-code"))?.textContent,
       "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
       `${spec.relPath}: unexpected Scoop install command`
     );
@@ -1785,10 +1861,23 @@ test("alternatives pages use xattr -cr ./retype for .tar.gz fallback and expose 
       spec.scoopAriaLabel,
       `${spec.relPath}: unexpected aria-label on Scoop quick-cmd-box`
     );
+    wingetBox.children.find((c) => c.className === "quick-copy-btn")?.click();
+    scoopBox.children.find((c) => c.className === "quick-copy-btn")?.click();
+    assert.deepEqual(
+      copied,
+      [
+        "winget install UriValevski.Retype",
+        "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
+      ],
+      `${spec.relPath}: clicking WinGet and Scoop copy buttons must copy their respective commands`
+    );
     const noteEl = byId.get("install-note");
     assert.ok(
-      noteEl.textContent.includes("scoop update retype") && noteEl.textContent.includes("scoop uninstall retype"),
-      `${spec.relPath}: Windows #install-note must mention Scoop update and uninstall commands`
+      noteEl.textContent.includes("winget upgrade UriValevski.Retype") &&
+        noteEl.textContent.includes("winget uninstall UriValevski.Retype") &&
+        noteEl.textContent.includes("scoop update retype") &&
+        noteEl.textContent.includes("scoop uninstall retype"),
+      `${spec.relPath}: Windows #install-note must mention WinGet and Scoop update/uninstall commands`
     );
   }
 });

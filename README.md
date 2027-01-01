@@ -18,7 +18,7 @@
 | Platform | Install |
 | --- | --- |
 | **macOS 12+ (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` (requires macOS 12 Monterey or later) |
-| **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
+| **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)), run `winget install UriValevski.Retype` (built into Windows 10/11), or use Scoop: `scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
 | **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
 > **macOS first open (unsigned early release):** Click **Open Anyway** (macOS Sequoia) or **Allow Anyway** (older macOS) in **System Settings → Privacy & Security** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission — see [macOS setup notes](#macos-apple-silicon--intel).
@@ -91,6 +91,10 @@ Requires **macOS 12 Monterey or later**.
 
 ### Windows (64-bit, no admin required)
 
+- **WinGet (built into Windows 10/11):**
+  ```powershell
+  winget install UriValevski.Retype
+  ```
 - **Scoop:**
   ```powershell
   scoop bucket add retype https://github.com/uriva/retype
@@ -142,7 +146,7 @@ No administrator privileges required.
 Click the menu bar / system tray icon → **Check for Updates…**, or download the latest installer directly from [retype.uriv.me](https://retype.uriv.me) or [GitHub Releases](https://github.com/uriva/retype/releases/latest):
 
 - **macOS (`.dmg` / Homebrew):** If installed via Homebrew, run `brew upgrade --cask retype`. Otherwise quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy. If the menu bar shows `⇄ !` after upgrading an unsigned build, toggle Retype off and back on in **System Settings → Privacy & Security → Accessibility**.
-- **Windows (`Setup.exe` / Scoop):** If installed via Scoop, run `scoop update retype`. Otherwise download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
+- **Windows (`Setup.exe` / WinGet / Scoop):** If installed via WinGet, run `winget upgrade UriValevski.Retype`; if installed via Scoop, run `scoop update retype`. Otherwise download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
 - **Linux (`.deb`):** Download the latest `retype_<version>_amd64.deb` and install it via Software Center or `sudo apt install ./retype_<version>_amd64.deb`.
 
 ### Linux (one-line `curl` installer)
@@ -227,6 +231,10 @@ cd retype
 Optionally revoke Accessibility permission in **System Settings → Privacy & Security → Accessibility**.
 
 ### Windows
+If installed via WinGet:
+```powershell
+winget uninstall UriValevski.Retype
+```
 If installed via Scoop:
 ```powershell
 scoop uninstall retype

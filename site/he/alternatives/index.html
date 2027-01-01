@@ -138,7 +138,7 @@
             "name": "באילו מערכות הפעלה זה עובד?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "retype עובד במק (Apple Silicon ו-Intel עם קובץ .dmg או Homebrew Cask: brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype), בווינדוס (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11)."
+              "text": "retype עובד במק (Apple Silicon ו-Intel עם קובץ .dmg או Homebrew Cask: brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype), בווינדוס (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל, WinGet או Scoop) ובלינוקס (חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11)."
             }
           },
           {
@@ -2074,7 +2074,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              retype עובד במק (Apple Silicon ו-Intel עם קובץ <code>.dmg</code> או Homebrew Cask: <code>brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>), בווינדוס (קובץ התקנה <code>Setup.exe</code> ל-64-bit בלי הרשאות מנהל) ובלינוקס (חבילת <code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11).
+              retype עובד במק (Apple Silicon ו-Intel עם קובץ <code>.dmg</code> או Homebrew Cask: <code>brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>), בווינדוס (קובץ התקנה <code>Setup.exe</code> ל-64-bit בלי הרשאות מנהל, WinGet או Scoop) ובלינוקס (חבילת <code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11).
             </p>
           </details>
 
@@ -2233,14 +2233,16 @@
               ],
             },
           ],
-          quickCmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
-          quickCmdLabel: "התקנה דרך Scoop",
+          quickCmds: [
+            { cmd: "winget install UriValevski.Retype", label: "התקנה דרך WinGet" },
+            { cmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype", label: "התקנה דרך Scoop" },
+          ],
           firstOpenHtml:
             'לוחצים פעמיים על קובץ ההתקנה, בלי טרמינל ובלי סיסמת מנהל (כולל אפשרות להפעלה אוטומטית עם Windows). בגלל שהגרסה המוקדמת עוד לא חתומה, אם מופיע <strong>"Windows protected your PC"</strong> לוחצים <strong>More info &rarr; Run anyway</strong>.',
           firstOpenFallbackHtml:
             'מחלצים ומריצים <code>retype.exe run</code> (בלי סיסמת מנהל). אם מופיע <strong>"Windows protected your PC"</strong> לוחצים <strong>More info &rarr; Run anyway</strong>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "קובץ Rust מקומי (Win32 hook + SendInput + החלפת פריסת HKL ישירה), בלי צורך בהרשאות מנהל. בהתקנת Scoop מעדכנים עם scoop update retype ומסירים עם scoop uninstall retype.",
+          note: "קובץ Rust מקומי (Win32 hook + SendInput + החלפת פריסת HKL ישירה), בלי צורך בהרשאות מנהל. בהתקנת WinGet מעדכנים עם winget upgrade UriValevski.Retype ומסירים עם winget uninstall UriValevski.Retype (ובהתקנת Scoop: scoop update retype / scoop uninstall retype).",
         },
         linux: {
           heroLabel: "התקנה ל-Linux",
@@ -2295,7 +2297,9 @@
       function syncPostDownloadBrew() {
         if (postDlBrewEl) {
           const cfg = OS_CONFIG[activeOs];
-          const hasInlineQuickCmd = Boolean(cfg && cfg.quickCmd);
+          const hasInlineQuickCmd = Boolean(
+            cfg && (cfg.quickCmd || (Array.isArray(cfg.quickCmds) && cfg.quickCmds.length))
+          );
           postDlBrewEl.hidden = activeOs !== "mac" || lastPostDlTrigger === "copy" || hasInlineQuickCmd;
         }
       }
@@ -2442,11 +2446,16 @@
           a.addEventListener("click", () => showPostDownloadBanner("download"));
           downloadButtonsEl.appendChild(a);
         });
-        if (cfg.quickCmd) {
+        const quickCmds = Array.isArray(cfg.quickCmds)
+          ? cfg.quickCmds
+          : cfg.quickCmd
+          ? [{ cmd: cfg.quickCmd, label: cfg.quickCmdLabel }]
+          : [];
+        quickCmds.forEach(({ cmd, label }) => {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
-          if (cfg.quickCmdLabel) {
-            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          if (label) {
+            box.setAttribute("aria-label", label);
           }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
@@ -2454,20 +2463,20 @@
           prompt.textContent = "$";
           const code = document.createElement("code");
           code.className = "quick-cmd-code mono";
-          code.textContent = cfg.quickCmd;
+          code.textContent = cmd;
           const btn = document.createElement("button");
           btn.className = "quick-copy-btn";
           btn.type = "button";
           btn.textContent = "העתקה";
           btn.addEventListener("click", () => {
-            copyText(cfg.quickCmd, btn);
+            copyText(cmd, btn);
             showPostDownloadBanner("copy");
           });
           box.appendChild(prompt);
           box.appendChild(code);
           box.appendChild(btn);
           downloadButtonsEl.appendChild(box);
-        }
+        });
         firstOpenNoteEl.innerHTML =
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml

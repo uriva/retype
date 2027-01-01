@@ -2623,8 +2623,10 @@
               ],
             },
           ],
-          quickCmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
-          quickCmdLabel: "Install via Scoop",
+          quickCmds: [
+            { cmd: "winget install UriValevski.Retype", label: "Install via WinGet" },
+            { cmd: "scoop bucket add retype https://github.com/uriva/retype; scoop install retype", label: "Install via Scoop" },
+          ],
           firstOpenHtml:
             "Unsigned build, no admin needed. If SmartScreen shows, click <strong>More info &rarr; Run anyway</strong>.",
           firstOpenFallbackHtml:
@@ -2632,9 +2634,9 @@
           verifyHtml:
             'Test offline: <code>retype.exe test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype\ncargo build --release\n.\\target\\release\\retype.exe run",
-          note: "Native Rust binary (Win32 hook + SendInput + HKL switch). No admin privileges required. Upgrade Scoop installs with scoop update retype (for Setup .exe, re-run the latest installer to upgrade or uninstall via Windows Settings -> Apps -> Installed apps).",
-          update: "scoop update retype",
-          uninstall: "scoop uninstall retype",
+          note: "Native Rust binary (Win32 hook + SendInput + HKL switch). No admin privileges required. Upgrade WinGet installs with winget upgrade UriValevski.Retype (or Scoop with scoop update retype / scoop uninstall retype; for Setup .exe, re-run the latest installer or uninstall via Windows Settings -> Apps -> Installed apps).",
+          update: "winget upgrade UriValevski.Retype",
+          uninstall: "winget uninstall UriValevski.Retype",
         },
         linux: {
           heroLabel: "Install for Linux",
@@ -2699,7 +2701,9 @@
       function syncPostDownloadBrew() {
         if (postDlBrewEl) {
           const cfg = OS_CONFIG[activeOs];
-          const hasInlineQuickCmd = Boolean(cfg && cfg.quickCmd);
+          const hasInlineQuickCmd = Boolean(
+            cfg && (cfg.quickCmd || (Array.isArray(cfg.quickCmds) && cfg.quickCmds.length))
+          );
           postDlBrewEl.hidden = activeOs !== "mac" || lastPostDlTrigger === "copy" || hasInlineQuickCmd;
         }
       }
@@ -2856,11 +2860,16 @@
           a.addEventListener("click", () => showPostDownloadBanner("download"));
           downloadButtonsEl.appendChild(a);
         });
-        if (cfg.quickCmd) {
+        const quickCmds = Array.isArray(cfg.quickCmds)
+          ? cfg.quickCmds
+          : cfg.quickCmd
+          ? [{ cmd: cfg.quickCmd, label: cfg.quickCmdLabel }]
+          : [];
+        quickCmds.forEach(({ cmd, label }) => {
           const box = document.createElement("div");
           box.className = "quick-cmd-box";
-          if (cfg.quickCmdLabel) {
-            box.setAttribute("aria-label", cfg.quickCmdLabel);
+          if (label) {
+            box.setAttribute("aria-label", label);
           }
           const prompt = document.createElement("span");
           prompt.className = "quick-cmd-prompt mono";
@@ -2868,20 +2877,20 @@
           prompt.textContent = "$";
           const code = document.createElement("code");
           code.className = "quick-cmd-code mono";
-          code.textContent = cfg.quickCmd;
+          code.textContent = cmd;
           const btn = document.createElement("button");
           btn.className = "quick-copy-btn";
           btn.type = "button";
           btn.textContent = "Copy";
           btn.addEventListener("click", () => {
-            copyText(cfg.quickCmd, btn);
+            copyText(cmd, btn);
             showPostDownloadBanner("copy");
           });
           box.appendChild(prompt);
           box.appendChild(code);
           box.appendChild(btn);
           downloadButtonsEl.appendChild(box);
-        }
+        });
         firstOpenNoteEl.innerHTML =
           usedArchiveFallback && cfg.firstOpenFallbackHtml
             ? cfg.firstOpenFallbackHtml
