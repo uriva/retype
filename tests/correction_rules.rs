@@ -1135,3 +1135,41 @@ fn standalone_two_char_bos_prior_catches_fi_and_guards_context_and_fps() {
     let ks_fi = string_to_keystrokes("fi", Layout::Us).unwrap();
     assert!(det_ign.detect_switch(&ks_fi, Layout::Us, &us_il, 0).is_none());
 }
+
+#[test]
+fn long_oov_us_to_il_switches_with_english_context_and_guards_fps() {
+    let det = detector();
+    let us_il = [Layout::Us, Layout::Il];
+
+    // Positive: 6+ char OOV US-layout gibberish mapping to an attested Hebrew word
+    // switches even after English context words (symmetric with IL->US ctx>=1 margin cap).
+    for (typed_us, expected_he) in [("eurbpkex", "קורנפלקס"), ("pruheyho", "פרויקטים")] {
+        let ks = string_to_keystrokes(typed_us, Layout::Us).unwrap();
+        let dec = det
+            .detect_switch(&ks, Layout::Us, &us_il, 1)
+            .unwrap_or_else(|| panic!("expected US->IL switch at ctx=1 for {typed_us:?}"));
+        assert_eq!(dec.to_layout, Layout::Il);
+        assert_eq!(dec.to_text, expected_he);
+    }
+
+    // Negative 0-FP guards at ctx=1: OOV tech/code/foreign/English words must never switch.
+    for safe_us in [
+        "graphql",
+        "kubectl",
+        "webpack",
+        "pyproject",
+        "tsconfig",
+        "symlinks",
+        "subshell",
+        "schnitzel",
+        "croissant",
+        "cappuccino",
+        "shakshuka",
+    ] {
+        let ks = string_to_keystrokes(safe_us, Layout::Us).unwrap();
+        assert!(
+            det.detect_switch(&ks, Layout::Us, &us_il, 1).is_none(),
+            "false positive US->IL switch at ctx=1 on {safe_us:?}"
+        );
+    }
+}
