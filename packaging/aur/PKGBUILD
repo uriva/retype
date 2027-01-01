@@ -6,7 +6,7 @@ pkgdesc='100% local desktop autocorrect and automatic keyboard language switcher
 arch=('x86_64')
 url='https://retype.uriv.me'
 license=('MIT')
-depends=('glibc' 'gcc-libs')
+depends=('glibc' 'libgcc')
 optdepends=(
   'glib2: GNOME/KDE D-Bus layout detection (gdbus, gsettings) and desktop notifications'
   'libnotify: desktop notification fallback (notify-send)'
