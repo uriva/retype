@@ -19,7 +19,7 @@
 | --- | --- |
 | **macOS 12+ (Apple Silicon ו-Intel)** | הורידו `.dmg` מ-[retype.uriv.me/he/](https://retype.uriv.me/he/#download) (או מ-[Latest Release](https://github.com/uriva/retype/releases/latest)), או התקינו דרך Homebrew:<br>`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` (נדרש macOS 12 Monterey ומעלה) |
 | **Windows (64-bit, ללא הרשאות מנהל)** | הורידו `Setup.exe` מ-[retype.uriv.me/he/](https://retype.uriv.me/he/#download) (או מ-[Latest Release](https://github.com/uriva/retype/releases/latest)), התקינו דרך WinGet (מובנה ב-Windows 10/11):<br>`winget install UriValevski.Retype`<br>או דרך Scoop: `scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
-| **Linux (Ubuntu/Debian, Wayland ו-X11)** | הורידו `.deb` מ-[retype.uriv.me/he/](https://retype.uriv.me/he/#download) או הריצו:<br>`curl -fsSL https://retype.uriv.me/install.sh \| sh` |
+| **Linux (Ubuntu/Debian, Fedora/RHEL, Wayland ו-X11)** | הורידו `.deb` או `.rpm` מ-[retype.uriv.me/he/](https://retype.uriv.me/he/#download) (או מ-[Latest Release](https://github.com/uriva/retype/releases/latest)) או הריצו:<br>`curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
 > **פתיחה ראשונה ב-macOS (גרסה מוקדמת לא חתומה):** לחצו **Open Anyway** (ב-macOS Sequoia) או **Allow Anyway** (בגרסאות קודמות) ב-**System Settings → Privacy & Security** (או הריצו `xattr -cr /Applications/Retype.app`), ואז אשרו הרשאת **Accessibility**. אם לאחר שדרוג מופיע `⇄ !` בשורת התפריטים, כבו והדליקו מחדש את Retype ב-**System Settings → Privacy & Security → Accessibility**.
 
@@ -95,7 +95,8 @@ retype restart            # אתחול שירות systemd (Linux)
   - `Setup.exe`: הריצו את הגרסה החדשה לשדרוג, או הסירו מ-**הגדרות → אפליקציות**.
 - **Linux:**
   - סקריפט ההתקנה: עדכון על ידי הרצה חוזרת של `curl -fsSL https://retype.uriv.me/install.sh | sh`, והסרה עם `curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall`.
-  - חבילת `.deb`: `sudo apt install ./retype_<version>_amd64.deb` לעדכון, ו-`sudo apt remove retype` להסרה.
+  - חבילת `.deb` (Ubuntu / Debian): `sudo apt install ./retype_<version>_amd64.deb` להתקנה או עדכון, ו-`sudo apt remove retype` להסרה.
+  - חבילת `.rpm` (Fedora / RHEL / Nobara / openSUSE): `sudo dnf install ./retype-<version>-1.x86_64.rpm` (או `zypper`) להתקנה או עדכון, ו-`sudo dnf remove retype` להסרה.
 
 ## בנייה מקוד המקור (דורש Rust / Cargo)
 

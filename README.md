@@ -9,7 +9,7 @@
 
 100% local desktop autocorrect and automatic keyboard language switching.
 
-**Live in-browser "Try it" sandbox & docs:** [retype.uriv.me](https://retype.uriv.me) ([try it in your browser](https://retype.uriv.me/?demo=try)) · **Privacy & trust:** [SECURITY.md](SECURITY.md)
+**Live in-browser "Try it" sandbox & docs:** [retype.uriv.me](https://retype.uriv.me) ([try it in your browser](https://retype.uriv.me/?demo=try)) · **Online layout fixer:** [retype.uriv.me/fix/](https://retype.uriv.me/fix/) · **Privacy & trust:** [SECURITY.md](SECURITY.md)
 
 ![retype demo showing instant English-to-Hebrew layout switching (akuo ,usv/ to שלום תודה.), English-only autocorrect (this wroks for yuo to this works for you), and zero false positives on code (const user_id = 42)](docs/demo.gif)
 
@@ -19,7 +19,7 @@
 | --- | --- |
 | **macOS 12+ (Apple Silicon & Intel)** | Download `.dmg` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype` (requires macOS 12 Monterey or later) |
 | **Windows** | Download `Setup.exe` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)), run `winget install UriValevski.Retype` (built into Windows 10/11), or use Scoop: `scoop bucket add retype https://github.com/uriva/retype; scoop install retype` |
-| **Linux (Ubuntu/Debian & Wayland/X11)** | Download `.deb` from [retype.uriv.me](https://retype.uriv.me/#download) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
+| **Linux (Ubuntu/Debian, Fedora/RHEL & Wayland/X11)** | Download `.deb` / `.rpm` from [retype.uriv.me](https://retype.uriv.me/#download) (or [Latest Release](https://github.com/uriva/retype/releases/latest)) or run `curl -fsSL https://retype.uriv.me/install.sh \| sh` |
 
 > **macOS first open (unsigned early release):** Click **Open Anyway** (macOS Sequoia) or **Allow Anyway** (older macOS) in **System Settings → Privacy & Security** (or run `xattr -cr /Applications/Retype.app`), then grant **Accessibility** permission — see [macOS setup notes](#macos-apple-silicon--intel).
 
@@ -108,7 +108,8 @@ Requires **macOS 12 Monterey or later**.
 
 - **One-line `install.sh`:** Downloads the latest prebuilt `x86_64` binary and models to `~/.local/share/retype`, symlinks `~/.local/bin/retype`, adds the `70-retype.rules` udev rule (no logout needed, daemon runs unprivileged), and enables + starts `retype.service`.
 - **Debian / Ubuntu `.deb`:** Open **`retype_<version>_amd64.deb`** in Software Center (or run `sudo apt install ./retype_<version>_amd64.deb`) to install `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher.
-- **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` for Fedora, Arch, and other distros.
+- **Fedora / RHEL / Nobara / openSUSE `.rpm`:** Download **`retype-<version>-1.x86_64.rpm`** and install via Software Center, `sudo dnf install ./retype-<version>-1.x86_64.rpm`, or `sudo zypper install ./retype-<version>-1.x86_64.rpm` (installs `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher).
+- **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` for Arch and other distros.
 - **Wayland compositors:** Native layout detection and switching work out of the box on **GNOME (IBus)**, **KDE Plasma**, **Sway**, and **Hyprland** (plus X11). If you run `retype.service` via `systemd --user` on Sway or Hyprland, make sure your compositor imports `SWAYSOCK` / `HYPRLAND_INSTANCE_SIGNATURE` into `systemd --user` (for example `systemctl --user import-environment SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE`).
 
 ### From source (requires Rust / Cargo)
@@ -141,13 +142,13 @@ No administrator privileges required.
 
 ## Update
 
-### GUI installers (macOS `.dmg`, Windows `Setup.exe`, Linux `.deb`)
+### GUI installers (macOS `.dmg`, Windows `Setup.exe`, Linux `.deb` / `.rpm`)
 
 Click the menu bar / system tray icon → **Check for Updates…**, or download the latest installer directly from [retype.uriv.me](https://retype.uriv.me) or [GitHub Releases](https://github.com/uriva/retype/releases/latest):
 
 - **macOS (`.dmg` / Homebrew):** If installed via Homebrew, run `brew upgrade --cask retype`. Otherwise quit **Retype** from the menu bar, open the new `.dmg`, and drag **Retype** into **Applications** to replace the previous copy. If the menu bar shows `⇄ !` after upgrading an unsigned build, toggle Retype off and back on in **System Settings → Privacy & Security → Accessibility**.
 - **Windows (`Setup.exe` / WinGet / Scoop):** If installed via WinGet, run `winget upgrade UriValevski.Retype`; if installed via Scoop, run `scoop update retype`. Otherwise download and run the latest `Retype-Setup-v<version>-windows-x64.exe` to upgrade in place (no admin required).
-- **Linux (`.deb`):** Download the latest `retype_<version>_amd64.deb` and install it via Software Center or `sudo apt install ./retype_<version>_amd64.deb`.
+- **Linux (`.deb` / `.rpm`):** Download the latest `retype_<version>_amd64.deb` (`sudo apt install ./retype_<version>_amd64.deb`) or `retype-<version>-1.x86_64.rpm` (`sudo dnf upgrade ./retype-<version>-1.x86_64.rpm`), or open it in Software Center.
 
 ### Linux (one-line `curl` installer)
 ```bash
@@ -215,6 +216,9 @@ curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall --purge  # a
 
 # If installed via the .deb package:
 sudo apt remove retype
+
+# If installed via the .rpm package:
+sudo dnf remove retype
 ```
 If you installed from a cloned repo, you can also run `./uninstall.sh` (or `./uninstall.sh --purge`) inside the repo and delete the cloned folder.
 

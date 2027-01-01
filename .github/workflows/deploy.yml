@@ -129,3 +129,59 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      - name: Notify IndexNow (Bing & Yandex)
+        continue-on-error: true
+        run: |
+          python3 - <<'PY'
+          import json
+          import urllib.error
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+          host = "retype.uriv.me"
+          key = "8f4c2a9e7b1d4056a3e9c82f1b6d4e70"
+          key_location = f"https://{host}/{key}.txt"
+
+          tree = ET.parse("site/sitemap.xml")
+          ns = {"sm": "http://www.sitemaps.org/schemas/sitemap/0.9"}
+          urls = [
+              el.text.strip()
+              for el in tree.findall(".//sm:url/sm:loc", ns)
+              if el.text and el.text.strip()
+          ]
+          if not urls:
+              raise SystemExit("No URLs found in site/sitemap.xml")
+
+          payload = json.dumps(
+              {
+                  "host": host,
+                  "key": key,
+                  "keyLocation": key_location,
+                  "urlList": urls,
+              }
+          ).encode("utf-8")
+
+          endpoints = [
+              "https://api.indexnow.org/indexnow",
+              "https://yandex.com/indexnow",
+          ]
+          for endpoint in endpoints:
+              req = urllib.request.Request(
+                  endpoint,
+                  data=payload,
+                  headers={
+                      "Content-Type": "application/json; charset=utf-8",
+                      "User-Agent": "retype-deploy-site",
+                  },
+                  method="POST",
+              )
+              try:
+                  with urllib.request.urlopen(req, timeout=15) as resp:
+                      print(f"IndexNow {endpoint}: HTTP {resp.status} ({len(urls)} URLs)")
+              except urllib.error.HTTPError as err:
+                  body = err.read().decode("utf-8", errors="replace").strip()
+                  print(f"IndexNow {endpoint}: HTTP {err.code} {body}")
+              except Exception as err:
+                  print(f"IndexNow {endpoint}: error {err}")
+          PY

@@ -106,7 +106,7 @@
             "name": "באילו מערכות הפעלה זה עובד?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "ב-Windows (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל, WinGet, Scoop או גרסת zip ניידת), ב-macOS (קובץ .dmg ל-Apple Silicon ול-Intel או Homebrew Cask) וב-Linux עם חבילת .deb ל-Ubuntu/Debian או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland (GNOME, KDE Plasma, Sway, Hyprland) ו-X11 דרך evdev ו-uinput."
+              "text": "ב-Windows (קובץ התקנה Setup.exe ל-64-bit בלי הרשאות מנהל, WinGet, Scoop או גרסת zip ניידת), ב-macOS (קובץ .dmg ל-Apple Silicon ול-Intel או Homebrew Cask) וב-Linux עם חבילת .deb ל-Ubuntu/Debian, חבילת .rpm ל-Fedora/RHEL/openSUSE או פקודת התקנה בשורה אחת לכל הפצה, כולל Wayland (GNOME, KDE Plasma, Sway, Hyprland) ו-X11 דרך evdev ו-uinput."
             }
           },
           {
@@ -2330,7 +2330,7 @@
               </svg>
             </summary>
             <p class="faq-answer">
-              Windows (<code>Setup.exe</code> בלי הרשאות מנהל, WinGet, Scoop או zip נייד), macOS (<code>.dmg</code> ל-Apple Silicon ו-Intel או Homebrew Cask) ו-Linux (<code>.deb</code> ל-Ubuntu/Debian או פקודת התקנה אחת, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11).
+              Windows (<code>Setup.exe</code> בלי הרשאות מנהל, WinGet, Scoop או zip נייד), macOS (<code>.dmg</code> ל-Apple Silicon ו-Intel או Homebrew Cask) ו-Linux (<code>.deb</code> ל-Ubuntu/Debian, <code>.rpm</code> ל-Fedora/RHEL/openSUSE או פקודת התקנה אחת, כולל Wayland על GNOME, KDE Plasma, Sway ו-Hyprland וכן X11).
             </p>
           </details>
 
@@ -2573,6 +2573,7 @@
         "</svg>";
 
       const LINUX_DEB_PATTERN = /^retype_.*_amd64\.deb$/i;
+      const LINUX_RPM_PATTERN = /^retype-.*\.x86_64\.rpm$/i;
       const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
 
       const OS_CONFIG = {
@@ -2659,6 +2660,22 @@
                   assetKey: "linuxDeb",
                   pattern: LINUX_DEB_PATTERN,
                   sub: "Ubuntu / Debian .deb · 64-bit",
+                  kind: "native",
+                },
+              ],
+            },
+            {
+              key: "linuxRpm",
+              id: "linux-rpm-btn",
+              title: "הורדה ל-Fedora / RHEL",
+              sub: "Fedora / RHEL / openSUSE .rpm · 64-bit",
+              variant: "secondary",
+              onlyWhenAssetPresent: true,
+              candidates: [
+                {
+                  assetKey: "linuxRpm",
+                  pattern: LINUX_RPM_PATTERN,
+                  sub: "Fedora / RHEL / openSUSE .rpm · 64-bit",
                   kind: "native",
                 },
               ],
@@ -2834,9 +2851,11 @@
         const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
+        const resolved = buttons
+          .map((btn) => ({ btn, match: resolveButtonAsset(btn) }))
+          .filter(({ btn, match }) => !btn.onlyWhenAssetPresent || Boolean(match.asset && match.asset.url));
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 ? " single" : "");
-        const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
+          "dl-grid" + (resolved.length <= 1 ? " single" : "");
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
         resolved.forEach(({ btn, match }) => {

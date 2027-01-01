@@ -2171,6 +2171,7 @@
         "</svg>";
 
       const LINUX_DEB_PATTERN = /^retype_.*_amd64\.deb$/i;
+      const LINUX_RPM_PATTERN = /^retype-.*\.x86_64\.rpm$/i;
       const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
 
       const OS_CONFIG = {
@@ -2257,6 +2258,22 @@
                   assetKey: "linuxDeb",
                   pattern: LINUX_DEB_PATTERN,
                   sub: "Linux .deb · 64-bit · без терминала",
+                  kind: "native",
+                },
+              ],
+            },
+            {
+              key: "linuxRpm",
+              id: "linux-rpm-btn",
+              title: "Fedora / RHEL (.rpm)",
+              sub: "Linux .rpm · 64-bit · openSUSE",
+              variant: "secondary",
+              onlyWhenAssetPresent: true,
+              candidates: [
+                {
+                  assetKey: "linuxRpm",
+                  pattern: LINUX_RPM_PATTERN,
+                  sub: "Linux .rpm · 64-bit · openSUSE",
                   kind: "native",
                 },
               ],
@@ -2421,9 +2438,11 @@
         const cfg = OS_CONFIG[os] || OS_CONFIG.mac;
         downloadButtonsEl.innerHTML = "";
         const buttons = Array.isArray(cfg.buttons) ? cfg.buttons : [];
+        const resolved = buttons
+          .map((btn) => ({ btn, match: resolveButtonAsset(btn) }))
+          .filter(({ btn, match }) => !btn.onlyWhenAssetPresent || Boolean(match.asset && match.asset.url));
         downloadButtonsEl.className =
-          "dl-grid" + (buttons.length <= 1 ? " single" : "");
-        const resolved = buttons.map((btn) => ({ btn, match: resolveButtonAsset(btn) }));
+          "dl-grid" + (resolved.length <= 1 ? " single" : "");
         const usedArchiveFallback =
           resolved.length > 0 && resolved.every((entry) => entry.match.kind === "archive");
         resolved.forEach(({ btn, match }) => {

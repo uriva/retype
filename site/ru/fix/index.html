@@ -743,8 +743,30 @@
 
       @media (min-width: 780px) {
         .quick-install-grid {
-          grid-template-columns: repeat(2, minmax(0, 1fr));
+          grid-template-columns: repeat(3, minmax(0, 1fr));
         }
+      }
+
+      .quick-install-meta {
+        margin: -0.35rem 0 0;
+        font-size: 0.76rem;
+        line-height: 1.5;
+        color: var(--text-muted);
+      }
+
+      .quick-install-meta code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.7rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .quick-install-meta a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
       }
 
       .quick-cmd-box {
@@ -1126,7 +1148,19 @@
                 data-copy="brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype"
               >Копировать</button>
             </div>
+            <div class="quick-cmd-box">
+              <span class="quick-cmd-os">Linux</span>
+              <code class="quick-cmd-code mono">curl -fsSL https://retype.uriv.me/install.sh | sh</code>
+              <button
+                class="quick-copy-btn"
+                type="button"
+                data-copy="curl -fsSL https://retype.uriv.me/install.sh | sh"
+              >Копировать</button>
+            </div>
           </div>
+          <p class="quick-install-meta">
+            Пакеты для Linux: прямые <code>.deb</code> (Ubuntu / Debian) и <code>.rpm</code> (Fedora / RHEL / openSUSE) на <a href="/linux/">странице установки для Linux</a>.
+          </p>
         </section>
       </main>
 

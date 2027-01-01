@@ -26,7 +26,7 @@
     <link rel="canonical" href="https://retype.uriv.me/linux/" />
     <meta
       name="description"
-      content="Fix wrong keyboard layouts automatically on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 plus offline desktop autocorrect for Linux. Native Rust evdev/uinput binary, MIT open source, .deb and one-line installer."
+      content="Fix wrong keyboard layouts automatically on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 plus offline desktop autocorrect for Linux. Native Rust evdev/uinput binary, MIT open source, .deb, .rpm, and one-line installer."
     />
     <meta property="og:type" content="website" />
     <meta property="og:url" content="https://retype.uriv.me/linux/" />
@@ -37,7 +37,7 @@
     />
     <meta
       property="og:description"
-      content="Auto switch keyboard layout on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 plus 100% offline desktop autocorrect for Linux. Native Rust evdev/uinput binary with .deb package and one-line installer."
+      content="Auto switch keyboard layout on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11 plus 100% offline desktop autocorrect for Linux. Native Rust evdev/uinput binary with .deb/.rpm packages and one-line installer."
     />
     <meta property="og:image" content="https://retype.uriv.me/og.png?v=6" />
     <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=6" />
@@ -101,7 +101,7 @@
             "name": "Does retype need root privileges to run on Linux?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "No. During installation, either the .deb package or install.sh adds a scoped udev rule (70-retype.rules) granting your active desktop session access to keyboard evdev devices and /dev/uinput. The retype daemon runs as an unprivileged systemd user service (retype.service) with no root daemon and no logout required."
+              "text": "No. During installation, the .deb or .rpm package or install.sh adds a scoped udev rule (70-retype.rules) granting your active desktop session access to keyboard evdev devices and /dev/uinput. The retype daemon runs as an unprivileged systemd user service (retype.service) with no root daemon and no logout required."
             }
           },
           {
@@ -133,7 +133,7 @@
             "name": "How do I install or uninstall retype on Ubuntu, Debian, Fedora, or Arch?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "On Ubuntu and Debian, download the .deb package and open it in Software Center or run sudo apt install ./retype_<version>_amd64.deb (remove with sudo apt remove retype). On Fedora, Arch, or any 64-bit Linux distro, run curl -fsSL https://retype.uriv.me/install.sh | sh (uninstall with curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall)."
+              "text": "On Ubuntu and Debian, download the .deb package and open it in Software Center or run sudo apt install ./retype_<version>_amd64.deb (remove with sudo apt remove retype). On Fedora, RHEL, Nobara, or openSUSE, download the .rpm package and run sudo dnf install ./retype-<version>-1.x86_64.rpm (or sudo zypper install; remove with sudo dnf remove retype). On Arch or any 64-bit Linux distro, run curl -fsSL https://retype.uriv.me/install.sh | sh (uninstall with curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall)."
             }
           },
           {
@@ -767,8 +767,18 @@
 
       .dl-grid {
         display: grid;
-        grid-template-columns: 1fr;
+        grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
         gap: 0.55rem;
+      }
+
+      .dl-grid.single {
+        grid-template-columns: 1fr;
+      }
+
+      @media (max-width: 420px) {
+        .dl-grid {
+          grid-template-columns: 1fr;
+        }
       }
 
       .dl-btn {
@@ -791,6 +801,17 @@
       .dl-btn-primary:hover {
         background: var(--invert-bg-hover);
         border-color: var(--invert-bg-hover);
+      }
+
+      .dl-btn-secondary {
+        background: var(--surface);
+        color: var(--text);
+        border: 1px solid var(--border);
+      }
+
+      .dl-btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
       }
 
       .dl-btn-icon {
@@ -824,6 +845,7 @@
       }
 
       .quick-cmd-box {
+        grid-column: 1 / -1;
         display: flex;
         align-items: center;
         gap: 0.55rem;
@@ -1606,7 +1628,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), or run the one-line installer on Fedora, Arch, or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.
+                  Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), install the <code>.rpm</code> on Fedora / RHEL / Nobara / openSUSE (<code>sudo dnf install ./retype-*.rpm</code>), or run the one-line installer on Arch or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.
                 </p>
                 <div class="trust-line">
                   <span>MIT open source</span>
@@ -1713,7 +1735,7 @@ cd retype &amp;&amp; ./install.sh</pre>
               </svg>
             </summary>
             <p class="faq-answer">
-              No. During installation, either the <code>.deb</code> package or <code>install.sh</code> adds a scoped udev rule (<code>70-retype.rules</code>) granting your active desktop session access to keyboard <code>evdev</code> devices and <code>/dev/uinput</code>. The retype daemon runs as an unprivileged systemd user service (<code>retype.service</code>) with no root daemon and no logout required.
+              No. During installation, the <code>.deb</code> or <code>.rpm</code> package or <code>install.sh</code> adds a scoped udev rule (<code>70-retype.rules</code>) granting your active desktop session access to keyboard <code>evdev</code> devices and <code>/dev/uinput</code>. The retype daemon runs as an unprivileged systemd user service (<code>retype.service</code>) with no root daemon and no logout required.
             </p>
           </details>
 
@@ -1761,7 +1783,7 @@ cd retype &amp;&amp; ./install.sh</pre>
               </svg>
             </summary>
             <p class="faq-answer">
-              On Ubuntu and Debian, download the <code>.deb</code> package and open it in Software Center or run <code>sudo apt install ./retype_&lt;version&gt;_amd64.deb</code> (remove with <code>sudo apt remove retype</code>). On Fedora, Arch, or any 64-bit Linux distro, run <code>curl -fsSL https://retype.uriv.me/install.sh | sh</code> (uninstall with <code>curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall</code>).
+              On Ubuntu and Debian, download the <code>.deb</code> package and open it in Software Center or run <code>sudo apt install ./retype_&lt;version&gt;_amd64.deb</code> (remove with <code>sudo apt remove retype</code>). On Fedora, RHEL, Nobara, or openSUSE, download the <code>.rpm</code> package and run <code>sudo dnf install ./retype-&lt;version&gt;-1.x86_64.rpm</code> (or <code>sudo zypper install</code>; remove with <code>sudo dnf remove retype</code>). On Arch or any 64-bit Linux distro, run <code>curl -fsSL https://retype.uriv.me/install.sh | sh</code> (uninstall with <code>curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall</code>).
             </p>
           </details>
 
@@ -1857,6 +1879,7 @@ cd retype &amp;&amp; ./install.sh</pre>
         "</svg>";
 
       const LINUX_DEB_PATTERN = /^retype_.*_amd64\.deb$/i;
+      const LINUX_RPM_PATTERN = /^retype-.*\.x86_64\.rpm$/i;
       const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
       const LINUX_QUICK_CMD = "curl -fsSL https://retype.uriv.me/install.sh | sh";
       const LINUX_SOURCE_CMD = "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh";
@@ -1874,6 +1897,22 @@ cd retype &amp;&amp; ./install.sh</pre>
               assetKey: "linuxDeb",
               pattern: LINUX_DEB_PATTERN,
               sub: "Linux .deb · 64-bit · no terminal",
+              kind: "native",
+            },
+          ],
+        },
+        {
+          key: "linuxRpm",
+          id: "linux-rpm-btn",
+          title: "Fedora / RHEL (.rpm)",
+          sub: "Linux .rpm · 64-bit · openSUSE",
+          variant: "secondary",
+          onlyWhenAssetPresent: true,
+          candidates: [
+            {
+              assetKey: "linuxRpm",
+              pattern: LINUX_RPM_PATTERN,
+              sub: "Linux .rpm · 64-bit · openSUSE",
               kind: "native",
             },
           ],
@@ -1977,12 +2016,14 @@ cd retype &amp;&amp; ./install.sh</pre>
 
       function renderLinuxDownloads() {
         downloadButtonsEl.innerHTML = "";
-        downloadButtonsEl.className = "dl-grid single";
-        LINUX_BUTTONS.forEach((btn) => {
-          const match = resolveButtonAsset(btn);
+        const resolved = LINUX_BUTTONS.map((btn) => ({ btn, match: resolveButtonAsset(btn) })).filter(
+          ({ btn, match }) => !btn.onlyWhenAssetPresent || Boolean(match.asset && match.asset.url)
+        );
+        downloadButtonsEl.className = "dl-grid" + (resolved.length <= 1 ? " single" : "");
+        resolved.forEach(({ btn, match }) => {
           const asset = match.asset;
           const a = document.createElement("a");
-          a.className = "dl-btn dl-btn-primary";
+          a.className = "dl-btn " + (btn.variant === "primary" ? "dl-btn-primary" : "dl-btn-secondary");
           if (btn.id) a.id = btn.id;
           a.dataset.assetKey = btn.key;
           if (asset && asset.url) {
