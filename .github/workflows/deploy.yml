@@ -84,6 +84,7 @@ jobs:
               "windowsSetupExe": re.compile(r"^Retype-Setup-.*-windows-x64\.exe$", re.IGNORECASE),
               "windowsZip": re.compile(r"^Retype-.*-windows-x64\.zip$", re.IGNORECASE),
               "linuxDeb": re.compile(r"^retype_.*_amd64\.deb$", re.IGNORECASE),
+              "linuxRpm": re.compile(r"^retype-.*\.x86_64\.rpm$", re.IGNORECASE),
               "linuxTar": re.compile(r"^retype-.*-linux-x86_64\.tar\.gz$", re.IGNORECASE),
           }
 
