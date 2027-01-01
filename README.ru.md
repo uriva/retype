@@ -1,6 +1,6 @@
 # retype
 
-[English](README.md) | **Русский**
+[English](README.md) | [עברית](README.he.md) | **Русский**
 
 [![CI](https://github.com/uriva/retype/actions/workflows/ci.yml/badge.svg)](https://github.com/uriva/retype/actions/workflows/ci.yml)
 [![Latest Release](https://img.shields.io/github/v/release/uriva/retype)](https://github.com/uriva/retype/releases/latest)

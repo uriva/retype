@@ -55,4 +55,28 @@
     <loc>https://retype.uriv.me/linux/</loc>
     <lastmod>2026-12-30</lastmod>
   </url>
+  <url>
+    <loc>https://retype.uriv.me/fix/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/fix/" />
+    <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/fix/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/fix/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/fix/" />
+  </url>
+  <url>
+    <loc>https://retype.uriv.me/he/fix/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/fix/" />
+    <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/fix/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/fix/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/fix/" />
+  </url>
+  <url>
+    <loc>https://retype.uriv.me/ru/fix/</loc>
+    <lastmod>2026-12-30</lastmod>
+    <xhtml:link rel="alternate" hreflang="en" href="https://retype.uriv.me/fix/" />
+    <xhtml:link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/fix/" />
+    <xhtml:link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/fix/" />
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/fix/" />
+  </url>
 </urlset>

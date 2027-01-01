@@ -1,0 +1,1419 @@
+<!doctype html>
+<html lang="he" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("retype-theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = saved === "dark" || (saved !== "light" && prefersDark);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        } catch (e) {}
+      })();
+    </script>
+    <title>היפוך מקלדת ותיקון ג'יבריש אונליין — אנגלית לעברית ועברית לאנגלית | retype</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://retype.uriv.me/he/fix/" />
+    <link rel="alternate" hreflang="en" href="https://retype.uriv.me/fix/" />
+    <link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/fix/" />
+    <link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/fix/" />
+    <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/fix/" />
+    <meta
+      name="description"
+      content="כלי חינמי ומהיר להיפוך מקלדת ותיקון ג'יבריש אונליין בין אנגלית, עברית ורוסית. 100% מקומי בדפדפן, ללא פרסומות וללא מעקב, ושומר על קישורים, אימיילים וקוד."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://retype.uriv.me/he/fix/" />
+    <meta property="og:site_name" content="retype" />
+    <meta property="og:locale" content="he_IL" />
+    <meta
+      property="og:title"
+      content="היפוך מקלדת ותיקון ג'יבריש אונליין — אנגלית לעברית ועברית לאנגלית | retype"
+    />
+    <meta
+      property="og:description"
+      content="המירו מיד טקסט שהוקלד בשפה הלא נכונה בין עברית, אנגלית ורוסית. 100% מקומי בדפדפן בלי לשלוח מידע לשרת, בלי פרסומות ובלי מעקב."
+    />
+    <meta property="og:image" content="https://retype.uriv.me/og.png?v=6" />
+    <meta property="og:image:secure_url" content="https://retype.uriv.me/og.png?v=6" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="retype — היפוך מקלדת ותיקון ג'יבריש אונליין לעברית, אנגלית ורוסית"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="היפוך מקלדת ותיקון ג'יבריש אונליין — אנגלית לעברית ועברית לאנגלית | retype"
+    />
+    <meta
+      name="twitter:description"
+      content="תיקון מיידי של טקסט שהוקלד בשפה הלא נכונה בין אנגלית, עברית ורוסית. 100% מקומי בדפדפן, ללא פרסומות וללא מעקב."
+    />
+    <meta name="twitter:image" content="https://retype.uriv.me/og.png?v=6" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "retype — היפוך מקלדת ותיקון ג'יבריש אונליין",
+        "url": "https://retype.uriv.me/he/fix/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "inLanguage": ["he", "en", "ru"],
+        "description": "כלי חינמי להיפוך מקלדת ותיקון ג'יבריש אונליין בין עברית (SI-1452), אנגלית (QWERTY) ורוסית (ЙЦУКЕН). פועל 100% מקומית בדפדפן ללא מעקב וללא פרסומות.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "איך מתקנים ג'יבריש והיפוך מקלדת אונליין?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "הדביקו או הקלידו את הטקסט בתיבת הקלט למעלה. במצב אוטומטי הכלי מזהה מיד אם התכוונתם לעברית (למשל akuo guko לשלום עולם), לאנגלית שהוקלדה בעברית (למשל יקךךם ׳םרךג ל-hello world), או לרוסית (ghbdtn vbh ל-привет мир), וממיר את הטקסט בזמן אמת. אפשר גם לבחור כיוון המרה ידני בלחיצה."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "האם הטקסט שאני מדביק נשלח לשרת?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "לא. כל ההמרה מתבצעת 100% מקומית ב-JavaScript בתוך הלשונית בדפדפן שלכם. שום טקסט לא נשלח לשרת, אין שמירת נתונים, אין פרסומות ואין סקריפטים של מעקב."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "האם הכלי שומר על ירידות שורה, קישורים, אימיילים וקוד?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "כן. פסקאות מרובות שורות שומרות בדיוק על ירידות השורה וההזחות. במצב אוטומטי כתובות אינטרנט (https://..., www....), כתובות אימייל, תיוגים (@handle), האשטאגים, מספרים ומזהי קוד כמו foo_bar, camelCase ו-file.rs נשארים שלמים בזמן שהמילים השגויות סביבם מתוקנות."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "אילו פריסות מקלדת נתמכות?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "הכלי תומך במיפוי מקשים מלא בין מקלדת אנגלית תקנית (US QWERTY), מקלדת עברית תקנית (SI-1452 כולל ת, ץ, ף וסימני פיסוק) ומקלדת רוסית תקנית (ЙЦУКЕН)."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "איך מתקנים הקלדה בשפה הלא נכונה אוטומטית בלי להדביק לאתר?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "התקינו את אפליקציית שולחן העבודה החינמית ובקוד פתוח Retype ל-macOS, Windows או Linux — חלופה מודרנית ומקומית להפוך על הפוך (LangOver) וכוונתי (Kavanati). Retype פועל 100% אופליין ברקע, מזהה טעות שפה באמצע מילה ומחליף את פריסת המקלדת והטקסט אוטומטית."
+            }
+          }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Heebo:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #ffffff;
+        --surface-subtle: #fafafa;
+        --surface-hover: #fafafa;
+        --pill-subtle-bg: #f5f5f5;
+        --text: #0a0a0a;
+        --heading: #0a0a0a;
+        --text-sub: #525252;
+        --text-muted: #737373;
+        --text-faint: #a3a3a3;
+        --text-code: #404040;
+        --border: #e5e5e5;
+        --border-subtle: #f2f2f2;
+        --border-hover: #a3a3a3;
+        --invert-bg: #0a0a0a;
+        --invert-bg-hover: #262626;
+        --invert-text: #ffffff;
+        --toggle-hover-bg: #f5f5f5;
+        --toggle-hover-text: #0a0a0a;
+        --footer-link-hover: #404040;
+        --highlight-ring: rgba(10, 10, 10, 0.08);
+        --ok-bg: #f0fdf4;
+        --ok-border: #bbf7d0;
+        --ok-text: #166534;
+      }
+
+      html.dark {
+        --bg: #0a0a0a;
+        --surface: #111111;
+        --surface-subtle: #141414;
+        --surface-hover: #1c1c1c;
+        --pill-subtle-bg: #1c1c1c;
+        --text: #f5f5f5;
+        --heading: #ffffff;
+        --text-sub: #a3a3a3;
+        --text-muted: #a3a3a3;
+        --text-faint: #737373;
+        --text-code: #d4d4d4;
+        --border: #262626;
+        --border-subtle: rgba(38, 38, 38, 0.85);
+        --border-hover: #525252;
+        --invert-bg: #ffffff;
+        --invert-bg-hover: #e5e5e5;
+        --invert-text: #0a0a0a;
+        --toggle-hover-bg: #171717;
+        --toggle-hover-text: #ffffff;
+        --footer-link-hover: #e5e5e5;
+        --highlight-ring: rgba(255, 255, 255, 0.12);
+        --ok-bg: rgba(22, 163, 74, 0.14);
+        --ok-border: rgba(74, 222, 128, 0.28);
+        --ok-text: #86efac;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Heebo", -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      html.theme-switching *,
+      html.theme-switching *::before,
+      html.theme-switching *::after {
+        transition: none !important;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      summary:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--invert-bg);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      }
+
+      .ltr {
+        direction: ltr;
+        unicode-bidi: isolate;
+      }
+
+      .page {
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 64rem;
+        margin: 0 auto;
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+      }
+
+      header.wrap {
+        padding-top: 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+        color: var(--text);
+        flex-shrink: 0;
+      }
+
+      .brand-mark {
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 5px;
+      }
+
+      html.dark .brand-mark {
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+      }
+
+      .brand-name {
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .lang-switcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1rem;
+      }
+
+      .lang-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.22rem 0.48rem;
+        border-radius: 9999px;
+        font-size: 0.74rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .lang-link:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .lang-link.active {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .theme-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.375rem;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: #a3a3a3;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .theme-toggle:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .theme-toggle .icon-sun {
+        display: none;
+      }
+
+      .theme-toggle .icon-moon {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-sun {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-moon {
+        display: none;
+      }
+
+      main.wrap {
+        flex: 1;
+        padding-top: 2rem;
+        padding-bottom: 2.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+
+      .hero-head {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+
+      .privacy-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        gap: 0.38rem;
+        padding: 0.24rem 0.66rem;
+        border-radius: 9999px;
+        border: 1px solid var(--ok-border);
+        background: var(--ok-bg);
+        color: var(--ok-text);
+        font-size: 0.74rem;
+        font-weight: 500;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.75rem, 4vw, 2.45rem);
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        line-height: 1.15;
+        color: var(--heading);
+      }
+
+      .sub {
+        margin: 0;
+        font-size: 0.96rem;
+        line-height: 1.58;
+        color: var(--text-sub);
+        max-width: 46rem;
+      }
+
+      .tool-card {
+        border: 1px solid var(--border);
+        border-radius: 0.95rem;
+        overflow: hidden;
+        background: var(--surface);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+      }
+
+      html.dark .tool-card,
+      html.dark .cta-card {
+        box-shadow: none;
+      }
+
+      .tool-bar {
+        padding: 0.65rem 0.95rem;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+      }
+
+      .mode-group {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.2rem;
+        padding: 0.18rem;
+        border-radius: 10px;
+        background: var(--pill-subtle-bg);
+        border: 1px solid var(--border-subtle);
+      }
+
+      .mode-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.78rem;
+        font-weight: 500;
+        padding: 0.3rem 0.68rem;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .mode-btn:hover {
+        color: var(--heading);
+      }
+
+      .mode-btn.active {
+        background: var(--surface);
+        color: var(--heading);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      html.dark .mode-btn.active {
+        background: #262626;
+        box-shadow: none;
+      }
+
+      .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        padding: 0.24rem 0.65rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-size: 0.74rem;
+        font-weight: 500;
+      }
+
+      .status-badge.active-fix {
+        border-color: var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .panes {
+        display: grid;
+        grid-template-columns: 1fr;
+      }
+
+      @media (min-width: 780px) {
+        .panes {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+      }
+
+      .pane {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .pane + .pane {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      @media (min-width: 780px) {
+        .pane + .pane {
+          border-top: 0;
+          border-right: 1px solid var(--border-subtle);
+        }
+      }
+
+      .pane-output {
+        background: var(--surface-subtle);
+      }
+
+      .pane-head {
+        padding: 0.62rem 0.95rem;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        min-height: 2.75rem;
+      }
+
+      .pane-label {
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+
+      .pane-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+
+      .btn-ghost {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.75rem;
+        font-weight: 500;
+        padding: 0.3rem 0.64rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .btn-ghost:hover {
+        color: var(--heading);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .btn-copy-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.36rem;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-family: inherit;
+        font-size: 0.77rem;
+        font-weight: 500;
+        padding: 0.34rem 0.78rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      }
+
+      .btn-copy-primary:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .btn-copy-primary:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+
+      .pane-textarea {
+        width: 100%;
+        min-height: 12.5rem;
+        padding: 0.95rem 1rem;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+        font-family: inherit;
+        font-size: 1.05rem;
+        line-height: 1.65;
+        resize: vertical;
+      }
+
+      .pane-textarea:focus {
+        outline: none;
+        box-shadow: inset 0 0 0 2px var(--highlight-ring);
+      }
+
+      .pane-textarea::placeholder {
+        color: var(--text-faint);
+        font-size: 0.93rem;
+      }
+
+      .examples-bar {
+        padding: 0.7rem 0.95rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+      }
+
+      .examples-label {
+        font-size: 0.75rem;
+        font-weight: 500;
+        color: var(--text-muted);
+      }
+
+      .example-chip {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.74rem;
+        font-weight: 500;
+        padding: 0.28rem 0.65rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .example-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .example-chip code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.7rem;
+        color: var(--text-code);
+      }
+
+      .privacy-strip {
+        padding: 0.58rem 0.95rem;
+        border-top: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.75rem;
+        color: var(--text-muted);
+      }
+
+      .cta-card {
+        border: 1px solid var(--border);
+        border-radius: 0.95rem;
+        padding: 1.3rem 1.35rem;
+        background: var(--surface-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      .cta-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+
+      .cta-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        max-width: 38rem;
+      }
+
+      .cta-copy h2 {
+        margin: 0;
+        font-size: 1.1rem;
+        font-weight: 600;
+        color: var(--heading);
+      }
+
+      .cta-copy p {
+        margin: 0;
+        font-size: 0.88rem;
+        line-height: 1.58;
+        color: var(--text-sub);
+      }
+
+      .cta-actions {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.62rem 1.18rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        text-decoration: none;
+        font-size: 0.85rem;
+        font-weight: 500;
+        transition: background 0.15s ease;
+      }
+
+      .btn-primary:hover {
+        background: var(--invert-bg-hover);
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.62rem 1.05rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+        font-size: 0.85rem;
+        font-weight: 500;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .quick-install-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      @media (min-width: 780px) {
+        .quick-install-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .quick-cmd-box {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.44rem 0.5rem 0.44rem 0.78rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        min-width: 0;
+        direction: ltr;
+      }
+
+      .quick-cmd-os {
+        font-size: 0.69rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        background: var(--pill-subtle-bg);
+        padding: 0.16rem 0.44rem;
+        border-radius: 6px;
+        flex-shrink: 0;
+      }
+
+      .quick-cmd-code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.73rem;
+        line-height: 1.4;
+        color: var(--text-code);
+        scrollbar-width: none;
+      }
+
+      .quick-cmd-code::-webkit-scrollbar {
+        display: none;
+      }
+
+      .quick-copy-btn {
+        flex-shrink: 0;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.73rem;
+        font-weight: 500;
+        padding: 0.3rem 0.64rem;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .quick-copy-btn:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .below-fold {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .faq-section {
+        padding-top: 2.5rem;
+        padding-bottom: 2.5rem;
+      }
+
+      .section-kicker {
+        margin: 0 0 1rem;
+        font-size: 0.78rem;
+        font-weight: 600;
+        color: var(--text-muted);
+      }
+
+      .faq-list {
+        border-top: 1px solid var(--border);
+      }
+
+      .faq-item {
+        border-bottom: 1px solid var(--border);
+      }
+
+      .faq-item > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.92rem 0.15rem;
+        font-size: 0.9rem;
+        font-weight: 500;
+        color: var(--heading);
+        cursor: pointer;
+        transition: color 0.15s ease;
+      }
+
+      .faq-item > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item > summary:hover {
+        color: var(--text-sub);
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+        color: var(--heading);
+      }
+
+      .faq-answer {
+        margin: 0;
+        padding: 0 0.15rem 1rem;
+        font-size: 0.85rem;
+        line-height: 1.66;
+        color: var(--text-sub);
+        max-width: 46rem;
+      }
+
+      .faq-answer code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.73rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+        direction: ltr;
+        unicode-bidi: isolate;
+      }
+
+      .faq-answer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      footer.wrap {
+        padding-top: 1.25rem;
+        padding-bottom: 1.75rem;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 0.75rem;
+        color: var(--text-faint);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .footer-links {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.9rem;
+      }
+
+      footer a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      footer a:hover {
+        color: var(--footer-link-hover);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="wrap">
+        <a class="brand" href="/he/">
+          <img class="brand-mark" src="/favicon.svg" alt="retype" />
+          <span class="brand-name">retype</span>
+        </a>
+        <div class="header-actions">
+          <a class="lang-link" href="/he/">דף הבית</a>
+          <a class="lang-link" href="/he/alternatives/">השוואה וחלופות</a>
+          <nav class="lang-switcher" aria-label="שפה">
+            <a class="lang-link" href="/fix/" hreflang="en" lang="en">EN</a>
+            <span class="lang-link active" aria-current="page" lang="he">עברית</span>
+            <a class="lang-link" href="/ru/fix/" hreflang="ru" lang="ru">Русский</a>
+          </nav>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="מעבר למצב כהה"
+            title="מעבר למצב כהה"
+          >
+            <svg
+              class="icon-sun"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg
+              class="icon-moon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="wrap">
+        <div class="hero-head">
+          <span class="privacy-eyebrow">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            100% מקומי בדפדפן · שום טקסט לא נשלח לשרת
+          </span>
+          <h1>היפוך מקלדת ותיקון ג'יבריש אונליין</h1>
+          <p class="sub">
+            הדביקו טקסט שהוקלד בשפה הלא נכונה כדי להפוך מיד בין אנגלית, עברית ורוסית. שומר על ירידות שורה, קישורים, אימיילים וקוד.
+          </p>
+        </div>
+
+        <section class="tool-card" aria-label="כלי להיפוך מקלדת ותיקון ג'יבריש">
+          <div class="tool-bar">
+            <div class="mode-group" role="group" aria-label="מצב המרה">
+              <button class="mode-btn active" type="button" data-mode="auto" aria-pressed="true">אוטומטי</button>
+              <button class="mode-btn" type="button" data-mode="en-to-he" aria-pressed="false">EN → עברית</button>
+              <button class="mode-btn" type="button" data-mode="he-to-en" aria-pressed="false">עברית → EN</button>
+              <button class="mode-btn" type="button" data-mode="en-to-ru" aria-pressed="false">EN → Русский</button>
+              <button class="mode-btn" type="button" data-mode="ru-to-en" aria-pressed="false">Русский → EN</button>
+            </div>
+            <span id="status-badge" class="status-badge" aria-live="polite">זיהוי אוטומטי מוכן</span>
+          </div>
+
+          <div class="panes">
+            <div class="pane">
+              <div class="pane-head">
+                <label class="pane-label" for="fix-input">טקסט מקורי</label>
+                <div class="pane-actions">
+                  <button id="clear-btn" class="btn-ghost" type="button">נקה</button>
+                </div>
+              </div>
+              <textarea
+                id="fix-input"
+                class="pane-textarea"
+                dir="auto"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="הדביקו או הקלידו כאן ג'יבריש (למשל akuo guko, יקךךם ׳םרךג, ghbdtn vbh)..."
+              ></textarea>
+            </div>
+
+            <div class="pane pane-output">
+              <div class="pane-head">
+                <label class="pane-label" for="fix-output">טקסט מתוקן</label>
+                <div class="pane-actions">
+                  <button id="swap-btn" class="btn-ghost" type="button" title="העבר פלט לקלט">החלף ⇄</button>
+                  <button id="copy-output-btn" class="btn-copy-primary" type="button" disabled>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                    <span id="copy-output-label">העתק טקסט מתוקן</span>
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="fix-output"
+                class="pane-textarea"
+                dir="rtl"
+                readonly
+                spellcheck="false"
+                placeholder="הטקסט המתוקן יופיע כאן מיד..."
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="examples-bar">
+            <span class="examples-label">דוגמאות:</span>
+            <button
+              class="example-chip"
+              type="button"
+              data-sample="akuo guko, nv akunl?"
+            >
+              אנגלית → עברית: <code class="ltr">akuo guko, nv akunl?</code>
+            </button>
+            <button
+              class="example-chip"
+              type="button"
+              data-sample="יקךךם, ים׳ שרק טםו?"
+            >
+              עברית → אנגלית: <code>יקךךם, ים׳ שרק טםו?</code>
+            </button>
+            <button
+              class="example-chip"
+              type="button"
+              data-sample="ghbdtn vbh, rfr ltkf?"
+            >
+              אנגלית → רוסית: <code class="ltr">ghbdtn vbh, rfr ltkf?</code>
+            </button>
+          </div>
+
+          <div class="privacy-strip">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span>100% מקומי בדפדפן — שום מידע לא נשלח לשרת · אפס מעקב · אפס פרסומות.</span>
+          </div>
+        </section>
+
+        <section class="cta-card" aria-label="הורדת Retype למחשב">
+          <div class="cta-top">
+            <div class="cta-copy">
+              <h2>נמאס להדביק כאן טקסט בכל פעם ששוכחים להחליף שפה?</h2>
+              <p>
+                Retype מתקן הקלדה בשפה הלא נכונה אוטומטית תוך כדי הקלדה — חינמי, בקוד פתוח ו-100% אופליין ל-macOS, Windows ו-Linux.
+              </p>
+            </div>
+            <div class="cta-actions">
+              <a class="btn-primary" href="/he/#download">להורדת Retype</a>
+              <a
+                class="btn-secondary"
+                href="https://github.com/uriva/retype"
+                target="_blank"
+                rel="noopener"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+                <span>כוכב ב-GitHub</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="quick-install-grid">
+            <div class="quick-cmd-box">
+              <span class="quick-cmd-os">macOS</span>
+              <code class="quick-cmd-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+              <button
+                class="quick-copy-btn"
+                type="button"
+                data-copy="brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype"
+              >העתק</button>
+            </div>
+            <div class="quick-cmd-box">
+              <span class="quick-cmd-os">Windows</span>
+              <code class="quick-cmd-code mono">winget install UriValevski.Retype</code>
+              <button
+                class="quick-copy-btn"
+                type="button"
+                data-copy="winget install UriValevski.Retype"
+              >העתק</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <div class="below-fold">
+        <section class="faq-section wrap" aria-labelledby="faq-heading">
+          <h2 id="faq-heading" class="section-kicker">שאלות נפוצות</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>
+                <span>איך מתקנים ג'יבריש והיפוך מקלדת אונליין?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                הדביקו או הקלידו את הטקסט בתיבת הקלט למעלה. במצב <strong>אוטומטי</strong> הכלי מזהה מיד אם התכוונתם לעברית (<code>akuo guko</code> ← <code>שלום עולם</code>), לאנגלית שהוקלדה בעברית (<code>יקךךם ׳םרךג</code> ← <code>hello world</code>), או לרוסית (<code>ghbdtn vbh</code> ← <code>привет мир</code>), וממיר את הטקסט בזמן אמת. ניתן גם לבחור כיוון המרה ידני בכל רגע.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>האם הטקסט שאני מדביק נשלח לשרת?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                לא. כל ההמרה מתבצעת 100% מקומית ב-JavaScript בתוך הלשונית בדפדפן שלכם. הטקסט לעולם לא עוזב את המחשב, והעמוד נקי לגמרי מפרסומות, עוגיות מעקב ואנליטיקס.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>האם הכלי שומר על ירידות שורה, קישורים, אימיילים וקוד?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                כן. פסקאות מרובות שורות שומרות בדיוק על ירידות השורה וההזחות. במצב אוטומטי קישורים (<code>https://...</code>, <code>www....</code>), אימיילים, <code>@handles</code>, האשטאגים, מספרים ומזהי קוד כמו <code>foo_bar</code>, <code>camelCase</code>, <code>foo/bar</code> ו-<code>file.rs</code> נשארים ללא שינוי בזמן שהטקסט סביבם מתוקן.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>אילו פריסות מקלדת נתמכות?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                הכלי ממפה מקשים פיזיים בין <strong>אנגלית (US QWERTY)</strong>, <strong>עברית תקנית (SI-1452)</strong> כולל מקשי הפיסוק (<code>,</code>→<code>ת</code>, <code>.</code>→<code>ץ</code>, <code>;</code>→<code>ף</code>, <code>/</code>→<code>.</code>), ו-<strong>רוסית תקנית (ЙЦУКЕН)</strong>.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>איך מתקנים הקלדה בשפה הלא נכונה אוטומטית בלי להדביק לאתר?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                הורידו את <a href="/he/#download">אפליקציית Retype למחשב</a> ל-macOS, Windows או Linux — חלופה פתוחה ומודרנית ל"הפוך על הפוך" (LangOver) ו"כוונתי" (Kavanati). Retype פועל 100% אופליין ברקע, מזהה הקלדה בשפה שגויה תוך כדי הקלדה ומחליף שפה אוטומטית. ראו <a href="/he/alternatives/">השוואה מלאה לחלופות</a>.
+              </p>
+            </details>
+          </div>
+        </section>
+
+        <footer class="wrap">
+          <span>קוד פתוח MIT · 100% מקומי · Linux, macOS ו-Windows</span>
+          <div class="footer-links">
+            <a href="/he/">דף הבית</a>
+            <a href="/he/alternatives/">השוואה וחלופות</a>
+            <a href="/linux/">Linux</a>
+            <a href="/fix/" hreflang="en" lang="en">English</a>
+            <a href="/ru/fix/" hreflang="ru" lang="ru">Русский</a>
+            <a
+              href="https://github.com/uriva/retype/blob/main/SECURITY.md"
+              target="_blank"
+              rel="noopener"
+            >
+              Security
+            </a>
+            <a
+              href="https://github.com/uriva/retype"
+              target="_blank"
+              rel="noopener"
+            >
+              GitHub
+            </a>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <script src="/demo-engine.js"></script>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var themeToggle = document.getElementById("theme-toggle");
+
+        function applyTheme(isDark, persist) {
+          root.classList.add("theme-switching");
+          root.classList.toggle("dark", isDark);
+          root.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+          if (themeToggle) {
+            var label = isDark ? "מעבר למצב בהיר" : "מעבר למצב כהה";
+            themeToggle.setAttribute("aria-label", label);
+            themeToggle.setAttribute("title", label);
+          }
+          if (persist) {
+            try {
+              localStorage.setItem("retype-theme", isDark ? "dark" : "light");
+            } catch (e) {}
+          }
+          setTimeout(function () {
+            root.classList.remove("theme-switching");
+          }, 0);
+        }
+
+        if (themeToggle) {
+          applyTheme(root.classList.contains("dark"), false);
+          themeToggle.addEventListener("click", function () {
+            applyTheme(!root.classList.contains("dark"), true);
+          });
+        }
+
+        var engine = window.RetypeDemoEngine;
+        var inputEl = document.getElementById("fix-input");
+        var outputEl = document.getElementById("fix-output");
+        var statusEl = document.getElementById("status-badge");
+        var clearBtn = document.getElementById("clear-btn");
+        var swapBtn = document.getElementById("swap-btn");
+        var copyBtn = document.getElementById("copy-output-btn");
+        var copyLabel = document.getElementById("copy-output-label");
+        var modeBtns = Array.prototype.slice.call(document.querySelectorAll(".mode-btn"));
+        var exampleChips = Array.prototype.slice.call(document.querySelectorAll(".example-chip"));
+        var quickCopyBtns = Array.prototype.slice.call(document.querySelectorAll(".quick-copy-btn"));
+
+        var DIR_LABELS = {
+          "en-to-he": "EN → עברית",
+          "he-to-en": "עברית → EN",
+          "en-to-ru": "EN → Русский",
+          "ru-to-en": "Русский → EN",
+        };
+
+        var currentMode = "auto";
+        var copyResetTimer = null;
+
+        function detectOutputDir(text) {
+          var heMatches = text.match(/[\u0590-\u05FF]/g);
+          var latinMatches = text.match(/[a-zA-Z\u0400-\u04FF]/g);
+          var heCount = heMatches ? heMatches.length : 0;
+          var otherCount = latinMatches ? latinMatches.length : 0;
+          return heCount > 0 && heCount >= otherCount ? "rtl" : "ltr";
+        }
+
+        function setMode(nextMode) {
+          currentMode = nextMode;
+          modeBtns.forEach(function (btn) {
+            var active = btn.dataset.mode === currentMode;
+            btn.classList.toggle("active", active);
+            btn.setAttribute("aria-pressed", active ? "true" : "false");
+          });
+          runFix();
+        }
+
+        function runFix() {
+          if (!engine || !inputEl || !outputEl) return;
+          var raw = inputEl.value;
+          if (!raw) {
+            outputEl.value = "";
+            outputEl.setAttribute("dir", "rtl");
+            if (copyBtn) copyBtn.disabled = true;
+            if (statusEl) {
+              statusEl.textContent = "זיהוי אוטומטי מוכן";
+              statusEl.classList.remove("active-fix");
+            }
+            return;
+          }
+
+          var res = engine.fixWrongLayoutText(raw, {
+            mode: currentMode,
+            preferredLang: "he",
+          });
+          outputEl.value = res.output;
+          outputEl.setAttribute("dir", detectOutputDir(res.output));
+          if (copyBtn) copyBtn.disabled = res.output.length === 0;
+
+          if (statusEl) {
+            if (res.changedTokens > 0 && DIR_LABELS[res.detectedDirection]) {
+              var wordWord = res.changedTokens === 1 ? "מילה תוקנה" : "מילים תוקנו";
+              statusEl.textContent =
+                DIR_LABELS[res.detectedDirection] +
+                " · " +
+                res.changedTokens +
+                " " +
+                wordWord;
+              statusEl.classList.add("active-fix");
+            } else {
+              statusEl.textContent = "הטקסט תקין · ללא שינוי";
+              statusEl.classList.remove("active-fix");
+            }
+          }
+        }
+
+        function copyText(text, onDone) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onDone, function () {
+              fallbackCopy(text, onDone);
+            });
+          } else {
+            fallbackCopy(text, onDone);
+          }
+        }
+
+        function fallbackCopy(text, onDone) {
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+            onDone();
+          } catch (e) {}
+        }
+
+        if (inputEl) {
+          inputEl.addEventListener("input", runFix);
+        }
+
+        modeBtns.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            setMode(btn.dataset.mode || "auto");
+          });
+        });
+
+        if (clearBtn) {
+          clearBtn.addEventListener("click", function () {
+            if (!inputEl) return;
+            inputEl.value = "";
+            runFix();
+            inputEl.focus();
+          });
+        }
+
+        if (swapBtn) {
+          swapBtn.addEventListener("click", function () {
+            if (!inputEl || !outputEl || !outputEl.value) return;
+            inputEl.value = outputEl.value;
+            runFix();
+            inputEl.focus();
+          });
+        }
+
+        if (copyBtn) {
+          copyBtn.addEventListener("click", function () {
+            if (!outputEl || !outputEl.value) return;
+            copyText(outputEl.value, function () {
+              if (copyLabel) copyLabel.textContent = "הועתק!";
+              if (copyResetTimer) clearTimeout(copyResetTimer);
+              copyResetTimer = setTimeout(function () {
+                if (copyLabel) copyLabel.textContent = "העתק טקסט מתוקן";
+              }, 1600);
+            });
+          });
+        }
+
+        exampleChips.forEach(function (chip) {
+          chip.addEventListener("click", function () {
+            if (!inputEl) return;
+            inputEl.value = chip.dataset.sample || "";
+            setMode("auto");
+            inputEl.focus();
+          });
+        });
+
+        quickCopyBtns.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var cmd = btn.dataset.copy || "";
+            if (!cmd) return;
+            copyText(cmd, function () {
+              var orig = btn.textContent;
+              btn.textContent = "הועתק!";
+              setTimeout(function () {
+                btn.textContent = orig;
+              }, 1500);
+            });
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

@@ -1,0 +1,1423 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#ffffff" />
+    <script>
+      (function () {
+        try {
+          var saved = localStorage.getItem("retype-theme");
+          var prefersDark =
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches;
+          var isDark = saved === "dark" || (saved !== "light" && prefersDark);
+          document.documentElement.classList.toggle("dark", isDark);
+          document.documentElement.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+        } catch (e) {}
+      })();
+    </script>
+    <title>Перевод раскладки клавиатуры онлайн — исправить текст набранный не в той раскладке | retype</title>
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="canonical" href="https://retype.uriv.me/ru/fix/" />
+    <link rel="alternate" hreflang="en" href="https://retype.uriv.me/fix/" />
+    <link rel="alternate" hreflang="he" href="https://retype.uriv.me/he/fix/" />
+    <link rel="alternate" hreflang="ru" href="https://retype.uriv.me/ru/fix/" />
+    <link rel="alternate" hreflang="x-default" href="https://retype.uriv.me/fix/" />
+    <meta
+      name="description"
+      content="Бесплатный онлайн-конвертер раскладки клавиатуры: мгновенно исправьте текст с английского на русский (ЙЦУКЕН), с русского на английский и иврит. 100% локально в браузере, без рекламы и трекинга."
+    />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://retype.uriv.me/ru/fix/" />
+    <meta property="og:site_name" content="retype" />
+    <meta property="og:locale" content="ru_RU" />
+    <meta
+      property="og:title"
+      content="Перевод раскладки клавиатуры онлайн — исправить текст набранный не в той раскладке | retype"
+    />
+    <meta
+      property="og:description"
+      content="Мгновенно переведите текст из неправильной раскладки между русским, английским и ивритом. 100% локально в браузере — без серверов, рекламы и отслеживания."
+    />
+    <meta property="og:image" content="https://retype.uriv.me/og-ru.png?v=1" />
+    <meta property="og:image:secure_url" content="https://retype.uriv.me/og-ru.png?v=1" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta
+      property="og:image:alt"
+      content="retype — перевод раскладки клавиатуры онлайн для русского, английского и иврита"
+    />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Перевод раскладки клавиатуры онлайн — исправить текст набранный не в той раскладке | retype"
+    />
+    <meta
+      name="twitter:description"
+      content="Мгновенно исправьте текст, набранный не в той раскладке (ghbdtn → привет, руддщ → hello). 100% локально в браузере, без рекламы и трекинга."
+    />
+    <meta name="twitter:image" content="https://retype.uriv.me/og-ru.png?v=1" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "retype — перевод раскладки клавиатуры онлайн",
+        "url": "https://retype.uriv.me/ru/fix/",
+        "applicationCategory": "UtilitiesApplication",
+        "operatingSystem": "Any",
+        "browserRequirements": "Requires JavaScript",
+        "isAccessibleForFree": true,
+        "inLanguage": ["ru", "en", "he"],
+        "description": "Бесплатный локальный онлайн-инструмент для исправления текста, набранного в неправильной раскладке клавиатуры (русский ЙЦУКЕН, английский QWERTY, иврит SI-1452). Без серверов, рекламы и трекинга.",
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        }
+      }
+    </script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Как перевести текст, набранный не в той раскладке, онлайн?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Вставьте или введите текст в поле слева (или сверху на телефоне). В режиме Авто инструмент сам определит направление — английский в русский (ghbdtn vbh в привет мир), русский в английский (руддщ цщкдв в hello world) или иврит — и сразу покажет исправленный результат. При желании направление можно выбрать вручную."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Отправляется ли мой текст на сервер?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Нет. Вся обработка выполняется на 100% локально на JavaScript прямо во вкладке вашего браузера. Текст никуда не отправляется, не сохраняется и не отслеживается — на странице нет рекламы и счётчиков."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Сохраняются ли переносы строк, ссылки, email и код?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Да. Многострочные тексты сохраняют все абзацы и отступы. В режиме Авто ссылки (https://..., www....), адреса электронной почты, @ники, #хэштеги, числа и фрагменты кода вроде foo_bar, camelCase, foo/bar и file.rs остаются нетронутыми."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Какие раскладки клавиатуры поддерживаются?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Поддерживается точное сопоставление физических клавиш между стандартной русской раскладкой ЙЦУКЕН (включая х, ъ, ж, э, б, ю, ё), английской US QWERTY и ивритом SI-1452."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Как исправлять неправильную раскладку автоматически прямо во время набора?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Установите бесплатное приложение Retype с открытым исходным кодом (MIT) для Windows, macOS и Linux — современную офлайн-альтернативу Punto Switcher и Caramba Switcher. Retype работает полностью локально на вашем компьютере (<1 мс на слово) и автоматически переключает раскладку прямо по ходу набора."
+            }
+          }
+        ]
+      }
+    </script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <style>
+      :root {
+        --bg: #ffffff;
+        --surface: #ffffff;
+        --surface-subtle: #fafafa;
+        --surface-hover: #fafafa;
+        --pill-subtle-bg: #f5f5f5;
+        --text: #0a0a0a;
+        --heading: #0a0a0a;
+        --text-sub: #525252;
+        --text-muted: #737373;
+        --text-faint: #a3a3a3;
+        --text-code: #404040;
+        --border: #e5e5e5;
+        --border-subtle: #f2f2f2;
+        --border-hover: #a3a3a3;
+        --invert-bg: #0a0a0a;
+        --invert-bg-hover: #262626;
+        --invert-text: #ffffff;
+        --toggle-hover-bg: #f5f5f5;
+        --toggle-hover-text: #0a0a0a;
+        --footer-link-hover: #404040;
+        --highlight-ring: rgba(10, 10, 10, 0.08);
+        --ok-bg: #f0fdf4;
+        --ok-border: #bbf7d0;
+        --ok-text: #166534;
+      }
+
+      html.dark {
+        --bg: #0a0a0a;
+        --surface: #111111;
+        --surface-subtle: #141414;
+        --surface-hover: #1c1c1c;
+        --pill-subtle-bg: #1c1c1c;
+        --text: #f5f5f5;
+        --heading: #ffffff;
+        --text-sub: #a3a3a3;
+        --text-muted: #a3a3a3;
+        --text-faint: #737373;
+        --text-code: #d4d4d4;
+        --border: #262626;
+        --border-subtle: rgba(38, 38, 38, 0.85);
+        --border-hover: #525252;
+        --invert-bg: #ffffff;
+        --invert-bg-hover: #e5e5e5;
+        --invert-text: #0a0a0a;
+        --toggle-hover-bg: #171717;
+        --toggle-hover-text: #ffffff;
+        --footer-link-hover: #e5e5e5;
+        --highlight-ring: rgba(255, 255, 255, 0.12);
+        --ok-bg: rgba(22, 163, 74, 0.14);
+        --ok-border: rgba(74, 222, 128, 0.28);
+        --ok-text: #86efac;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        background: var(--bg);
+        color: var(--text);
+        font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      html.theme-switching *,
+      html.theme-switching *::before,
+      html.theme-switching *::after {
+        transition: none !important;
+      }
+
+      button:focus-visible,
+      a:focus-visible,
+      summary:focus-visible,
+      textarea:focus-visible {
+        outline: 2px solid var(--invert-bg);
+        outline-offset: 2px;
+      }
+
+      .mono {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+      }
+
+      .page {
+        min-height: 100vh;
+        min-height: 100svh;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .wrap {
+        width: 100%;
+        max-width: 64rem;
+        margin: 0 auto;
+        padding-left: 1.5rem;
+        padding-right: 1.5rem;
+      }
+
+      header.wrap {
+        padding-top: 1.5rem;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+      }
+
+      .brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        text-decoration: none;
+        color: var(--text);
+        flex-shrink: 0;
+      }
+
+      .brand-mark {
+        width: 1.25rem;
+        height: 1.25rem;
+        border-radius: 5px;
+      }
+
+      html.dark .brand-mark {
+        box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.15);
+      }
+
+      .brand-name {
+        font-size: 1rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+      }
+
+      .header-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.35rem;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+      }
+
+      .lang-switcher {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.1rem;
+      }
+
+      .lang-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0.22rem 0.48rem;
+        border-radius: 9999px;
+        font-size: 0.74rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        text-decoration: none;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .lang-link:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .lang-link.active {
+        color: var(--heading);
+        background: var(--pill-subtle-bg);
+      }
+
+      .theme-toggle {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        padding: 0.375rem;
+        border: 0;
+        border-radius: 9999px;
+        background: transparent;
+        color: #a3a3a3;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease;
+      }
+
+      .theme-toggle:hover {
+        color: var(--toggle-hover-text);
+        background: var(--toggle-hover-bg);
+      }
+
+      .theme-toggle .icon-sun {
+        display: none;
+      }
+
+      .theme-toggle .icon-moon {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-sun {
+        display: block;
+      }
+
+      html.dark .theme-toggle .icon-moon {
+        display: none;
+      }
+
+      main.wrap {
+        flex: 1;
+        padding-top: 2rem;
+        padding-bottom: 2.5rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
+      }
+
+      .hero-head {
+        display: flex;
+        flex-direction: column;
+        gap: 0.65rem;
+      }
+
+      .privacy-eyebrow {
+        display: inline-flex;
+        align-items: center;
+        align-self: flex-start;
+        gap: 0.38rem;
+        padding: 0.24rem 0.66rem;
+        border-radius: 9999px;
+        border: 1px solid var(--ok-border);
+        background: var(--ok-bg);
+        color: var(--ok-text);
+        font-size: 0.72rem;
+        font-weight: 500;
+      }
+
+      h1 {
+        margin: 0;
+        font-size: clamp(1.7rem, 3.8vw, 2.35rem);
+        font-weight: 600;
+        letter-spacing: -0.03em;
+        line-height: 1.12;
+        color: var(--heading);
+      }
+
+      .sub {
+        margin: 0;
+        font-size: 0.94rem;
+        line-height: 1.55;
+        color: var(--text-sub);
+        max-width: 48rem;
+      }
+
+      .tool-card {
+        border: 1px solid var(--border);
+        border-radius: 0.95rem;
+        overflow: hidden;
+        background: var(--surface);
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+      }
+
+      html.dark .tool-card,
+      html.dark .cta-card {
+        box-shadow: none;
+      }
+
+      .tool-bar {
+        padding: 0.65rem 0.95rem;
+        border-bottom: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 0.65rem;
+      }
+
+      .mode-group {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.2rem;
+        padding: 0.18rem;
+        border-radius: 10px;
+        background: var(--pill-subtle-bg);
+        border: 1px solid var(--border-subtle);
+      }
+
+      .mode-btn {
+        border: 0;
+        background: transparent;
+        color: var(--text-muted);
+        font-family: inherit;
+        font-size: 0.76rem;
+        font-weight: 500;
+        padding: 0.3rem 0.68rem;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+      }
+
+      .mode-btn:hover {
+        color: var(--heading);
+      }
+
+      .mode-btn.active {
+        background: var(--surface);
+        color: var(--heading);
+        font-weight: 600;
+        box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+      }
+
+      html.dark .mode-btn.active {
+        background: #262626;
+        box-shadow: none;
+      }
+
+      .status-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.38rem;
+        padding: 0.24rem 0.65rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-size: 0.73rem;
+        font-weight: 500;
+      }
+
+      .status-badge.active-fix {
+        border-color: var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+      }
+
+      .panes {
+        display: grid;
+        grid-template-columns: 1fr;
+      }
+
+      @media (min-width: 780px) {
+        .panes {
+          grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+        }
+      }
+
+      .pane {
+        display: flex;
+        flex-direction: column;
+        min-width: 0;
+      }
+
+      .pane + .pane {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      @media (min-width: 780px) {
+        .pane + .pane {
+          border-top: 0;
+          border-left: 1px solid var(--border-subtle);
+        }
+      }
+
+      .pane-output {
+        background: var(--surface-subtle);
+      }
+
+      .pane-head {
+        padding: 0.62rem 0.95rem;
+        border-bottom: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.5rem;
+        min-height: 2.75rem;
+      }
+
+      .pane-label {
+        font-size: 0.75rem;
+        font-weight: 600;
+        letter-spacing: 0.01em;
+        color: var(--text-muted);
+      }
+
+      .pane-actions {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+      }
+
+      .btn-ghost {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.74rem;
+        font-weight: 500;
+        padding: 0.3rem 0.64rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: color 0.15s ease, border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .btn-ghost:hover {
+        color: var(--heading);
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .btn-copy-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.36rem;
+        border: 1px solid var(--invert-bg);
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        font-family: inherit;
+        font-size: 0.76rem;
+        font-weight: 500;
+        padding: 0.34rem 0.78rem;
+        border-radius: 8px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+      }
+
+      .btn-copy-primary:hover {
+        background: var(--invert-bg-hover);
+        border-color: var(--invert-bg-hover);
+      }
+
+      .btn-copy-primary:disabled {
+        opacity: 0.42;
+        cursor: default;
+      }
+
+      .pane-textarea {
+        width: 100%;
+        min-height: 12.5rem;
+        padding: 0.95rem 1rem;
+        border: 0;
+        background: transparent;
+        color: var(--text);
+        font-family: inherit;
+        font-size: 1.02rem;
+        line-height: 1.62;
+        resize: vertical;
+      }
+
+      .pane-textarea:focus {
+        outline: none;
+        box-shadow: inset 0 0 0 2px var(--highlight-ring);
+      }
+
+      .pane-textarea::placeholder {
+        color: var(--text-faint);
+        font-size: 0.9rem;
+      }
+
+      .examples-bar {
+        padding: 0.7rem 0.95rem;
+        border-top: 1px solid var(--border-subtle);
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.45rem;
+      }
+
+      .examples-label {
+        font-size: 0.73rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        margin-right: 0.15rem;
+      }
+
+      .example-chip {
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text-sub);
+        font-family: inherit;
+        font-size: 0.73rem;
+        font-weight: 500;
+        padding: 0.28rem 0.65rem;
+        border-radius: 9999px;
+        cursor: pointer;
+        transition: border-color 0.15s ease, background 0.15s ease, color 0.15s ease;
+      }
+
+      .example-chip:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+        color: var(--heading);
+      }
+
+      .example-chip code {
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.69rem;
+        color: var(--text-code);
+      }
+
+      .privacy-strip {
+        padding: 0.58rem 0.95rem;
+        border-top: 1px solid var(--border-subtle);
+        background: var(--surface-subtle);
+        display: flex;
+        align-items: center;
+        gap: 0.45rem;
+        font-size: 0.73rem;
+        color: var(--text-muted);
+      }
+
+      .cta-card {
+        border: 1px solid var(--border);
+        border-radius: 0.95rem;
+        padding: 1.3rem 1.35rem;
+        background: var(--surface-subtle);
+        display: flex;
+        flex-direction: column;
+        gap: 1rem;
+      }
+
+      .cta-top {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        flex-wrap: wrap;
+        gap: 1rem;
+      }
+
+      .cta-copy {
+        display: flex;
+        flex-direction: column;
+        gap: 0.35rem;
+        max-width: 39rem;
+      }
+
+      .cta-copy h2 {
+        margin: 0;
+        font-size: 1.06rem;
+        font-weight: 600;
+        letter-spacing: -0.02em;
+        color: var(--heading);
+      }
+
+      .cta-copy p {
+        margin: 0;
+        font-size: 0.86rem;
+        line-height: 1.55;
+        color: var(--text-sub);
+      }
+
+      .cta-actions {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.55rem;
+      }
+
+      .btn-primary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.45rem;
+        padding: 0.62rem 1.18rem;
+        border-radius: 9999px;
+        background: var(--invert-bg);
+        color: var(--invert-text);
+        text-decoration: none;
+        font-size: 0.84rem;
+        font-weight: 500;
+        transition: background 0.15s ease;
+      }
+
+      .btn-primary:hover {
+        background: var(--invert-bg-hover);
+      }
+
+      .btn-secondary {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.4rem;
+        padding: 0.62rem 1.05rem;
+        border-radius: 9999px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        color: var(--text);
+        text-decoration: none;
+        font-size: 0.84rem;
+        font-weight: 500;
+        transition: border-color 0.15s ease, background 0.15s ease;
+      }
+
+      .btn-secondary:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .quick-install-grid {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 0.5rem;
+        padding-top: 0.85rem;
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      @media (min-width: 780px) {
+        .quick-install-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      .quick-cmd-box {
+        display: flex;
+        align-items: center;
+        gap: 0.5rem;
+        padding: 0.44rem 0.5rem 0.44rem 0.78rem;
+        border-radius: 10px;
+        border: 1px solid var(--border);
+        background: var(--surface);
+        min-width: 0;
+      }
+
+      .quick-cmd-os {
+        font-size: 0.69rem;
+        font-weight: 600;
+        color: var(--text-muted);
+        background: var(--pill-subtle-bg);
+        padding: 0.16rem 0.44rem;
+        border-radius: 6px;
+        flex-shrink: 0;
+      }
+
+      .quick-cmd-code {
+        flex: 1;
+        min-width: 0;
+        overflow-x: auto;
+        white-space: nowrap;
+        font-size: 0.73rem;
+        line-height: 1.4;
+        color: var(--text-code);
+        scrollbar-width: none;
+      }
+
+      .quick-cmd-code::-webkit-scrollbar {
+        display: none;
+      }
+
+      .quick-copy-btn {
+        flex-shrink: 0;
+        border: 1px solid var(--border);
+        background: var(--surface-subtle);
+        color: var(--text);
+        font-family: inherit;
+        font-size: 0.72rem;
+        font-weight: 500;
+        padding: 0.3rem 0.64rem;
+        border-radius: 7px;
+        cursor: pointer;
+        transition: background 0.15s ease, border-color 0.15s ease;
+      }
+
+      .quick-copy-btn:hover {
+        border-color: var(--border-hover);
+        background: var(--surface-hover);
+      }
+
+      .below-fold {
+        border-top: 1px solid var(--border-subtle);
+      }
+
+      .faq-section {
+        padding-top: 2.5rem;
+        padding-bottom: 2.5rem;
+      }
+
+      .section-kicker {
+        margin: 0 0 1rem;
+        font-size: 0.74rem;
+        font-weight: 600;
+        letter-spacing: 0.06em;
+        text-transform: uppercase;
+        color: var(--text-muted);
+      }
+
+      .faq-list {
+        border-top: 1px solid var(--border);
+      }
+
+      .faq-item {
+        border-bottom: 1px solid var(--border);
+      }
+
+      .faq-item > summary {
+        list-style: none;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        padding: 0.92rem 0.15rem;
+        font-size: 0.88rem;
+        font-weight: 500;
+        color: var(--heading);
+        cursor: pointer;
+        transition: color 0.15s ease;
+      }
+
+      .faq-item > summary::-webkit-details-marker {
+        display: none;
+      }
+
+      .faq-item > summary:hover {
+        color: var(--text-sub);
+      }
+
+      .faq-chevron {
+        flex-shrink: 0;
+        color: var(--text-faint);
+        transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), color 0.15s ease;
+      }
+
+      .faq-item[open] .faq-chevron {
+        transform: rotate(180deg);
+        color: var(--heading);
+      }
+
+      .faq-answer {
+        margin: 0;
+        padding: 0 0.15rem 1rem;
+        font-size: 0.83rem;
+        line-height: 1.62;
+        color: var(--text-sub);
+        max-width: 46rem;
+      }
+
+      .faq-answer code {
+        color: var(--text-code);
+        font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+        font-size: 0.72rem;
+        background: var(--pill-subtle-bg);
+        padding: 0.05rem 0.24rem;
+        border-radius: 4px;
+      }
+
+      .faq-answer a {
+        color: var(--text);
+        text-decoration: underline;
+        text-underline-offset: 2px;
+      }
+
+      footer.wrap {
+        padding-top: 1.25rem;
+        padding-bottom: 1.75rem;
+        border-top: 1px solid var(--border-subtle);
+        font-size: 0.74rem;
+        color: var(--text-faint);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 0.75rem;
+        flex-wrap: wrap;
+      }
+
+      .footer-links {
+        display: inline-flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.9rem;
+      }
+
+      footer a {
+        color: inherit;
+        text-decoration: underline;
+        text-underline-offset: 2px;
+        transition: color 0.15s ease;
+      }
+
+      footer a:hover {
+        color: var(--footer-link-hover);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="page">
+      <header class="wrap">
+        <a class="brand" href="/ru/">
+          <img class="brand-mark" src="/favicon.svg" alt="retype" />
+          <span class="brand-name">retype</span>
+        </a>
+        <div class="header-actions">
+          <a class="lang-link" href="/ru/">Главная</a>
+          <a class="lang-link" href="/ru/alternatives/">Аналоги</a>
+          <nav class="lang-switcher" aria-label="Язык">
+            <a class="lang-link" href="/fix/" hreflang="en" lang="en">EN</a>
+            <a class="lang-link" href="/he/fix/" hreflang="he" lang="he">עברית</a>
+            <span class="lang-link active" aria-current="page" lang="ru">Русский</span>
+          </nav>
+          <button
+            id="theme-toggle"
+            class="theme-toggle"
+            type="button"
+            aria-label="Переключить на тёмную тему"
+            title="Переключить на тёмную тему"
+          >
+            <svg
+              class="icon-sun"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2" />
+              <path d="M12 20v2" />
+              <path d="m4.93 4.93 1.41 1.41" />
+              <path d="m17.66 17.66 1.41 1.41" />
+              <path d="M2 12h2" />
+              <path d="M20 12h2" />
+              <path d="m6.34 17.66-1.41 1.41" />
+              <path d="m19.07 4.93-1.41 1.41" />
+            </svg>
+            <svg
+              class="icon-moon"
+              width="14"
+              height="14"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z" />
+            </svg>
+          </button>
+        </div>
+      </header>
+
+      <main class="wrap">
+        <div class="hero-head">
+          <span class="privacy-eyebrow">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect width="18" height="11" x="3" y="11" rx="2" ry="2" />
+              <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+            </svg>
+            100% локально в вашем браузере · ничего не отправляется на сервер
+          </span>
+          <h1>Перевод раскладки клавиатуры онлайн</h1>
+          <p class="sub">
+            Вставьте текст, набранный в неправильной раскладке, чтобы мгновенно перевести его между русским (ЙЦУКЕН), английским (QWERTY) и ивритом. Сохраняет переносы строк, ссылки, email и код.
+          </p>
+        </div>
+
+        <section class="tool-card" aria-label="Онлайн-конвертер раскладки клавиатуры">
+          <div class="tool-bar">
+            <div class="mode-group" role="group" aria-label="Режим перевода">
+              <button class="mode-btn active" type="button" data-mode="auto" aria-pressed="true">Авто</button>
+              <button class="mode-btn" type="button" data-mode="en-to-ru" aria-pressed="false">EN → Русский</button>
+              <button class="mode-btn" type="button" data-mode="ru-to-en" aria-pressed="false">Русский → EN</button>
+              <button class="mode-btn" type="button" data-mode="en-to-he" aria-pressed="false">EN → עברית</button>
+              <button class="mode-btn" type="button" data-mode="he-to-en" aria-pressed="false">עברית → EN</button>
+            </div>
+            <span id="status-badge" class="status-badge" aria-live="polite">Автоопределение готово</span>
+          </div>
+
+          <div class="panes">
+            <div class="pane">
+              <div class="pane-head">
+                <label class="pane-label" for="fix-input">Исходный текст</label>
+                <div class="pane-actions">
+                  <button id="clear-btn" class="btn-ghost" type="button">Очистить</button>
+                </div>
+              </div>
+              <textarea
+                id="fix-input"
+                class="pane-textarea"
+                dir="auto"
+                spellcheck="false"
+                autocomplete="off"
+                placeholder="Вставьте или введите текст не в той раскладке (например, ghbdtn vbh, руддщ цщкдв, akuo guko)..."
+              ></textarea>
+            </div>
+
+            <div class="pane pane-output">
+              <div class="pane-head">
+                <label class="pane-label" for="fix-output">Исправленный текст</label>
+                <div class="pane-actions">
+                  <button id="swap-btn" class="btn-ghost" type="button" title="Перенести результат во ввод">Поменять ⇄</button>
+                  <button id="copy-output-btn" class="btn-copy-primary" type="button" disabled>
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="14" height="14" x="8" y="8" rx="2" ry="2" />
+                      <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" />
+                    </svg>
+                    <span id="copy-output-label">Скопировать результат</span>
+                  </button>
+                </div>
+              </div>
+              <textarea
+                id="fix-output"
+                class="pane-textarea"
+                dir="ltr"
+                readonly
+                spellcheck="false"
+                placeholder="Исправленный текст появится здесь мгновенно..."
+              ></textarea>
+            </div>
+          </div>
+
+          <div class="examples-bar">
+            <span class="examples-label">Примеры:</span>
+            <button
+              class="example-chip"
+              type="button"
+              data-sample="ghbdtn vbh, rfr ltkf?"
+            >
+              EN → Русский: <code>ghbdtn vbh, rfr ltkf?</code>
+            </button>
+            <button
+              class="example-chip"
+              type="button"
+              data-sample="руддщ цщкдв, ершы шы ф еуые"
+            >
+              Русский → EN: <code>руддщ цщкдв, ершы шы ф еуые</code>
+            </button>
+            <button
+              class="example-chip"
+              type="button"
+              data-sample="akuo guko, nv akunl?"
+            >
+              EN → עברית: <code>akuo guko, nv akunl?</code>
+            </button>
+          </div>
+
+          <div class="privacy-strip">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10" />
+              <path d="m9 12 2 2 4-4" />
+            </svg>
+            <span>100% локально в вашем браузере — ничего не отправляется на сервер · без трекинга · без рекламы.</span>
+          </div>
+        </section>
+
+        <section class="cta-card" aria-label="Скачать приложение Retype">
+          <div class="cta-top">
+            <div class="cta-copy">
+              <h2>Надоело вставлять текст сюда каждый раз, когда забыли переключить раскладку?</h2>
+              <p>
+                Retype исправляет неправильную раскладку автоматически прямо по ходу набора — бесплатно, с открытым исходным кодом и на 100% офлайн для Windows, macOS и Linux.
+              </p>
+            </div>
+            <div class="cta-actions">
+              <a class="btn-primary" href="/ru/#download">Скачать Retype</a>
+              <a
+                class="btn-secondary"
+                href="https://github.com/uriva/retype"
+                target="_blank"
+                rel="noopener"
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+                </svg>
+                <span>Звезда на GitHub</span>
+              </a>
+            </div>
+          </div>
+
+          <div class="quick-install-grid">
+            <div class="quick-cmd-box">
+              <span class="quick-cmd-os">Windows</span>
+              <code class="quick-cmd-code mono">winget install UriValevski.Retype</code>
+              <button
+                class="quick-copy-btn"
+                type="button"
+                data-copy="winget install UriValevski.Retype"
+              >Копировать</button>
+            </div>
+            <div class="quick-cmd-box">
+              <span class="quick-cmd-os">macOS</span>
+              <code class="quick-cmd-code mono">brew tap uriva/retype https://github.com/uriva/retype &amp;&amp; brew install --cask retype</code>
+              <button
+                class="quick-copy-btn"
+                type="button"
+                data-copy="brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype"
+              >Копировать</button>
+            </div>
+          </div>
+        </section>
+      </main>
+
+      <div class="below-fold">
+        <section class="faq-section wrap" aria-labelledby="faq-heading">
+          <h2 id="faq-heading" class="section-kicker">Частые вопросы</h2>
+          <div class="faq-list">
+            <details class="faq-item">
+              <summary>
+                <span>Как перевести текст, набранный не в той раскладке, онлайн?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                Вставьте или введите текст в поле ввода выше. В режиме <strong>Авто</strong> инструмент сам распознаёт направление — английский в русский (<code>ghbdtn vbh</code> → <code>привет мир</code>), русский в английский (<code>руддщ цщкдв</code> → <code>hello world</code>) или иврит (<code>akuo guko</code> → <code>שלום עולם</code>) — и мгновенно выводит исправленный текст. Вы также можете выбрать направление вручную.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>Отправляется ли мой текст на сервер?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                Нет. Преобразование выполняется на 100% локально на JavaScript прямо во вкладке браузера. Текст не покидает ваш компьютер, на странице нет рекламы, трекеров и сторонней аналитики.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>Сохраняются ли переносы строк, ссылки, email и код?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                Да. Многострочные тексты сохраняют все переносы строк и отступы. В режиме Авто ссылки (<code>https://...</code>, <code>www....</code>), email, <code>@ники</code>, <code>#хэштеги</code>, числа и код вроде <code>foo_bar</code>, <code>camelCase</code>, <code>foo/bar</code> и <code>file.rs</code> остаются без изменений.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>Какие раскладки клавиатуры поддерживаются?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                Конвертер точно переводит клавиши между стандартной русской раскладкой <strong>ЙЦУКЕН</strong> (включая <code>[</code>→<code>х</code>, <code>]</code>→<code>ъ</code>, <code>;</code>→<code>ж</code>, <code>'</code>→<code>э</code>, <code>,</code>→<code>б</code>, <code>.</code>→<code>ю</code>, <code>`</code>→<code>ё</code>), английской <strong>US QWERTY</strong> и ивритом <strong>SI-1452</strong>.
+              </p>
+            </details>
+            <details class="faq-item">
+              <summary>
+                <span>Как исправлять неправильную раскладку автоматически прямо во время набора?</span>
+                <svg class="faq-chevron" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+              </summary>
+              <p class="faq-answer">
+                Установите бесплатное приложение <a href="/ru/#download">Retype для Windows, macOS и Linux</a> — открытую офлайн-альтернативу Punto Switcher и Caramba Switcher. Retype работает локально в фоне (&lt;1 мс на слово) и сам переключает раскладку прямо по ходу печати. Подробное сравнение — на странице <a href="/ru/alternatives/">Сравнение и аналоги</a>.
+              </p>
+            </details>
+          </div>
+        </section>
+
+        <footer class="wrap">
+          <span>Открытый код MIT · 100% офлайн · Linux, macOS и Windows</span>
+          <div class="footer-links">
+            <a href="/ru/">Главная</a>
+            <a href="/ru/alternatives/">Сравнение и аналоги</a>
+            <a href="/linux/">Linux</a>
+            <a href="/fix/" hreflang="en" lang="en">English</a>
+            <a href="/he/fix/" hreflang="he" lang="he">עברית</a>
+            <a
+              href="https://github.com/uriva/retype/blob/main/SECURITY.md"
+              target="_blank"
+              rel="noopener"
+            >
+              Security
+            </a>
+            <a
+              href="https://github.com/uriva/retype"
+              target="_blank"
+              rel="noopener"
+            >
+              GitHub
+            </a>
+          </div>
+        </footer>
+      </div>
+    </div>
+
+    <script src="/demo-engine.js"></script>
+    <script>
+      (function () {
+        var root = document.documentElement;
+        var themeToggle = document.getElementById("theme-toggle");
+
+        function applyTheme(isDark, persist) {
+          root.classList.add("theme-switching");
+          root.classList.toggle("dark", isDark);
+          root.style.colorScheme = isDark ? "dark" : "light";
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute("content", isDark ? "#0a0a0a" : "#ffffff");
+          if (themeToggle) {
+            var label = isDark ? "Переключить на светлую тему" : "Переключить на тёмную тему";
+            themeToggle.setAttribute("aria-label", label);
+            themeToggle.setAttribute("title", label);
+          }
+          if (persist) {
+            try {
+              localStorage.setItem("retype-theme", isDark ? "dark" : "light");
+            } catch (e) {}
+          }
+          setTimeout(function () {
+            root.classList.remove("theme-switching");
+          }, 0);
+        }
+
+        if (themeToggle) {
+          applyTheme(root.classList.contains("dark"), false);
+          themeToggle.addEventListener("click", function () {
+            applyTheme(!root.classList.contains("dark"), true);
+          });
+        }
+
+        var engine = window.RetypeDemoEngine;
+        var inputEl = document.getElementById("fix-input");
+        var outputEl = document.getElementById("fix-output");
+        var statusEl = document.getElementById("status-badge");
+        var clearBtn = document.getElementById("clear-btn");
+        var swapBtn = document.getElementById("swap-btn");
+        var copyBtn = document.getElementById("copy-output-btn");
+        var copyLabel = document.getElementById("copy-output-label");
+        var modeBtns = Array.prototype.slice.call(document.querySelectorAll(".mode-btn"));
+        var exampleChips = Array.prototype.slice.call(document.querySelectorAll(".example-chip"));
+        var quickCopyBtns = Array.prototype.slice.call(document.querySelectorAll(".quick-copy-btn"));
+
+        var DIR_LABELS = {
+          "en-to-he": "EN → עברית",
+          "he-to-en": "עברית → EN",
+          "en-to-ru": "EN → Русский",
+          "ru-to-en": "Русский → EN",
+        };
+
+        var currentMode = "auto";
+        var copyResetTimer = null;
+
+        function ruWordCountLabel(n) {
+          var mod10 = n % 10;
+          var mod100 = n % 100;
+          if (mod10 === 1 && mod100 !== 11) return "слово исправлено";
+          if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return "слова исправлено";
+          return "слов исправлено";
+        }
+
+        function detectOutputDir(text) {
+          var heMatches = text.match(/[\u0590-\u05FF]/g);
+          var latinMatches = text.match(/[a-zA-Z\u0400-\u04FF]/g);
+          var heCount = heMatches ? heMatches.length : 0;
+          var otherCount = latinMatches ? latinMatches.length : 0;
+          return heCount > 0 && heCount >= otherCount ? "rtl" : "ltr";
+        }
+
+        function setMode(nextMode) {
+          currentMode = nextMode;
+          modeBtns.forEach(function (btn) {
+            var active = btn.dataset.mode === currentMode;
+            btn.classList.toggle("active", active);
+            btn.setAttribute("aria-pressed", active ? "true" : "false");
+          });
+          runFix();
+        }
+
+        function runFix() {
+          if (!engine || !inputEl || !outputEl) return;
+          var raw = inputEl.value;
+          if (!raw) {
+            outputEl.value = "";
+            outputEl.setAttribute("dir", "ltr");
+            if (copyBtn) copyBtn.disabled = true;
+            if (statusEl) {
+              statusEl.textContent = "Автоопределение готово";
+              statusEl.classList.remove("active-fix");
+            }
+            return;
+          }
+
+          var res = engine.fixWrongLayoutText(raw, {
+            mode: currentMode,
+            preferredLang: "ru",
+          });
+          outputEl.value = res.output;
+          outputEl.setAttribute("dir", detectOutputDir(res.output));
+          if (copyBtn) copyBtn.disabled = res.output.length === 0;
+
+          if (statusEl) {
+            if (res.changedTokens > 0 && DIR_LABELS[res.detectedDirection]) {
+              statusEl.textContent =
+                DIR_LABELS[res.detectedDirection] +
+                " · " +
+                res.changedTokens +
+                " " +
+                ruWordCountLabel(res.changedTokens);
+              statusEl.classList.add("active-fix");
+            } else {
+              statusEl.textContent = "Текст в порядке · без изменений";
+              statusEl.classList.remove("active-fix");
+            }
+          }
+        }
+
+        function copyText(text, onDone) {
+          if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(text).then(onDone, function () {
+              fallbackCopy(text, onDone);
+            });
+          } else {
+            fallbackCopy(text, onDone);
+          }
+        }
+
+        function fallbackCopy(text, onDone) {
+          try {
+            var ta = document.createElement("textarea");
+            ta.value = text;
+            ta.setAttribute("readonly", "");
+            ta.style.position = "fixed";
+            ta.style.opacity = "0";
+            document.body.appendChild(ta);
+            ta.select();
+            document.execCommand("copy");
+            document.body.removeChild(ta);
+            onDone();
+          } catch (e) {}
+        }
+
+        if (inputEl) {
+          inputEl.addEventListener("input", runFix);
+        }
+
+        modeBtns.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            setMode(btn.dataset.mode || "auto");
+          });
+        });
+
+        if (clearBtn) {
+          clearBtn.addEventListener("click", function () {
+            if (!inputEl) return;
+            inputEl.value = "";
+            runFix();
+            inputEl.focus();
+          });
+        }
+
+        if (swapBtn) {
+          swapBtn.addEventListener("click", function () {
+            if (!inputEl || !outputEl || !outputEl.value) return;
+            inputEl.value = outputEl.value;
+            runFix();
+            inputEl.focus();
+          });
+        }
+
+        if (copyBtn) {
+          copyBtn.addEventListener("click", function () {
+            if (!outputEl || !outputEl.value) return;
+            copyText(outputEl.value, function () {
+              if (copyLabel) copyLabel.textContent = "Скопировано!";
+              if (copyResetTimer) clearTimeout(copyResetTimer);
+              copyResetTimer = setTimeout(function () {
+                if (copyLabel) copyLabel.textContent = "Скопировать результат";
+              }, 1600);
+            });
+          });
+        }
+
+        exampleChips.forEach(function (chip) {
+          chip.addEventListener("click", function () {
+            if (!inputEl) return;
+            inputEl.value = chip.dataset.sample || "";
+            setMode("auto");
+            inputEl.focus();
+          });
+        });
+
+        quickCopyBtns.forEach(function (btn) {
+          btn.addEventListener("click", function () {
+            var cmd = btn.dataset.copy || "";
+            if (!cmd) return;
+            copyText(cmd, function () {
+              var orig = btn.textContent;
+              btn.textContent = "Скопировано!";
+              setTimeout(function () {
+                btn.textContent = orig;
+              }, 1500);
+            });
+          });
+        });
+      })();
+    </script>
+  </body>
+</html>

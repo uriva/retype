@@ -1478,6 +1478,585 @@
     };
   }
 
+  // Supplemental word lists & helpers used by fixWrongLayoutText() (does not affect convertToken/processAtCursor)
+  const FIX_EN_EXTRA = new Set(
+    (
+      "are brown fox jumps lazy lovely aren't can't couldn't didn't doesn't don't hasn't haven't isn't shouldn't they're wasn't weren't won't wouldn't you're i'm it's that's what's there's he's she's we're let's i've you've we've i'll you'll we'll i'd you'd how's who's " +
+      "automatically browser copy fix fixed fixer forget forgot gibberish hebrew keyboard layout meeting message multilingual offline online paragraph paste project russian sentences switch switched typing weather working wrong"
+    ).split(" ")
+  );
+
+  const FIX_HE_EXTRA = new Set(
+    (
+      "שלומך שלומכם שלומכן היפוך ג'יבריש רוסית אונליין להדביק מדביק להקליד מקלידים להעתיק לנקות הודעה הודעות משפט משפטים פסקה מתחיל מתחילה תוכן קישורים אימיילים ממשיך שכח שכחה שכחנו שוכחים עוזר עוזרת צריכים רוצים אוהבים שמחים בוחרים לוחצים מועתק אנגלית עברית מקלדת טקסט"
+    ).split(" ")
+  );
+
+  const FIX_RU_EXTRA = new Set(
+    (
+      "в и с к о у а я на не но по до за из от об со во ко мы вы ты он она они оно его её их мне тебе нам вам меня тебя нас вас мой моя моё мои твой наш ваш этот эта эти того этого такой такая такие чтобы потому если ведь только даже " +
+      "погода делаю работаю читаю пишу понимаю отвечаю встретимся встречи перевести перевод написал написала забыли переключить клавиатуры раскладки раскладке раскладку текста ссылки почта браузере браузер сервер данные скопировать очистить пример примеры иврит программирование хлеб клуб зуб лоб гриб штаб дуб чтоб"
+    ).split(" ")
+  );
+
+  const RU_SHIFTED_TO_EN = {
+    Ё: "~",
+    Х: "{",
+    Ъ: "}",
+    Ж: ":",
+    Э: '"',
+    Б: "<",
+    Ю: ">",
+  };
+
+  const HE_FINAL_NON_SOFIT = /[כמנפצ]$/;
+  const RU_VOWELS = /[аеёиоуыэюя]/i;
+  const RU_IMPOSSIBLE = /(?:^[ьъы]|ъ$|[жш]ы|[чщ][яю]|щк|цщ|ддщ|еуы)/i;
+  const EN_GOOD_BIGRAMS = /(?:th|he|in|er|an|re|on|at|en|nd|ti|es|or|te|of|ed|is|it|al|ar|st|to|nt|ng|se|ha|ou|io|le|ve|co|me|de|hi|ri|ro|ic|ne|ea|ra|ce|ll|oo|ee|wo|ld|wh|sh|ch|ck|qu)/i;
+  const FIX_MODES = new Set(["auto", "en-to-he", "he-to-en", "en-to-ru", "ru-to-en"]);
+
+  function isFixEnglishWord(word) {
+    if (!word) return false;
+    const lower = word.toLowerCase();
+    return (
+      EN_WORDS.has(lower) ||
+      FIX_EN_EXTRA.has(lower) ||
+      Object.prototype.hasOwnProperty.call(EN_TYPOS, lower)
+    );
+  }
+
+  function isFixHebrewWord(word) {
+    if (!word || !HAS_HEBREW.test(word)) return false;
+    if (HE_NON_FINAL_SOFIT.test(word)) return false;
+    if (isKnownHebrewWord(word) || FIX_HE_EXTRA.has(word)) return true;
+    if (word.length >= 3 && HE_PREFIXES.has(word[0]) && FIX_HE_EXTRA.has(word.slice(1))) {
+      return true;
+    }
+    return false;
+  }
+
+  function isFixRussianWord(word) {
+    if (!word || !HAS_CYRILLIC.test(word)) return false;
+    const lower = word.toLowerCase();
+    return RU_WORDS.has(lower) || FIX_RU_EXTRA.has(lower);
+  }
+
+  function mapEnToHeLoose(str) {
+    let out = "";
+    for (const ch of str) {
+      const lower = ch.toLowerCase();
+      out += Object.prototype.hasOwnProperty.call(EN_TO_HE, lower) ? EN_TO_HE[lower] : ch;
+    }
+    return out;
+  }
+
+  function mapHeToEnLoose(str) {
+    let out = "";
+    for (const ch of str) {
+      out += Object.prototype.hasOwnProperty.call(HE_TO_EN, ch) ? HE_TO_EN[ch] : ch;
+    }
+    return out;
+  }
+
+  function mapEnToRuLoose(str) {
+    let out = "";
+    for (const ch of str) {
+      if (Object.prototype.hasOwnProperty.call(EN_TO_RU, ch)) {
+        out += EN_TO_RU[ch];
+      } else {
+        const lower = ch.toLowerCase();
+        if (lower !== ch && Object.prototype.hasOwnProperty.call(EN_TO_RU, lower)) {
+          out += EN_TO_RU[lower].toUpperCase();
+        } else {
+          out += ch;
+        }
+      }
+    }
+    return out;
+  }
+
+  function mapRuToEnLoose(str) {
+    let out = "";
+    for (const ch of str) {
+      if (Object.prototype.hasOwnProperty.call(RU_SHIFTED_TO_EN, ch)) {
+        out += RU_SHIFTED_TO_EN[ch];
+      } else {
+        const lower = ch.toLowerCase();
+        if (Object.prototype.hasOwnProperty.call(RU_TO_EN, lower)) {
+          const mapped = RU_TO_EN[lower];
+          out += ch !== lower ? mapped.toUpperCase() : mapped;
+        } else {
+          out += ch;
+        }
+      }
+    }
+    return out;
+  }
+
+  function isProtectedInFixer(token, strictCode) {
+    if (!token) return true;
+    const stripped = token.replace(/^[("'[\]{}<>]+|[)"'[\]{}<>.,!?;:]+$/g, "");
+    if (!stripped) return true;
+
+    // URLs, emails, handles, hashtags, and pure numbers are always protected
+    if (/^(?:https?:\/\/|ftp:\/\/|mailto:|www\.)/i.test(stripped)) return true;
+    if (/^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/.test(stripped)) return true;
+    if (/^@[a-zA-Z0-9_.-]+$/.test(stripped)) return true;
+    if (/^#[a-zA-Z0-9_\u0590-\u05FF\u0400-\u04FF-]+$/.test(stripped)) return true;
+    if (/^[+-]?[$€₪₽£]?\d[\d.,:%/-]*[$€₪₽£]?$/.test(stripped)) return true;
+    if (/^v\d+(?:\.\d+)+$/i.test(stripped)) return true;
+
+    if (!strictCode) return false;
+
+    // Code-like identifiers, paths, filenames, domains, flags, and expressions
+    if (stripped.includes("_")) return true;
+    if (/[a-z][A-Z]/.test(stripped)) return true;
+    if (/^--?[a-zA-Z0-9][a-zA-Z0-9-]*$/.test(stripped)) return true;
+    if (/^(?:[.~]?\/)?[a-zA-Z0-9_.-]+\/[a-zA-Z0-9_./-]+$/.test(stripped)) return true;
+    if (
+      /^[a-zA-Z0-9_-]+\.(?:rs|js|mjs|cjs|ts|tsx|jsx|py|go|rb|java|kt|swift|c|cc|cpp|h|hpp|cs|php|html|htm|css|scss|json|jsonc|yaml|yml|toml|xml|md|txt|sh|bash|zsh|sql|env|lock|log|csv|svg|png|jpg|jpeg|gif|webp|pdf|deb|rpm|dmg|exe|zip|tar|gz)$/i.test(
+        stripped
+      )
+    ) {
+      return true;
+    }
+    if (
+      /^[a-zA-Z0-9-]+(?:\.[a-zA-Z0-9-]+)*\.(?:com|org|net|io|me|dev|app|ai|co|il|ru|gov|edu|xyz|info|biz|uk|de|fr)$/i.test(
+        stripped
+      )
+    ) {
+      return true;
+    }
+    if (/[a-zA-Z]\d|\d[a-zA-Z]/.test(stripped)) return true;
+    if (/[=+*&|^%$\\]/.test(stripped)) return true;
+    if (/^[a-zA-Z_][a-zA-Z0-9_]*\(.*\)$/.test(stripped)) return true;
+
+    return false;
+  }
+
+  function remapTokenForFixer(token, direction) {
+    if (!token) return token;
+
+    if (direction === "en-to-he") {
+      if (HAS_HEBREW.test(token) || HAS_CYRILLIC.test(token)) return token;
+      const leadMatch = token.match(/^[("[\]{}<>!?:\-–—…]+/);
+      const lead = leadMatch ? leadMatch[0] : "";
+      let rest = token.slice(lead.length);
+      const trailMatch = rest.match(/(?:\.{2,}|[)"[\]{}<>!?:\-–—…]+)+$/);
+      const trail = trailMatch ? trailMatch[0] : "";
+      let core = rest.slice(0, rest.length - trail.length);
+      if (!core) return token;
+
+      // Preserve balanced single quotes around a word ('akuo' -> 'שלום') or leading quote ('akuo)
+      let innerLead = "";
+      let innerTrail = "";
+      if (core.length >= 2 && core[0] === "'" && core[core.length - 1] === "'") {
+        innerLead = "'";
+        innerTrail = "'";
+        core = core.slice(1, -1);
+      } else if (core.length >= 2 && core[0] === "'") {
+        innerLead = "'";
+        core = core.slice(1);
+      }
+
+      if (!HAS_LATIN.test(core) && !/[,.;'`/]/.test(core)) return token;
+
+      // Smart trailing comma/period/semicolon: preserve real punctuation when mapping to ת/ץ/ף creates invalid sofit or loses a known word
+      if (core.length >= 2 && /[,.;]$/.test(core)) {
+        const lastCh = core[core.length - 1];
+        const base = core.slice(0, -1);
+        const fullHe = mapEnToHeLoose(core);
+        const baseHe = mapEnToHeLoose(base);
+        const invalidFull = HE_NON_FINAL_SOFIT.test(fullHe);
+        const baseKnownFullNot = !isFixHebrewWord(fullHe) && isFixHebrewWord(baseHe);
+        if (invalidFull || baseKnownFullNot) {
+          return lead + innerLead + baseHe + lastCh + innerTrail + trail;
+        }
+      }
+
+      return lead + innerLead + mapEnToHeLoose(core) + innerTrail + trail;
+    }
+
+    if (direction === "he-to-en") {
+      if (!HAS_HEBREW.test(token)) return token;
+      const leadMatch = token.match(/^[("[\]{}<>!?:\-–—…]+/);
+      const lead = leadMatch ? leadMatch[0] : "";
+      let rest = token.slice(lead.length);
+      const trailMatch = rest.match(/(?:\.{2,}|[)"[\]{}<>!?:\-–—…]+)+$/);
+      const trail = trailMatch ? trailMatch[0] : "";
+      let core = rest.slice(0, rest.length - trail.length);
+      if (!core || !HAS_HEBREW.test(core)) return token;
+
+      // Balanced ASCII single quotes ('יקךךם' -> 'hello')
+      let innerLead = "";
+      let innerTrail = "";
+      if (core.length >= 3 && core[0] === "'" && core[core.length - 1] === "'") {
+        const innerMapped = mapHeToEnLoose(core.slice(1, -1));
+        if (isFixEnglishWord(innerMapped)) {
+          return lead + "'" + innerMapped + "'" + trail;
+        }
+      }
+
+      // Trailing ASCII punctuation (, . ;) attached to a Hebrew-typed English word (e.g. יקךךם, -> hello,)
+      if (core.length >= 2 && /[,.;]$/.test(core)) {
+        const lastCh = core[core.length - 1];
+        const base = core.slice(0, -1);
+        const baseEn = mapHeToEnLoose(base);
+        const fullEn = mapHeToEnLoose(core);
+        if (!isFixEnglishWord(fullEn)) {
+          return lead + innerLead + baseEn + lastCh + innerTrail + trail;
+        }
+      }
+
+      return lead + innerLead + mapHeToEnLoose(core) + innerTrail + trail;
+    }
+
+    if (direction === "en-to-ru") {
+      if (HAS_CYRILLIC.test(token) || HAS_HEBREW.test(token)) return token;
+      const leadMatch = token.match(/^[(!?\-–—…]+/);
+      const lead = leadMatch ? leadMatch[0] : "";
+      let rest = token.slice(lead.length);
+      const trailMatch = rest.match(/(?:\.{2,}|[)!?\-–—…]+)+$/);
+      const trail = trailMatch ? trailMatch[0] : "";
+      let core = rest.slice(0, rest.length - trail.length);
+      if (!core) return token;
+
+      // Balanced quotes/brackets wrapping a known Russian word ("ghbdtn" -> "привет", [ghbdtn] -> [привет])
+      let innerLead = "";
+      let innerTrail = "";
+      const pairs = [
+        ['"', '"'],
+        ["'", "'"],
+        ["[", "]"],
+        ["{", "}"],
+      ];
+      for (const [open, close] of pairs) {
+        if (core.length >= 3 && core[0] === open && core[core.length - 1] === close) {
+          const innerMapped = mapEnToRuLoose(core.slice(1, -1));
+          const fullMapped = mapEnToRuLoose(core);
+          if (!isFixRussianWord(fullMapped) && (isFixRussianWord(innerMapped) || open === '"')) {
+            innerLead = open;
+            innerTrail = close;
+            core = core.slice(1, -1);
+            break;
+          }
+        }
+      }
+
+      if (!HAS_LATIN.test(core) && !/[[{}\];:'",.`~<>\/]/.test(core)) return token;
+
+      // Smart trailing punctuation (, . ; : ' ") vs Russian letter (б ю ж э)
+      if (core.length >= 2 && /[,.;:'"]$/.test(core)) {
+        const lastCh = core[core.length - 1];
+        const base = core.slice(0, -1);
+        const fullRu = mapEnToRuLoose(core);
+        const baseRu = mapEnToRuLoose(base);
+        if (isFixRussianWord(fullRu)) {
+          return lead + innerLead + fullRu + innerTrail + trail;
+        }
+        if (isFixRussianWord(baseRu)) {
+          return lead + innerLead + baseRu + lastCh + innerTrail + trail;
+        }
+        if (lastCh === "." && /[аяеуоиьлнрбвм]ю$/i.test(fullRu) && !RU_IMPOSSIBLE.test(fullRu)) {
+          return lead + innerLead + fullRu + innerTrail + trail;
+        }
+        if (lastCh === "," || lastCh === ":" || lastCh === ";" || lastCh === ".") {
+          return lead + innerLead + baseRu + lastCh + innerTrail + trail;
+        }
+      }
+
+      return lead + innerLead + mapEnToRuLoose(core) + innerTrail + trail;
+    }
+
+    if (direction === "ru-to-en") {
+      if (!HAS_CYRILLIC.test(token)) return token;
+      const leadMatch = token.match(/^[("[\]{}<>!?.,;:\-–—…]+/);
+      const lead = leadMatch ? leadMatch[0] : "";
+      let rest = token.slice(lead.length);
+      const trailMatch = rest.match(/[)"[\]{}<>!?.,;:\-–—…]+$/);
+      const trail = trailMatch ? trailMatch[0] : "";
+      const core = rest.slice(0, rest.length - trail.length);
+      if (!core || !HAS_CYRILLIC.test(core)) return token;
+
+      return lead + mapRuToEnLoose(core) + trail;
+    }
+
+    return token;
+  }
+
+  function stripCoreForScore(token) {
+    return token.replace(/^[("'[\]{}<>!?.,;:\-–—…]+|[)"'[\]{}<>!?.,;:\-–—…]+$/g, "");
+  }
+
+  function scoreEnglishWord(word) {
+    if (!word) return 0;
+    const clean = word.replace(/^'+|'+$/g, "");
+    if (!clean) return 0;
+    if (isFixEnglishWord(clean)) return 4;
+    if (!/^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(clean)) return -2;
+    const lower = clean.toLowerCase();
+    if (lower.length >= 2 && /[aeiouy]/.test(lower) && EN_GOOD_BIGRAMS.test(lower)) {
+      return 0.8;
+    }
+    return /[aeiouy]/.test(lower) ? 0.2 : -1;
+  }
+
+  function detectFixDirection(tokens, preferredLang) {
+    const analyzable = tokens.filter((t) => t && !isProtectedInFixer(t, true));
+    if (analyzable.length === 0) return "none";
+
+    const heTokens = analyzable.filter((t) => HAS_HEBREW.test(t));
+    const ruTokens = analyzable.filter((t) => HAS_CYRILLIC.test(t));
+    const latinTokens = analyzable.filter(
+      (t) => !HAS_HEBREW.test(t) && !HAS_CYRILLIC.test(t) && HAS_LATIN.test(t)
+    );
+
+    // 1. Evaluate Hebrew -> English if Hebrew script is present
+    let heToEnDelta = 0;
+    let heToEnStrong = false;
+    if (heTokens.length > 0) {
+      let origHe = 0;
+      let convEn = 0;
+      for (const tok of heTokens) {
+        const core = stripCoreForScore(tok);
+        if (isFixHebrewWord(core)) {
+          origHe += 3.5;
+        } else if (HE_NON_FINAL_SOFIT.test(core)) {
+          origHe -= 2.5;
+        } else if (HAS_HEBREW.test(core) && !/[/'׳,]/.test(core)) {
+          origHe += 0.5;
+        }
+
+        const enTok = remapTokenForFixer(tok, "he-to-en");
+        const enCore = stripCoreForScore(enTok);
+        const enScore = scoreEnglishWord(enCore);
+        convEn += enScore;
+        if (isFixEnglishWord(enCore)) {
+          heToEnStrong = true;
+        }
+        if (HE_NON_FINAL_SOFIT.test(core) && /^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(enCore) && /[aeiouy]/i.test(enCore)) {
+          convEn += 1.5;
+          heToEnStrong = true;
+        }
+      }
+      heToEnDelta = convEn - origHe;
+    }
+
+    // 2. Evaluate Russian -> English if Cyrillic script is present
+    let ruToEnDelta = 0;
+    let ruToEnStrong = false;
+    if (ruTokens.length > 0) {
+      let origRu = 0;
+      let convEn = 0;
+      for (const tok of ruTokens) {
+        const core = stripCoreForScore(tok);
+        if (isFixRussianWord(core)) {
+          origRu += 3.5;
+        } else if (RU_IMPOSSIBLE.test(core)) {
+          origRu -= 2.5;
+        } else if (HAS_CYRILLIC.test(core) && RU_VOWELS.test(core)) {
+          origRu += 0.6;
+        }
+
+        const enTok = remapTokenForFixer(tok, "ru-to-en");
+        const enCore = stripCoreForScore(enTok);
+        const enScore = scoreEnglishWord(enCore);
+        convEn += enScore;
+        if (isFixEnglishWord(enCore)) {
+          ruToEnStrong = true;
+        }
+        if (RU_IMPOSSIBLE.test(core) && enScore > 0) {
+          convEn += 1.5;
+          ruToEnStrong = true;
+        }
+      }
+      ruToEnDelta = convEn - origRu;
+    }
+
+    // 3. Evaluate Latin -> stay-EN vs EN->HE vs EN->RU
+    let latinBestDir = "none";
+    let latinBestDelta = 0;
+    if (latinTokens.length > 0) {
+      let stayEn = 0;
+      let scoreHe = 0;
+      let scoreRu = 0;
+      let heMatches = 0;
+      let ruMatches = 0;
+      let hePunctSignals = 0;
+      let ruPunctSignals = 0;
+
+      for (const tok of latinTokens) {
+        const core = stripCoreForScore(tok);
+        const unwrapped = tok.replace(
+          /^(?:\((.+)\)|\[(.+)\]|\{(.+)\}|"(.+)"|'(.+)')$/,
+          "$1$2$3$4$5"
+        );
+        const hasInternalHePunct = /(?:^[,.;]|[\w][,.;][\w]|[\w]\/$)/.test(unwrapped);
+        const hasInternalRuPunct = /(?:^[[{`~"']|[\w][[\]{};:'",.`~<>][\w]|[\w][[\]{}]$)/.test(
+          unwrapped
+        );
+
+        // Score keeping as English
+        if (isFixEnglishWord(core) && !hasInternalHePunct && !hasInternalRuPunct) {
+          stayEn += 4;
+        } else if (
+          /^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(core) &&
+          !hasInternalHePunct &&
+          !hasInternalRuPunct
+        ) {
+          stayEn += scoreEnglishWord(core);
+        } else {
+          stayEn -= 1.5;
+        }
+
+        // Score EN -> HE
+        const heTok = remapTokenForFixer(tok, "en-to-he");
+        const heCore = stripCoreForScore(heTok);
+        if (HAS_HEBREW.test(heCore)) {
+          if (HE_NON_FINAL_SOFIT.test(heCore)) {
+            scoreHe -= 3;
+          } else if (isFixHebrewWord(heCore)) {
+            scoreHe += 4;
+            heMatches += 1;
+            if (hasInternalHePunct) hePunctSignals += 1;
+          } else {
+            let localHe = 0.4;
+            if (HE_FINAL_NON_SOFIT.test(heCore)) localHe -= 1.5;
+            if (/[a-zA-Z]/.test(heCore)) localHe -= 2;
+            if (hasInternalHePunct && !HE_FINAL_NON_SOFIT.test(heCore)) {
+              localHe += 1.2;
+              hePunctSignals += 1;
+            }
+            scoreHe += localHe;
+          }
+        } else {
+          scoreHe -= 1;
+        }
+
+        // Score EN -> RU
+        const ruTok = remapTokenForFixer(tok, "en-to-ru");
+        const ruCore = stripCoreForScore(ruTok);
+        if (HAS_CYRILLIC.test(ruCore)) {
+          if (isFixRussianWord(ruCore)) {
+            scoreRu += 4;
+            ruMatches += 1;
+            if (hasInternalRuPunct) ruPunctSignals += 1;
+          } else if (RU_IMPOSSIBLE.test(ruCore) || (ruCore.length >= 3 && !RU_VOWELS.test(ruCore))) {
+            scoreRu -= 2.5;
+          } else {
+            let localRu = RU_VOWELS.test(ruCore) ? 0.6 : -0.5;
+            if (/[a-zA-Z]/.test(ruCore)) localRu -= 2;
+            if (hasInternalRuPunct && RU_VOWELS.test(ruCore)) {
+              localRu += 1.5;
+              ruPunctSignals += 1;
+            }
+            scoreRu += localRu;
+          }
+        } else {
+          scoreRu -= 1;
+        }
+      }
+
+      const heEligible = scoreHe > stayEn && scoreHe > 0 && (heMatches > 0 || hePunctSignals > 0);
+      const ruEligible = scoreRu > stayEn && scoreRu > 0 && (ruMatches > 0 || ruPunctSignals > 0);
+
+      if (heEligible || ruEligible) {
+        if (heEligible && (!ruEligible || scoreHe > scoreRu)) {
+          latinBestDir = "en-to-he";
+          latinBestDelta = scoreHe - stayEn;
+        } else if (ruEligible && (!heEligible || scoreRu > scoreHe)) {
+          latinBestDir = "en-to-ru";
+          latinBestDelta = scoreRu - stayEn;
+        } else {
+          // Exact tie: break using preferredLang (defaults to 'he')
+          latinBestDir = preferredLang === "ru" ? "en-to-ru" : "en-to-he";
+          latinBestDelta = scoreHe - stayEn;
+        }
+      }
+    }
+
+    // Pick the strongest winning direction across scripts
+    const candidates = [];
+    if (heToEnStrong && heToEnDelta > 0) candidates.push({ dir: "he-to-en", delta: heToEnDelta });
+    if (ruToEnStrong && ruToEnDelta > 0) candidates.push({ dir: "ru-to-en", delta: ruToEnDelta });
+    if (latinBestDir !== "none" && latinBestDelta > 0) {
+      candidates.push({ dir: latinBestDir, delta: latinBestDelta });
+    }
+
+    if (candidates.length === 0) return "none";
+    candidates.sort((a, b) => b.delta - a.delta);
+    return candidates[0].dir;
+  }
+
+  /**
+   * Convert a single-line or multi-line text typed in the wrong keyboard layout.
+   * Preserves whitespace, newlines, indentation, URLs, emails, handles, hashtags,
+   * numbers, and (in auto mode) code-like tokens.
+   */
+  function fixWrongLayoutText(text, options) {
+    const opts = options || {};
+    const requestedMode = FIX_MODES.has(opts.mode) ? opts.mode : "auto";
+    const preferredLang = opts.preferredLang || "he";
+
+    if (typeof text !== "string" || text.length === 0) {
+      return {
+        output: typeof text === "string" ? text : "",
+        detectedDirection: "none",
+        changedTokens: 0,
+        mode: requestedMode,
+      };
+    }
+
+    const parts = text.split(/(\s+)/);
+    const nonSpaceTokens = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      if (parts[i]) nonSpaceTokens.push(parts[i]);
+    }
+
+    const direction =
+      requestedMode === "auto"
+        ? detectFixDirection(nonSpaceTokens, preferredLang)
+        : requestedMode;
+
+    if (direction === "none") {
+      return {
+        output: text,
+        detectedDirection: "none",
+        changedTokens: 0,
+        mode: requestedMode,
+      };
+    }
+
+    const strictCode = requestedMode === "auto";
+    let changedTokens = 0;
+    const outParts = new Array(parts.length);
+
+    for (let i = 0; i < parts.length; i++) {
+      const part = parts[i];
+      if (i % 2 === 1 || !part) {
+        // Exact whitespace run (spaces, tabs, newlines)
+        outParts[i] = part;
+        continue;
+      }
+
+      if (isProtectedInFixer(part, strictCode)) {
+        outParts[i] = part;
+        continue;
+      }
+
+      const converted = remapTokenForFixer(part, direction);
+      if (converted !== part) changedTokens += 1;
+      outParts[i] = converted;
+    }
+
+    return {
+      output: outParts.join(""),
+      detectedDirection: changedTokens > 0 ? direction : "none",
+      changedTokens,
+      mode: requestedMode,
+    };
+  }
+
   const api = {
     EN_TO_HE,
     HE_TO_EN,
@@ -1496,6 +2075,7 @@
     convertMidWordToken,
     processAtCursor,
     attachInteractiveDemo,
+    fixWrongLayoutText,
   };
 
   if (typeof module !== "undefined" && module.exports) {

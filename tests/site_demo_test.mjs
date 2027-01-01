@@ -691,7 +691,7 @@ test("site/ru/index.html structure, scripts, metadata, comparison table, FAQs, a
   assert.ok(html.includes("retype updates on"), "site/ru/index.html: missing opt-in update check info");
 });
 
-test("site/sitemap.xml covers all 7 canonical URLs with lastmod 2026-12-30", () => {
+test("site/sitemap.xml covers all 10 canonical URLs with lastmod 2026-12-30", () => {
   const sitemap = fs.readFileSync(path.join(REPO_ROOT, "site/sitemap.xml"), "utf8");
   const expectedUrls = [
     "https://retype.uriv.me/",
@@ -701,13 +701,16 @@ test("site/sitemap.xml covers all 7 canonical URLs with lastmod 2026-12-30", () 
     "https://retype.uriv.me/he/alternatives/",
     "https://retype.uriv.me/ru/alternatives/",
     "https://retype.uriv.me/linux/",
+    "https://retype.uriv.me/fix/",
+    "https://retype.uriv.me/he/fix/",
+    "https://retype.uriv.me/ru/fix/",
   ];
 
   const locs = [...sitemap.matchAll(/<loc>([^<]+)<\/loc>/g)].map((m) => m[1].trim());
-  assert.deepEqual(locs, expectedUrls, "sitemap.xml <loc> list must match all 7 canonical URLs");
+  assert.deepEqual(locs, expectedUrls, "sitemap.xml <loc> list must match all 10 canonical URLs");
 
   const lastmods = [...sitemap.matchAll(/<lastmod>([^<]+)<\/lastmod>/g)].map((m) => m[1].trim());
-  assert.equal(lastmods.length, 7, "sitemap.xml must include <lastmod> on all 7 URLs");
+  assert.equal(lastmods.length, 10, "sitemap.xml must include <lastmod> on all 10 URLs");
   for (const lm of lastmods) {
     assert.equal(lm, "2026-12-30", `unexpected lastmod ${lm}`);
   }
@@ -718,6 +721,10 @@ test("site/sitemap.xml covers all 7 canonical URLs with lastmod 2026-12-30", () 
     'hreflang="he" href="https://retype.uriv.me/he/alternatives/"',
     'hreflang="ru" href="https://retype.uriv.me/ru/alternatives/"',
     'hreflang="x-default" href="https://retype.uriv.me/alternatives/"',
+    'hreflang="en" href="https://retype.uriv.me/fix/"',
+    'hreflang="he" href="https://retype.uriv.me/he/fix/"',
+    'hreflang="ru" href="https://retype.uriv.me/ru/fix/"',
+    'hreflang="x-default" href="https://retype.uriv.me/fix/"',
   ]) {
     assert.ok(sitemap.includes(href), `sitemap.xml missing ${href}`);
   }
@@ -2002,6 +2009,9 @@ test("GitHub repo links on site/ preserve Referer (rel=noopener) while third-par
     "site/alternatives/index.html",
     "site/he/alternatives/index.html",
     "site/ru/alternatives/index.html",
+    "site/fix/index.html",
+    "site/he/fix/index.html",
+    "site/ru/fix/index.html",
   ];
   let repoLinksChecked = 0;
   let sponsorLinksChecked = 0;
@@ -2033,13 +2043,14 @@ test("GitHub repo links on site/ preserve Referer (rel=noopener) while third-par
     );
   }
 
-  assert.ok(repoLinksChecked >= 70, `expected >= 70 GitHub repo links checked, got ${repoLinksChecked}`);
+  assert.ok(repoLinksChecked >= 79, `expected >= 79 GitHub repo links checked, got ${repoLinksChecked}`);
   assert.equal(sponsorLinksChecked, 9, `expected 9 third-party sponsor links checked, got ${sponsorLinksChecked}`);
 });
 
 test("macOS Secure Event Input defense-in-depth note is synced across READMEs and EN/HE/RU site pages", () => {
   for (const relPath of [
     "README.md",
+    "README.he.md",
     "README.ru.md",
     "SECURITY.md",
     "site/index.html",
@@ -2054,5 +2065,375 @@ test("macOS Secure Event Input defense-in-depth note is synced across READMEs an
       content.includes("Secure Event Input") && content.includes("IsSecureEventInputEnabled()"),
       `${relPath}: must document macOS Secure Event Input / IsSecureEventInputEnabled()`
     );
+  }
+});
+
+test("fixWrongLayoutText handles all 5 modes, auto-detection, punctuation, and window export", () => {
+  assert.equal(typeof engine.fixWrongLayoutText, "function");
+
+  // Also verify browser window.RetypeDemoEngine export
+  const browserSandbox = { window: {} };
+  browserSandbox.globalThis = browserSandbox;
+  const engineSrc = fs.readFileSync(path.join(REPO_ROOT, "site/demo-engine.js"), "utf8");
+  vm.runInNewContext(engineSrc, browserSandbox);
+  assert.equal(
+    typeof browserSandbox.window.RetypeDemoEngine?.fixWrongLayoutText,
+    "function",
+    "window.RetypeDemoEngine must export fixWrongLayoutText"
+  );
+
+  // Auto mode: EN->HE regardless of preferredLang
+  for (const preferredLang of ["he", "ru", "en"]) {
+    const heRes = engine.fixWrongLayoutText("akuo guko, nv akunl?", { mode: "auto", preferredLang });
+    assert.equal(heRes.output, "שלום עולם, מה שלומך?");
+    assert.equal(heRes.detectedDirection, "en-to-he");
+    assert.equal(heRes.changedTokens, 4);
+    assert.equal(heRes.mode, "auto");
+  }
+
+  // Auto mode: EN->RU regardless of preferredLang
+  for (const preferredLang of ["he", "ru", "en"]) {
+    const ruRes = engine.fixWrongLayoutText("ghbdtn vbh, rfr ltkf?", { mode: "auto", preferredLang });
+    assert.equal(ruRes.output, "привет мир, как дела?");
+    assert.equal(ruRes.detectedDirection, "en-to-ru");
+    assert.equal(ruRes.changedTokens, 4);
+    assert.equal(ruRes.mode, "auto");
+  }
+
+  // Auto mode: HE->EN with geresh, apostrophe, and punctuation
+  const heToEn1 = engine.fixWrongLayoutText("יקךךם ׳םרךג", { mode: "auto" });
+  assert.equal(heToEn1.output, "hello world");
+  assert.equal(heToEn1.detectedDirection, "he-to-en");
+  assert.equal(heToEn1.changedTokens, 2);
+
+  const heToEn2 = engine.fixWrongLayoutText("יקךךם, ים׳ שרק טםו?", { mode: "auto" });
+  assert.equal(heToEn2.output, "hello, how are you?");
+  assert.equal(heToEn2.detectedDirection, "he-to-en");
+  assert.equal(heToEn2.changedTokens, 4);
+
+  const heToEn3 = engine.fixWrongLayoutText("איק ׳קשאיקר ןד ךםהקךט", { mode: "auto" });
+  assert.equal(heToEn3.output, "the weather is lovely");
+  assert.equal(heToEn3.detectedDirection, "he-to-en");
+
+  // Auto mode: RU->EN including uppercase preservation & contractions
+  const ruToEn1 = engine.fixWrongLayoutText("руддщ цщкдв", { mode: "auto" });
+  assert.equal(ruToEn1.output, "hello world");
+  assert.equal(ruToEn1.detectedDirection, "ru-to-en");
+  assert.equal(ruToEn1.changedTokens, 2);
+
+  const ruToEn2 = engine.fixWrongLayoutText("ершы шы ф еуые", { mode: "auto" });
+  assert.equal(ruToEn2.output, "this is a test");
+  assert.equal(ruToEn2.detectedDirection, "ru-to-en");
+  assert.equal(ruToEn2.changedTokens, 4);
+
+  const ruToEn3 = engine.fixWrongLayoutText("Руддщ, цщкдв! вщтэе цщккн.", { mode: "auto" });
+  assert.equal(ruToEn3.output, "Hello, world! don't worry.");
+  assert.equal(ruToEn3.detectedDirection, "ru-to-en");
+
+  // Explicit modes deterministically convert
+  assert.equal(engine.fixWrongLayoutText("hello world", { mode: "en-to-he" }).output, "יקךךם 'םרךג");
+  assert.equal(engine.fixWrongLayoutText("שלום עולם", { mode: "he-to-en" }).output, "akuo guko");
+  assert.equal(engine.fixWrongLayoutText("hello world", { mode: "en-to-ru" }).output, "руддщ цщкдв");
+  assert.equal(engine.fixWrongLayoutText("привет мир", { mode: "ru-to-en" }).output, "ghbdtn vbh");
+});
+
+test("fixWrongLayoutText preserves multi-line whitespace, URLs, emails, handles, numbers, code, and leaves clean text untouched", () => {
+  // Already clean text in EN, HE, RU stays completely untouched
+  for (const clean of [
+    "",
+    "   \n\t  ",
+    "Hello world, how are you?",
+    "שלום עולם, מה שלומך?",
+    "Привет мир, как дела?",
+    "[foo] {bar} const user_id = 42;",
+  ]) {
+    const res = engine.fixWrongLayoutText(clean, { mode: "auto" });
+    assert.equal(res.output, clean, `Clean input must not change: ${JSON.stringify(clean)}`);
+    assert.equal(res.detectedDirection, "none");
+    assert.equal(res.changedTokens, 0);
+  }
+
+  // Multi-line Hebrew gibberish preserving exact indentation, blank lines, URLs, emails, handles, hashtags, numbers, and code
+  const multiHe = [
+    "akuo guko!",
+    "",
+    "  ,usv rcv https://retype.uriv.me www.example.com",
+    "\ttest@example.com @uriva #retype 42 3.14",
+    "    foo_bar camelCase foo/bar file.rs",
+  ].join("\n");
+  const multiHeExpected = [
+    "שלום עולם!",
+    "",
+    "  תודה רבה https://retype.uriv.me www.example.com",
+    "\ttest@example.com @uriva #retype 42 3.14",
+    "    foo_bar camelCase foo/bar file.rs",
+  ].join("\n");
+  const resHe = engine.fixWrongLayoutText(multiHe, { mode: "auto" });
+  assert.equal(resHe.output, multiHeExpected);
+  assert.equal(resHe.detectedDirection, "en-to-he");
+  assert.equal(resHe.changedTokens, 4);
+
+  // Multi-line Russian gibberish with protected tokens & quotes/parens
+  const multiRu = "Ghbdtn, (vbh)!\n  [jhjij cgfcb,j/ https://retype.uriv.me user@example.com @dev #ru 2026 foo_bar myFunc src/main.rs";
+  const multiRuExpected = "Привет, (мир)!\n  хорошо спасибо. https://retype.uriv.me user@example.com @dev #ru 2026 foo_bar myFunc src/main.rs";
+  const resRu = engine.fixWrongLayoutText(multiRu, { mode: "auto" });
+  assert.equal(resRu.output, multiRuExpected);
+  assert.equal(resRu.detectedDirection, "en-to-ru");
+  assert.equal(resRu.changedTokens, 4);
+});
+
+test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO, JSON-LD, and live interactive wiring", () => {
+  const fixPages = [
+    {
+      relPath: "site/fix/index.html",
+      canonical: "https://retype.uriv.me/fix/",
+      ogImage: "https://retype.uriv.me/og.png?v=6",
+      ogLocale: "en_US",
+      htmlOpen: '<html lang="en">',
+      downloadHref: 'href="/#download"',
+      sampleInput: "akuo guko, nv akunl?",
+      sampleOutput: "שלום עולם, מה שלומך?",
+      expectedDir: "rtl",
+      sampleInputLtr: "יקךךם ׳םרךג",
+      sampleOutputLtr: "hello world",
+      copiedLabel: "Copied!",
+    },
+    {
+      relPath: "site/he/fix/index.html",
+      canonical: "https://retype.uriv.me/he/fix/",
+      ogImage: "https://retype.uriv.me/og.png?v=6",
+      ogLocale: "he_IL",
+      htmlOpen: '<html lang="he" dir="rtl">',
+      downloadHref: 'href="/he/#download"',
+      sampleInput: "akuo guko, nv akunl?",
+      sampleOutput: "שלום עולם, מה שלומך?",
+      expectedDir: "rtl",
+      sampleInputLtr: "יקךךם ׳םרךג",
+      sampleOutputLtr: "hello world",
+      copiedLabel: "הועתק!",
+    },
+    {
+      relPath: "site/ru/fix/index.html",
+      canonical: "https://retype.uriv.me/ru/fix/",
+      ogImage: "https://retype.uriv.me/og-ru.png?v=1",
+      ogLocale: "ru_RU",
+      htmlOpen: '<html lang="ru">',
+      downloadHref: 'href="/ru/#download"',
+      sampleInput: "ghbdtn vbh, rfr ltkf?",
+      sampleOutput: "привет мир, как дела?",
+      expectedDir: "ltr",
+      sampleInputLtr: "руддщ цщкдв",
+      sampleOutputLtr: "hello world",
+      copiedLabel: "Скопировано!",
+    },
+  ];
+
+  for (const spec of fixPages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, spec.relPath), "utf8");
+    assert.ok(html.includes(spec.htmlOpen), `${spec.relPath}: missing ${spec.htmlOpen}`);
+    assert.ok(html.includes(`<link rel="canonical" href="${spec.canonical}" />`), `${spec.relPath}: missing canonical`);
+    assert.ok(html.includes(`<meta property="og:url" content="${spec.canonical}" />`), `${spec.relPath}: missing og:url`);
+    assert.ok(html.includes(`<meta property="og:locale" content="${spec.ogLocale}" />`), `${spec.relPath}: missing og:locale`);
+    assert.ok(html.includes(`<meta property="og:image" content="${spec.ogImage}" />`), `${spec.relPath}: missing og:image`);
+    assert.ok(html.includes(`<meta name="twitter:image" content="${spec.ogImage}" />`), `${spec.relPath}: missing twitter:image`);
+    assert.ok(html.includes(spec.downloadHref), `${spec.relPath}: missing localized download CTA ${spec.downloadHref}`);
+    assert.ok(html.includes("brew tap uriva/retype https://github.com/uriva/retype"), `${spec.relPath}: missing Homebrew snippet`);
+    assert.ok(html.includes("winget install UriValevski.Retype"), `${spec.relPath}: missing WinGet snippet`);
+
+    for (const [lang, href] of [
+      ["en", "https://retype.uriv.me/fix/"],
+      ["he", "https://retype.uriv.me/he/fix/"],
+      ["ru", "https://retype.uriv.me/ru/fix/"],
+      ["x-default", "https://retype.uriv.me/fix/"],
+    ]) {
+      assert.ok(
+        html.includes(`<link rel="alternate" hreflang="${lang}" href="${href}" />`),
+        `${spec.relPath}: missing hreflang=${lang}`
+      );
+    }
+
+    // Script placement & syntax
+    const headMatch = html.match(/<head>([\s\S]*?)<\/head>/i);
+    const bodyMatch = html.match(/<body>([\s\S]*?)<\/body>/i);
+    assert.ok(headMatch && bodyMatch, `${spec.relPath}: missing head/body`);
+    assert.equal((headMatch[1].match(/demo-engine\.js/g) || []).length, 0);
+    assert.equal((bodyMatch[1].match(/<script\s+src="\/demo-engine\.js"><\/script>/g) || []).length, 1);
+
+    // JSON-LD WebApplication + FAQPage
+    const jsonLdMatches = [...html.matchAll(/<script\s+type="application\/ld\+json">([\s\S]*?)<\/script>/g)];
+    assert.equal(jsonLdMatches.length, 2, `${spec.relPath}: expected WebApplication + FAQPage JSON-LD`);
+    const schemas = jsonLdMatches.map((m) => JSON.parse(m[1]));
+    assert.ok(schemas.some((s) => s["@type"] === "WebApplication"), `${spec.relPath}: missing WebApplication schema`);
+    const faqSchema = schemas.find((s) => s["@type"] === "FAQPage");
+    assert.ok(faqSchema && faqSchema.mainEntity.length >= 5, `${spec.relPath}: expected >= 5 FAQ entries`);
+
+    // Balanced HTML tags
+    for (const tag of ["html", "head", "body", "header", "main", "section", "details", "summary", "footer", "textarea", "script", "style"]) {
+      const opens = (html.match(new RegExp(`<${tag}(?:\\s|>)`, "gi")) || []).length;
+      const closes = (html.match(new RegExp(`</${tag}>`, "gi")) || []).length;
+      assert.equal(opens, closes, `${spec.relPath}: unbalanced <${tag}> tags`);
+    }
+
+    // Inline script syntax & live DOM interaction in VM
+    const inlineScripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    assert.equal(inlineScripts.length, 2, `${spec.relPath}: expected theme script + tool script`);
+    inlineScripts.forEach((m, idx) => {
+      assert.doesNotThrow(() => new vm.Script(m[1], { filename: `${spec.relPath}#${idx}` }));
+    });
+
+    const byId = new Map();
+    function makeEl(id = "") {
+      const listeners = {};
+      return {
+        id,
+        value: "",
+        disabled: id === "copy-output-btn",
+        textContent: "",
+        dataset: {},
+        attrs: {},
+        style: {},
+        listeners,
+        classList: {
+          classes: new Set(),
+          add(c) { this.classes.add(c); },
+          remove(c) { this.classes.delete(c); },
+          toggle(c, force) {
+            if (force === undefined) {
+              if (this.classes.has(c)) this.classes.delete(c);
+              else this.classes.add(c);
+            } else if (force) this.classes.add(c);
+            else this.classes.delete(c);
+          },
+          contains(c) { return this.classes.has(c); },
+        },
+        setAttribute(k, v) { this.attrs[k] = String(v); },
+        addEventListener(ev, fn) { (listeners[ev] ||= []).push(fn); },
+        emit(ev) { (listeners[ev] || []).forEach((fn) => fn({ target: this })); },
+        focus() { this.focused = true; },
+      };
+    }
+    const getEl = (id) => {
+      if (!byId.has(id)) byId.set(id, makeEl(id));
+      return byId.get(id);
+    };
+    const modeBtns = ["auto", "en-to-he", "he-to-en", "en-to-ru", "ru-to-en"].map((m) => {
+      const b = makeEl();
+      b.dataset.mode = m;
+      return b;
+    });
+    const exampleChip = makeEl();
+    exampleChip.dataset.sample = spec.sampleInput;
+    const copied = [];
+
+    const sandbox = {
+      console,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      localStorage: { getItem: () => null, setItem() {} },
+      navigator: {
+        clipboard: {
+          writeText: (txt) => {
+            copied.push(txt);
+            return { then(ok) { ok(); } };
+          },
+        },
+      },
+      window: {
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl(),
+        querySelectorAll: (sel) => {
+          if (sel === ".mode-btn") return modeBtns;
+          if (sel === ".example-chip") return [exampleChip];
+          return [];
+        },
+      },
+    };
+
+    vm.runInNewContext(inlineScripts[1][1], sandbox);
+    const inputEl = getEl("fix-input");
+    const outputEl = getEl("fix-output");
+    const copyBtn = getEl("copy-output-btn");
+    const copyLabel = getEl("copy-output-label");
+    const clearBtn = getEl("clear-btn");
+
+    // Clicking example chip populates and converts live
+    exampleChip.emit("click");
+    assert.equal(outputEl.value, spec.sampleOutput, `${spec.relPath}: example chip conversion mismatch`);
+    assert.equal(outputEl.attrs.dir, spec.expectedDir, `${spec.relPath}: output dir mismatch`);
+    assert.equal(copyBtn.disabled, false);
+
+    // Copy fixed text button copies and shows localized feedback
+    copyBtn.emit("click");
+    assert.deepEqual(copied, [spec.sampleOutput]);
+    assert.equal(copyLabel.textContent, spec.copiedLabel);
+
+    // Typing English-in-HE/RU flips output dir to ltr
+    inputEl.value = spec.sampleInputLtr;
+    inputEl.emit("input");
+    assert.equal(outputEl.value, spec.sampleOutputLtr);
+    assert.equal(outputEl.attrs.dir, "ltr");
+
+    // Clear button resets input & output
+    clearBtn.emit("click");
+    assert.equal(inputEl.value, "");
+    assert.equal(outputEl.value, "");
+    assert.equal(copyBtn.disabled, true);
+  }
+});
+
+test("all 7 existing site pages link to the localized /fix/ online layout fixer tool", () => {
+  const expectedLinks = [
+    ["site/index.html", 'href="/fix/"'],
+    ["site/he/index.html", 'href="/he/fix/"'],
+    ["site/ru/index.html", 'href="/ru/fix/"'],
+    ["site/alternatives/index.html", 'href="/fix/"'],
+    ["site/he/alternatives/index.html", 'href="/he/fix/"'],
+    ["site/ru/alternatives/index.html", 'href="/ru/fix/"'],
+    ["site/linux/index.html", 'href="/fix/"'],
+  ];
+  for (const [relPath, href] of expectedLinks) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(html.includes(href), `${relPath}: missing link ${href}`);
+  }
+});
+
+test("README.he.md exists with full v0.3.34 parity and all 3 READMEs have 3-way language links on line 3", () => {
+  const enLines = fs.readFileSync(path.join(REPO_ROOT, "README.md"), "utf8").split("\n");
+  const heText = fs.readFileSync(path.join(REPO_ROOT, "README.he.md"), "utf8");
+  const heLines = heText.split("\n");
+  const ruLines = fs.readFileSync(path.join(REPO_ROOT, "README.ru.md"), "utf8").split("\n");
+
+  assert.equal(enLines[2], "**English** | [עברית](README.he.md) | [Русский](README.ru.md)");
+  assert.equal(heLines[2], "[English](README.md) | **עברית** | [Русский](README.ru.md)");
+  assert.equal(ruLines[2], "[English](README.md) | [עברית](README.he.md) | **Русский**");
+
+  for (const required of [
+    "https://retype.uriv.me/he/",
+    "https://retype.uriv.me/he/fix/",
+    "brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype",
+    "winget install UriValevski.Retype",
+    "winget upgrade UriValevski.Retype",
+    "winget uninstall UriValevski.Retype",
+    "scoop bucket add retype https://github.com/uriva/retype; scoop install retype",
+    "curl -fsSL https://retype.uriv.me/install.sh",
+    "xattr -cr /Applications/Retype.app",
+    "Open Anyway",
+    "Allow Anyway",
+    "⇄ !",
+    "Accessibility",
+    "Secure Event Input",
+    "IsSecureEventInputEnabled()",
+    "Quick Undo",
+    "Right Option",
+    "Right Alt",
+    "undo_hotkey",
+    "/Applications/Retype.app/Contents/MacOS/Retype test",
+    "(docs/demo.gif)",
+  ]) {
+    assert.ok(heText.includes(required), `README.he.md missing "${required}"`);
   }
 });
