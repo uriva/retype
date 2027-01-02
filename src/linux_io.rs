@@ -2,12 +2,13 @@
 
 use rustc_hash::FxHashSet;
 use std::env;
-use std::ffi::CString;
+use std::ffi::{CString, OsString};
 use std::fs::{self, File, OpenOptions};
 use std::io::{self, Read, Write};
 use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::OpenOptionsExt;
-use std::path::PathBuf;
+use std::os::unix::net::UnixStream;
+use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::thread;
 use std::time::{Duration, Instant, SystemTime};
@@ -914,12 +915,149 @@ pub trait CmdRunner {
     fn run(&self, program: &str, args: &[&str]) -> Option<String>;
 }
 
+fn non_empty_path(val: Option<String>) -> Option<PathBuf> {
+    val.and_then(|v| {
+        let trimmed = v.trim();
+        if trimmed.is_empty() {
+            None
+        } else {
+            Some(PathBuf::from(trimmed))
+        }
+    })
+}
+
+fn is_connectable_unix_socket(path: &Path) -> bool {
+    UnixStream::connect(path).is_ok()
+}
+
+fn discover_hyprland_signature_in_root(hypr_root: &Path) -> Option<String> {
+    let entries = fs::read_dir(hypr_root).ok()?;
+    let mut best: Option<(SystemTime, String)> = None;
+    for entry in entries.flatten() {
+        let Ok(sig) = entry.file_name().into_string() else {
+            continue;
+        };
+        if sig.is_empty() || sig.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        if !path.is_dir() {
+            continue;
+        }
+        let sock_path = path.join(".socket.sock");
+        if !is_connectable_unix_socket(&sock_path) {
+            continue;
+        }
+        let mtime = fs::metadata(&sock_path)
+            .and_then(|m| m.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let replace = match &best {
+            None => true,
+            Some((best_mtime, best_sig)) => (mtime, &sig) > (*best_mtime, best_sig),
+        };
+        if replace {
+            best = Some((mtime, sig));
+        }
+    }
+    best.map(|(_, sig)| sig)
+}
+
+/// Probe `$XDG_RUNTIME_DIR/hypr/<sig>/.socket.sock` (falling back to `fallback_dir`, typically
+/// `/tmp/hypr`) for a live, connectable Hyprland IPC socket, returning the newest instance
+/// signature and ignoring stale sockets.
+pub fn discover_hyprland_signature_in(
+    runtime_dir: Option<&Path>,
+    fallback_dir: Option<&Path>,
+) -> Option<String> {
+    if let Some(dir) = runtime_dir {
+        if let Some(sig) = discover_hyprland_signature_in_root(&dir.join("hypr")) {
+            return Some(sig);
+        }
+    }
+    if let Some(dir) = fallback_dir {
+        if let Some(sig) = discover_hyprland_signature_in_root(dir) {
+            return Some(sig);
+        }
+    }
+    None
+}
+
+/// Probe `$XDG_RUNTIME_DIR/sway-ipc.*.sock` for a live, connectable Sway IPC socket,
+/// returning the newest socket path and ignoring stale sockets.
+pub fn discover_sway_socket_in(runtime_dir: Option<&Path>) -> Option<PathBuf> {
+    let entries = fs::read_dir(runtime_dir?).ok()?;
+    let mut best: Option<(SystemTime, PathBuf)> = None;
+    for entry in entries.flatten() {
+        let fname = entry.file_name();
+        let Some(name) = fname.to_str() else {
+            continue;
+        };
+        if !name.starts_with("sway-ipc.")
+            || !name.ends_with(".sock")
+            || name.len() <= "sway-ipc..sock".len()
+        {
+            continue;
+        }
+        let path = entry.path();
+        if !is_connectable_unix_socket(&path) {
+            continue;
+        }
+        let mtime = fs::metadata(&path)
+            .and_then(|m| m.modified())
+            .unwrap_or(SystemTime::UNIX_EPOCH);
+        let replace = match &best {
+            None => true,
+            Some((best_mtime, best_path)) => (mtime, &path) > (*best_mtime, best_path),
+        };
+        if replace {
+            best = Some((mtime, path));
+        }
+    }
+    best.map(|(_, path)| path)
+}
+
+fn resolve_compositor_env_with<F>(
+    program: &str,
+    get_env: F,
+    hypr_fallback_dir: Option<&Path>,
+) -> Option<(&'static str, OsString)>
+where
+    F: Fn(&str) -> Option<String>,
+{
+    match program {
+        "hyprctl" => {
+            if get_env("HYPRLAND_INSTANCE_SIGNATURE").is_some_and(|v| !v.trim().is_empty()) {
+                return None;
+            }
+            let runtime = non_empty_path(get_env("XDG_RUNTIME_DIR"));
+            discover_hyprland_signature_in(runtime.as_deref(), hypr_fallback_dir)
+                .map(|sig| ("HYPRLAND_INSTANCE_SIGNATURE", OsString::from(sig)))
+        }
+        "swaymsg" => {
+            if get_env("SWAYSOCK").is_some_and(|v| !v.trim().is_empty()) {
+                return None;
+            }
+            let runtime = non_empty_path(get_env("XDG_RUNTIME_DIR"));
+            discover_sway_socket_in(runtime.as_deref())
+                .map(|sock| ("SWAYSOCK", sock.into_os_string()))
+        }
+        _ => None,
+    }
+}
+
 #[derive(Debug, Default, Clone, Copy)]
 pub struct SystemCmdRunner;
 
 impl CmdRunner for SystemCmdRunner {
     fn run(&self, program: &str, args: &[&str]) -> Option<String> {
-        let out = Command::new(program).args(args).output().ok()?;
+        let mut cmd = Command::new(program);
+        cmd.args(args);
+        if let Some((key, val)) =
+            resolve_compositor_env_with(program, |k| env::var(k).ok(), Some(Path::new("/tmp/hypr")))
+        {
+            cmd.env(key, val);
+        }
+        let out = cmd.output().ok()?;
         if out.status.success() {
             Some(String::from_utf8_lossy(&out.stdout).into_owned())
         } else {
@@ -950,9 +1088,11 @@ const KDE_GET_LAYOUT_ARGS: &[&str] = &[
     "org.kde.KeyboardLayouts.getLayout",
 ];
 
-/// Detect the active Linux desktop layout backend using environment variables and an optional
-/// KDE D-Bus probe when the desktop environment is ambiguous.
-pub fn detect_desktop_backend_with<F, R>(get_env: F, runner: &R) -> DesktopBackend
+fn detect_desktop_backend_inner<F, R>(
+    get_env: F,
+    runner: &R,
+    hypr_fallback_dir: Option<&Path>,
+) -> DesktopBackend
 where
     F: Fn(&str) -> Option<String>,
     R: CmdRunner,
@@ -978,12 +1118,47 @@ where
         return DesktopBackend::Kde;
     }
 
+    let runtime_dir = non_empty_path(get_env("XDG_RUNTIME_DIR"));
+    let has_hypr_socket =
+        || discover_hyprland_signature_in(runtime_dir.as_deref(), hypr_fallback_dir).is_some();
+    let has_sway_socket = || discover_sway_socket_in(runtime_dir.as_deref()).is_some();
+
+    if combined.contains("hyprland") {
+        return if has_hypr_socket() {
+            DesktopBackend::Hyprland
+        } else {
+            DesktopBackend::GnomeIbus
+        };
+    }
+    if combined.contains("sway") {
+        return if has_sway_socket() {
+            DesktopBackend::Sway
+        } else {
+            DesktopBackend::GnomeIbus
+        };
+    }
+
     let is_known_other = [
         "gnome", "ubuntu", "cinnamon", "mate", "xfce", "budgie", "unity", "pantheon", "cosmic",
-        "pop", "lxde", "lxqt", "hyprland", "sway",
+        "pop", "lxde", "lxqt",
     ]
     .iter()
     .any(|kw| combined.contains(kw));
+
+    if xdg.is_empty() && session.is_empty() {
+        let session_type = get_env("XDG_SESSION_TYPE")
+            .unwrap_or_default()
+            .trim()
+            .to_lowercase();
+        if session_type != "x11" {
+            if has_hypr_socket() {
+                return DesktopBackend::Hyprland;
+            }
+            if has_sway_socket() {
+                return DesktopBackend::Sway;
+            }
+        }
+    }
 
     if !is_known_other
         && runner
@@ -998,8 +1173,19 @@ where
     DesktopBackend::GnomeIbus
 }
 
+/// Detect the active Linux desktop layout backend using environment variables, live Wayland
+/// compositor IPC socket discovery (Hyprland / Sway), and an optional KDE D-Bus probe when the
+/// desktop environment is ambiguous.
+pub fn detect_desktop_backend_with<F, R>(get_env: F, runner: &R) -> DesktopBackend
+where
+    F: Fn(&str) -> Option<String>,
+    R: CmdRunner,
+{
+    detect_desktop_backend_inner(get_env, runner, None)
+}
+
 pub fn detect_desktop_backend<R: CmdRunner>(runner: &R) -> DesktopBackend {
-    detect_desktop_backend_with(|k| env::var(k).ok(), runner)
+    detect_desktop_backend_inner(|k| env::var(k).ok(), runner, Some(Path::new("/tmp/hypr")))
 }
 
 /// Cached Linux keyboard layout tracker supporting Hyprland, Sway, KDE Plasma, and GNOME/IBus.
@@ -1987,5 +2173,334 @@ mod tests {
         });
         let x11_tracker = LinuxLayoutTracker::with_runner(DesktopBackend::GnomeIbus, x11_runner);
         assert_eq!(x11_tracker.installed_sources(), vec![Layout::Us, Layout::Ru]);
+    }
+
+    struct TestTempDir(PathBuf);
+
+    impl TestTempDir {
+        fn new(tag: &str) -> Self {
+            static NEXT_ID: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let id = NEXT_ID.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let path = env::temp_dir().join(format!("rt-ipc-{tag}-{}-{id}", std::process::id()));
+            let _ = fs::remove_dir_all(&path);
+            fs::create_dir_all(&path).expect("create temp dir");
+            Self(path)
+        }
+
+        fn path(&self) -> &Path {
+            &self.0
+        }
+    }
+
+    impl Drop for TestTempDir {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn hyprland_autodiscovery_picks_newest_live_socket_skips_stale_and_reresolves() {
+        use std::os::unix::net::UnixListener;
+
+        let tmp = TestTempDir::new("hypr");
+        let hypr_dir = tmp.path().join("hypr");
+        let stale_dir = hypr_dir.join("sig_stale");
+        let reg_dir = hypr_dir.join("sig_regular");
+        let old_dir = hypr_dir.join("sig_old");
+        let new_dir = hypr_dir.join("sig_new");
+        for d in [&stale_dir, &reg_dir, &old_dir, &new_dir] {
+            fs::create_dir_all(d).unwrap();
+        }
+
+        // Create a stale Unix socket file (listener dropped without unlinking) and a regular file
+        let stale_sock = stale_dir.join(".socket.sock");
+        drop(UnixListener::bind(&stale_sock).unwrap());
+        fs::write(reg_dir.join(".socket.sock"), b"not a socket").unwrap();
+
+        let runtime_str = tmp.path().to_string_lossy().into_owned();
+        let no_cmd = MockRunner::new(|_, _| panic!("should not invoke commands"));
+
+        // With only stale/non-listening sockets, Hyprland is not detected
+        assert_eq!(discover_hyprland_signature_in(Some(tmp.path()), None), None);
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_CURRENT_DESKTOP" => Some("Hyprland".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::GnomeIbus
+        );
+
+        // Bind older live socket, pause briefly for distinct mtime, then bind newer live socket
+        let _old_listener = UnixListener::bind(old_dir.join(".socket.sock")).unwrap();
+        thread::sleep(Duration::from_millis(20));
+        let new_listener = UnixListener::bind(new_dir.join(".socket.sock")).unwrap();
+
+        assert_eq!(
+            discover_hyprland_signature_in(Some(tmp.path()), None).as_deref(),
+            Some("sig_new")
+        );
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_CURRENT_DESKTOP" => Some("Hyprland".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::Hyprland
+        );
+        assert_eq!(
+            resolve_compositor_env_with(
+                "hyprctl",
+                |k| match k {
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                None
+            ),
+            Some(("HYPRLAND_INSTANCE_SIGNATURE", OsString::from("sig_new")))
+        );
+
+        // Explicit HYPRLAND_INSTANCE_SIGNATURE takes top precedence (no override)
+        assert_eq!(
+            resolve_compositor_env_with(
+                "hyprctl",
+                |k| match k {
+                    "HYPRLAND_INSTANCE_SIGNATURE" => Some("explicit_sig".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                None
+            ),
+            None
+        );
+
+        // Compositor restart: drop newer listener and verify re-resolution picks the live socket
+        drop(new_listener);
+        assert_eq!(
+            resolve_compositor_env_with(
+                "hyprctl",
+                |k| match k {
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                None
+            ),
+            Some(("HYPRLAND_INSTANCE_SIGNATURE", OsString::from("sig_old")))
+        );
+
+        // Legacy /tmp/hypr fallback works when $XDG_RUNTIME_DIR/hypr has no live sockets
+        let empty_runtime = TestTempDir::new("hypr-empty");
+        let legacy_root = TestTempDir::new("hypr-legacy");
+        let legacy_sig = legacy_root.path().join("legacy_sig");
+        fs::create_dir_all(&legacy_sig).unwrap();
+        let _legacy_listener = UnixListener::bind(legacy_sig.join(".socket.sock")).unwrap();
+        assert_eq!(
+            discover_hyprland_signature_in(Some(empty_runtime.path()), Some(legacy_root.path()))
+                .as_deref(),
+            Some("legacy_sig")
+        );
+    }
+
+    #[test]
+    fn sway_autodiscovery_picks_newest_live_socket_skips_stale_and_reresolves() {
+        use std::os::unix::net::UnixListener;
+
+        let tmp = TestTempDir::new("sway");
+        let stale_sock = tmp.path().join("sway-ipc.1000.111.sock");
+        let unrelated_sock = tmp.path().join("other-ipc.sock");
+        let old_sock = tmp.path().join("sway-ipc.1000.222.sock");
+        let new_sock = tmp.path().join("sway-ipc.1000.333.sock");
+
+        // Stale non-listening socket + unrelated live socket
+        drop(UnixListener::bind(&stale_sock).unwrap());
+        let _unrelated_listener = UnixListener::bind(&unrelated_sock).unwrap();
+
+        let runtime_str = tmp.path().to_string_lossy().into_owned();
+        let no_cmd = MockRunner::new(|_, _| panic!("should not invoke commands"));
+
+        assert_eq!(discover_sway_socket_in(Some(tmp.path())), None);
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_CURRENT_DESKTOP" => Some("sway".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::GnomeIbus
+        );
+
+        let _old_listener = UnixListener::bind(&old_sock).unwrap();
+        thread::sleep(Duration::from_millis(20));
+        let new_listener = UnixListener::bind(&new_sock).unwrap();
+
+        assert_eq!(
+            discover_sway_socket_in(Some(tmp.path())),
+            Some(new_sock.clone())
+        );
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_CURRENT_DESKTOP" => Some("sway".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::Sway
+        );
+        assert_eq!(
+            resolve_compositor_env_with(
+                "swaymsg",
+                |k| match k {
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                None
+            ),
+            Some(("SWAYSOCK", new_sock.into_os_string()))
+        );
+
+        // Explicit SWAYSOCK takes top precedence (no override)
+        assert_eq!(
+            resolve_compositor_env_with(
+                "swaymsg",
+                |k| match k {
+                    "SWAYSOCK" => Some("/custom/sway.sock".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                None
+            ),
+            None
+        );
+
+        // Compositor restart: drop newer listener -> re-resolves to remaining live socket
+        drop(new_listener);
+        assert_eq!(
+            resolve_compositor_env_with(
+                "swaymsg",
+                |k| match k {
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                None
+            ),
+            Some(("SWAYSOCK", old_sock.into_os_string()))
+        );
+    }
+
+    #[test]
+    fn gnome_kde_and_x11_never_false_positive_on_live_hyprland_or_sway_sockets() {
+        use std::os::unix::net::UnixListener;
+
+        let tmp = TestTempDir::new("fp");
+        let hypr_sig_dir = tmp.path().join("hypr").join("live_sig");
+        fs::create_dir_all(&hypr_sig_dir).unwrap();
+        let hypr_listener = UnixListener::bind(hypr_sig_dir.join(".socket.sock")).unwrap();
+        let sway_sock = tmp.path().join("sway-ipc.1000.999.sock");
+        let _sway_listener = UnixListener::bind(&sway_sock).unwrap();
+
+        let runtime_str = tmp.path().to_string_lossy().into_owned();
+        let no_cmd = MockRunner::new(|_, _| panic!("should not invoke commands"));
+
+        // GNOME and KDE must never pick up Hyprland/Sway sockets
+        for desktop in ["GNOME", "ubuntu:GNOME", "XFCE", "Cinnamon"] {
+            assert_eq!(
+                detect_desktop_backend_with(
+                    |k| match k {
+                        "XDG_CURRENT_DESKTOP" => Some(desktop.to_string()),
+                        "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                        _ => None,
+                    },
+                    &no_cmd
+                ),
+                DesktopBackend::GnomeIbus,
+                "desktop `{desktop}` must stay on GnomeIbus"
+            );
+        }
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_CURRENT_DESKTOP" => Some("KDE".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::Kde
+        );
+
+        // X11 session with empty desktop env must not pick up Wayland compositor sockets
+        let kde_probe_fail = MockRunner::new(|_, _| None);
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_SESSION_TYPE" => Some("x11".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &kde_probe_fail
+            ),
+            DesktopBackend::GnomeIbus
+        );
+
+        // Explicit env vars still take top precedence even over desktop env and live sockets
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "SWAYSOCK" => Some("/explicit/sway.sock".to_string()),
+                    "XDG_CURRENT_DESKTOP" => Some("GNOME".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::Sway
+        );
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "HYPRLAND_INSTANCE_SIGNATURE" => Some("explicit".to_string()),
+                    "SWAYSOCK" => Some("/explicit/sway.sock".to_string()),
+                    "XDG_CURRENT_DESKTOP" => Some("KDE".to_string()),
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::Hyprland
+        );
+
+        // Bare systemd --user Wayland service (unset XDG_CURRENT_DESKTOP / DESKTOP_SESSION)
+        // auto-discovers live Hyprland socket first, then Sway socket when Hyprland isn't live
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::Hyprland
+        );
+        drop(hypr_listener);
+        assert_eq!(
+            detect_desktop_backend_with(
+                |k| match k {
+                    "XDG_RUNTIME_DIR" => Some(runtime_str.clone()),
+                    _ => None,
+                },
+                &no_cmd
+            ),
+            DesktopBackend::Sway
+        );
     }
 }
