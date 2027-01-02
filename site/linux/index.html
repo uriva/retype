@@ -93,7 +93,7 @@
             "name": "How does retype work on Linux Wayland (GNOME, KDE Plasma, Sway, Hyprland) when xdotool fails?",
             "acceptedAnswer": {
               "@type": "Answer",
-              "text": "Wayland isolates application windows so X11 tools like xdotool and xkb-switch cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux evdev (EVIOCGRAB) to uinput pass-through paired with native layout switching on GNOME (IBus), KDE Plasma, Sway, and Hyprland, so it works consistently on both Wayland and X11 without race conditions. On Sway or Hyprland with systemd user services, make sure SWAYSOCK or HYPRLAND_INSTANCE_SIGNATURE is imported into systemd --user."
+              "text": "Wayland isolates application windows so X11 tools like xdotool and xkb-switch cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux evdev (EVIOCGRAB) to uinput pass-through paired with native layout switching on GNOME (IBus), KDE Plasma, Sway, and Hyprland, so it works consistently on both Wayland and X11 without race conditions. Under systemd --user on Sway or Hyprland, retype automatically discovers live IPC sockets in $XDG_RUNTIME_DIR (importing SWAYSOCK or HYPRLAND_INSTANCE_SIGNATURE is only needed for non-standard socket paths)."
             }
           },
           {
@@ -1723,7 +1723,7 @@ cd retype &amp;&amp; ./install.sh</pre>
               </svg>
             </summary>
             <p class="faq-answer">
-              Wayland isolates application windows so X11 tools like <code>xdotool</code> and <code>xkb-switch</code> cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux <code>evdev</code> (<code>EVIOCGRAB</code>) to <code>uinput</code> pass-through paired with native layout switching on GNOME (<code>IBus</code>), KDE Plasma, Sway, and Hyprland, so it works consistently on both Wayland and X11 without race conditions. On Sway or Hyprland with systemd user services, make sure <code>SWAYSOCK</code> or <code>HYPRLAND_INSTANCE_SIGNATURE</code> is imported into <code>systemd --user</code>.
+              Wayland isolates application windows so X11 tools like <code>xdotool</code> and <code>xkb-switch</code> cannot read or replay keystrokes across native Wayland apps. retype operates one layer below the compositor using a single-stream Linux <code>evdev</code> (<code>EVIOCGRAB</code>) to <code>uinput</code> pass-through paired with native layout switching on GNOME (<code>IBus</code>), KDE Plasma, Sway, and Hyprland, so it works consistently on both Wayland and X11 without race conditions. Under <code>systemd --user</code> on Sway or Hyprland, retype automatically discovers live IPC sockets in <code>$XDG_RUNTIME_DIR</code> (importing <code>SWAYSOCK</code> or <code>HYPRLAND_INSTANCE_SIGNATURE</code> is only needed for non-standard socket paths).
             </p>
           </details>
 

@@ -110,7 +110,7 @@ Requires **macOS 12 Monterey or later**.
 - **Debian / Ubuntu `.deb`:** Open **`retype_<version>_amd64.deb`** in Software Center (or run `sudo apt install ./retype_<version>_amd64.deb`) to install `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher.
 - **Fedora / RHEL / Nobara / openSUSE `.rpm`:** Download **`retype-<version>-1.x86_64.rpm`** and install via Software Center, `sudo dnf install ./retype-<version>-1.x86_64.rpm`, or `sudo zypper install ./retype-<version>-1.x86_64.rpm` (installs `/usr/bin/retype`, bundled models in `/usr/share/retype/models`, the udev rule, systemd user service, and Applications launcher).
 - **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` for Arch and other distros.
-- **Wayland compositors:** Native layout detection and switching work out of the box on **GNOME (IBus)**, **KDE Plasma**, **Sway**, and **Hyprland** (plus X11). If you run `retype.service` via `systemd --user` on Sway or Hyprland, make sure your compositor imports `SWAYSOCK` / `HYPRLAND_INSTANCE_SIGNATURE` into `systemd --user` (for example `systemctl --user import-environment SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE`).
+- **Wayland compositors:** Native layout detection and switching work out of the box on **GNOME (IBus)**, **KDE Plasma**, **Sway**, and **Hyprland** (plus X11). Under `systemd --user`, `retype` automatically discovers live Sway and Hyprland IPC sockets in `$XDG_RUNTIME_DIR` (you only need `systemctl --user import-environment SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE` if your compositor uses a non-standard socket location).
 
 ### Nix (Linux and Apple Silicon macOS)
 
