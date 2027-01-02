@@ -2322,6 +2322,92 @@ test("fixWrongLayoutText preserves multi-line whitespace, URLs, emails, handles,
   assert.equal(resRu.changedTokens, 4);
 });
 
+test("EN_TO_HE and HE_TO_EN bracket symmetry ([ <-> ]) matches Israeli SI-1452 and src/keycodes.rs", () => {
+  assert.equal(engine.EN_TO_HE["["], "]");
+  assert.equal(engine.EN_TO_HE["]"], "[");
+  assert.equal(engine.HE_TO_EN["]"], "[");
+  assert.equal(engine.HE_TO_EN["["], "]");
+
+  assert.equal(engine.mapEnToHe("[]"), "][");
+  assert.equal(engine.mapHeToEn("]["), "[]");
+  assert.equal(engine.mapHeToEn(engine.mapEnToHe("a[b]c")), "a[b]c");
+  assert.equal(engine.mapEnToHe(engine.mapHeToEn("ש]נ[ב")), "ש]נ[ב");
+
+  // Internal bracket round-trip and inverted outer brackets typed on Hebrew layout
+  assert.equal(engine.fixWrongLayoutText("akuo[guko", { mode: "en-to-he" }).output, "שלום]עולם");
+  assert.equal(engine.fixWrongLayoutText("שלום]עולם", { mode: "he-to-en" }).output, "akuo[guko");
+  assert.equal(engine.fixWrongLayoutText("]יקךךם ׳םרךג[", { mode: "he-to-en" }).output, "[hello world]");
+  assert.equal(engine.fixWrongLayoutText("]יקךךם ׳םרךג[", { mode: "auto" }).output, "[hello world]");
+  assert.equal(engine.fixWrongLayoutText("[akuo guko]", { mode: "auto" }).output, "[שלום עולם]");
+});
+
+test("fixWrongLayoutText auto mode converts mixed-language / partial wrong-layout text cleanly", () => {
+  const mixedCases = [
+    ["I typed akuo guko today", "I typed שלום עולם today", "en-to-he", 2],
+    ["sorry ghbdtn vbh", "sorry привет мир", "en-to-ru", 2],
+    ["תראה את ה יקךךם", "תראה את ה hello", "he-to-en", 1],
+    ["תראה את ה יקךךם world", "תראה את ה hello world", "he-to-en", 1],
+    ["hello akuo guko", "hello שלום עולם", "en-to-he", 2],
+    ["React akuo guko", "React שלום עולם", "en-to-he", 2],
+    ["שלום יקךךם ׳םרךג", "שלום hello world", "he-to-en", 2],
+    ["привет руддщ цщкдв", "привет hello world", "ru-to-en", 2],
+    ["שלום, יקךךם ים׳ שרק טםו?", "שלום, hello how are you?", "he-to-en", 4],
+    ["sorry ghbdtn b gjrf", "sorry привет и пока", "en-to-ru", 3],
+    ["Hello world!\nakuo guko", "Hello world!\nשלום עולם", "en-to-he", 2],
+    ["I said akuo guko and then ghbdtn vbh", "I said שלום עולם and then привет мир", "mixed", 4],
+    ["send to user@example.com akuo guko", "send to user@example.com שלום עולם", "en-to-he", 2],
+    ["akuo", "שלום", "en-to-he", 1],
+    ["ghbdtn", "привет", "en-to-ru", 1],
+    ["יקךךם", "hello", "he-to-en", 1],
+    ["руддщ", "hello", "ru-to-en", 1],
+  ];
+
+  for (const [input, expectedOutput, expectedDir, expectedChanged] of mixedCases) {
+    const res = engine.fixWrongLayoutText(input, { mode: "auto" });
+    assert.equal(res.output, expectedOutput, `Mixed input: ${JSON.stringify(input)}`);
+    assert.equal(res.detectedDirection, expectedDir, `Direction for: ${JSON.stringify(input)}`);
+    assert.equal(res.changedTokens, expectedChanged, `Changed count for: ${JSON.stringify(input)}`);
+    assert.equal(res.mode, "auto");
+  }
+});
+
+test("fixWrongLayoutText auto mode keeps normal EN/HE/RU, bilingual text, code, URLs, emails, and ambiguous slang 100% untouched", () => {
+  const zeroFpCases = [
+    "Hello world, how are you doing today?",
+    "I heard a loud bang today",
+    "my neck hurts after coding",
+    "they carry guns in the movie",
+    "React vs Vue",
+    "Docker vs Podman",
+    "I think tbh it works great",
+    "tbh",
+    "vs",
+    "bang",
+    "guns",
+    "neck",
+    "שלום, מה קורה היום בתל אביב?",
+    "אני אוהב בשר כשר",
+    "בשר",
+    "Привет, завтра встреча в офисе в 10:00",
+    "привет ща приду",
+    "ща",
+    "I live in תל אביב",
+    "Привет, how are you?",
+    "Привет world",
+    "const foo = bar[0];",
+    "let x = arr[i] + obj.prop;",
+    "API HTTP JSON SQL CSS HTML CLI",
+    "check https://retype.uriv.me or email test@example.com",
+  ];
+
+  for (const sample of zeroFpCases) {
+    const res = engine.fixWrongLayoutText(sample, { mode: "auto" });
+    assert.equal(res.output, sample, `Unexpected change for: ${JSON.stringify(sample)}`);
+    assert.equal(res.detectedDirection, "none", `Expected none direction for: ${JSON.stringify(sample)}`);
+    assert.equal(res.changedTokens, 0, `Expected 0 changes for: ${JSON.stringify(sample)}`);
+  }
+});
+
 test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO, JSON-LD, and live interactive wiring", () => {
   const fixPages = [
     {
@@ -2337,6 +2423,7 @@ test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO
       sampleInputLtr: "יקךךם ׳םרךג",
       sampleOutputLtr: "hello world",
       copiedLabel: "Copied!",
+      mixedLabel: "Mixed layouts",
     },
     {
       relPath: "site/he/fix/index.html",
@@ -2351,6 +2438,7 @@ test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO
       sampleInputLtr: "יקךךם ׳םרךג",
       sampleOutputLtr: "hello world",
       copiedLabel: "הועתק!",
+      mixedLabel: "שפות מעורבות",
     },
     {
       relPath: "site/ru/fix/index.html",
@@ -2365,6 +2453,7 @@ test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO
       sampleInputLtr: "руддщ цщкдв",
       sampleOutputLtr: "hello world",
       copiedLabel: "Скопировано!",
+      mixedLabel: "Смешанные раскладки",
     },
   ];
 
@@ -2498,6 +2587,7 @@ test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO
     vm.runInNewContext(inlineScripts[1][1], sandbox);
     const inputEl = getEl("fix-input");
     const outputEl = getEl("fix-output");
+    const statusEl = getEl("status-badge");
     const copyBtn = getEl("copy-output-btn");
     const copyLabel = getEl("copy-output-label");
     const clearBtn = getEl("clear-btn");
@@ -2518,6 +2608,16 @@ test("online layout fixer pages (/fix/, /he/fix/, /ru/fix/) have valid HTML, SEO
     inputEl.emit("input");
     assert.equal(outputEl.value, spec.sampleOutputLtr);
     assert.equal(outputEl.attrs.dir, "ltr");
+
+    // Mixed multi-direction text renders localized mixed-layout status badge without raw undefined
+    inputEl.value = "I said akuo guko and then ghbdtn vbh";
+    inputEl.emit("input");
+    assert.equal(outputEl.value, "I said שלום עולם and then привет мир");
+    assert.ok(
+      statusEl.textContent.includes(spec.mixedLabel) && !statusEl.textContent.includes("undefined"),
+      `${spec.relPath}: unexpected mixed status badge "${statusEl.textContent}"`
+    );
+    assert.ok(statusEl.classList.contains("active-fix"), `${spec.relPath}: mixed status badge should have active-fix`);
 
     // Clear button resets input & output
     clearBtn.emit("click");

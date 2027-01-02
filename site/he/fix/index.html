@@ -1299,6 +1299,7 @@
           "he-to-en": "עברית → EN",
           "en-to-ru": "EN → Русский",
           "ru-to-en": "Русский → EN",
+          mixed: "שפות מעורבות",
         };
 
         var currentMode = "auto";
@@ -1345,10 +1346,11 @@
           if (copyBtn) copyBtn.disabled = res.output.length === 0;
 
           if (statusEl) {
-            if (res.changedTokens > 0 && DIR_LABELS[res.detectedDirection]) {
+            if (res.changedTokens > 0) {
               var wordWord = res.changedTokens === 1 ? "מילה תוקנה" : "מילים תוקנו";
+              var dirLabel = DIR_LABELS[res.detectedDirection] || DIR_LABELS.mixed;
               statusEl.textContent =
-                DIR_LABELS[res.detectedDirection] +
+                dirLabel +
                 " · " +
                 res.changedTokens +
                 " " +
