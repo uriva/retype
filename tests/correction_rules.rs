@@ -3,14 +3,23 @@ use retype::detector::LanguageDetector;
 use retype::keycodes::{string_to_keystrokes, Layout};
 use retype::typo_model::is_valid_morph_form;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
-fn detector() -> LanguageDetector {
-    LanguageDetector::load(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("models"),
-        2,
-        ["sotry".to_owned()].into_iter().collect(),
-    )
-    .unwrap()
+fn detector() -> MutexGuard<'static, LanguageDetector> {
+    static DETECTOR: OnceLock<Mutex<LanguageDetector>> = OnceLock::new();
+    DETECTOR
+        .get_or_init(|| {
+            Mutex::new(
+                LanguageDetector::load(
+                    &Path::new(env!("CARGO_MANIFEST_DIR")).join("models"),
+                    2,
+                    ["sotry".to_owned()].into_iter().collect(),
+                )
+                .unwrap(),
+            )
+        })
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 #[test]
@@ -1125,6 +1134,8 @@ fn standalone_two_char_bos_prior_catches_fi_and_guards_context_and_fps() {
             "false positive IL->US switch on {safe_il:?}"
         );
     }
+
+    drop(det);
 
     // Ignore-list safety
     let det_ign = LanguageDetector::load(
