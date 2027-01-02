@@ -2023,7 +2023,7 @@ fn suggest_minor_typo_inner(
         }
     }
 
-    // US len == 5 OOV swap medium-frequency tier (`toekn`->`token`; protects `qutoa` via z>=3.6 & dlm>=0.85)
+    // US len == 5 OOV swap medium-frequency tier (`toekn`->`token`, `cahts`->`chats`; protects `qutoa` via dlm>=0.85)
     if layout == Layout::Us && cur_z == 0.0 && clen == 5 && !is_morph && !cands_swap.is_empty() {
         let cur_lm = *cur_lm_cache.get_or_insert_with(|| lm.mean_log_prob(&lower));
         if cur_lm <= -3.00 {
@@ -2034,7 +2034,7 @@ fn suggest_minor_typo_inner(
                 &mut cur_lm_cache,
                 wf,
                 lm,
-                3.6,
+                3.2,
                 1.0,
                 2.6,
                 0.85,
