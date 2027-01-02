@@ -2,6 +2,7 @@
 
 use rustc_hash::FxHashSet;
 use std::path::PathBuf;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use retype::context_lm::ContextGRULM;
 use retype::detector::LanguageDetector;
@@ -12,6 +13,16 @@ use retype::wordfreq::WordFreqTable;
 
 fn models_dir() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("models")
+}
+
+fn detector() -> MutexGuard<'static, LanguageDetector> {
+    static DETECTOR: OnceLock<Mutex<LanguageDetector>> = OnceLock::new();
+    DETECTOR
+        .get_or_init(|| {
+            Mutex::new(LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap())
+        })
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 #[test]
@@ -74,7 +85,7 @@ fn context_gru_lm_matches_python_reference() {
 
 #[test]
 fn detector_handles_layout_switches_typos_and_code() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     let layouts = [Layout::Us, Layout::Il];
 
     // US -> IL layout switch
@@ -135,7 +146,7 @@ fn golden_detector_parity_report() {
     let path = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/golden_cases.json");
     let raw = std::fs::read_to_string(&path).unwrap();
     let cases: Vec<Case> = serde_json::from_str(&raw).unwrap();
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     let layouts = [Layout::Us, Layout::Il];
 
     let mut exact = 0usize;
@@ -179,7 +190,7 @@ fn golden_detector_parity_report() {
 
 #[test]
 fn context_lookahead_replaces_prev_returns_both_words_once() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     let prev_ctx: Vec<String> = ["where"].iter().map(|s| s.to_string()).collect();
     let k_ware = string_to_keystrokes("ware", Layout::Us).unwrap();
     let k_you = string_to_keystrokes("you", Layout::Us).unwrap();
@@ -192,7 +203,7 @@ fn context_lookahead_replaces_prev_returns_both_words_once() {
 
 #[test]
 fn silent_e_ing_orthographic_fixes_and_guards() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     for (bad, good) in [
         ("updateing", "updating"),
         ("makeing", "making"),
@@ -216,7 +227,7 @@ fn silent_e_ing_orthographic_fixes_and_guards() {
 
 #[test]
 fn space_shift_fixes_o_nthe_and_roundtrips_space_keystrokes() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     let k1 = string_to_keystrokes("o", Layout::Us).unwrap();
     let k2 = string_to_keystrokes("nthe", Layout::Us).unwrap();
     let prev: Vec<String> = ["also", "ptal"].iter().map(|s| s.to_string()).collect();
@@ -235,7 +246,7 @@ fn space_shift_fixes_o_nthe_and_roundtrips_space_keystrokes() {
 
 #[test]
 fn fixes_dialy_and_contextual_slve() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     let k_dialy = string_to_keystrokes("dialy", Layout::Us).unwrap();
     let td_d = det
         .suggest_minor_typo(&k_dialy, Layout::Us, &["running".into()])
@@ -254,7 +265,7 @@ fn fixes_dialy_and_contextual_slve() {
 
 #[test]
 fn guards_bets_and_fixes_blocerk_offten_yhou() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
 
     // #156 FP guard: common real word `bets,` must not be rewritten to `best,`
     let k_bets = string_to_keystrokes("bets,", Layout::Us).unwrap();
@@ -321,7 +332,7 @@ fn guards_bets_and_fixes_blocerk_offten_yhou() {
 
 #[test]
 fn fixes_webnoise_ctx_and_contraction_adj_sub_safely() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
 
     // Positive regressions from reports #191, #204, #207
     for (prev, typed, expected) in [
@@ -410,7 +421,7 @@ fn standalone_spelling_list_respects_case_and_ignored_words() {
 
 #[test]
 fn guards_ues_and_meidval_and_fixes_contractions_and_long_oov() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
 
     // #230: 3-char swap with strong adjacent-key substitution rival (`ues` = `use` vs `yes`)
     let k_ues = string_to_keystrokes("ues", Layout::Us).unwrap();
@@ -504,7 +515,7 @@ fn guards_ues_and_meidval_and_fixes_contractions_and_long_oov() {
 
 #[test]
 fn fixes_hebrew_switch_guards_morph_swaps_and_rot3_over_spurious_split() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     let layouts = [Layout::Us, Layout::Il];
 
     // #317: IL->US must not switch Hebrew typos to weak `;`-terminated or rare 3-char targets
@@ -583,7 +594,7 @@ fn fixes_hebrew_switch_guards_morph_swaps_and_rot3_over_spurious_split() {
 
 #[test]
 fn fixes_reports_334_to_388_with_zero_fp_guards() {
-    let det = LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap();
+    let det = detector();
     let layouts = [Layout::Us, Layout::Il];
 
     // #370 & #388: 3-char US typos/prefixes mid-English sentence must never flip to Hebrew

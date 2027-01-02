@@ -429,17 +429,15 @@ pub struct RetypeDaemon {
     update_checker_started: bool,
 }
 
+#[cfg(not(test))]
 impl Drop for RetypeDaemon {
     fn drop(&mut self) {
-        #[cfg(not(test))]
-        {
-            if self.switch_count == 0 {
-                return;
-            }
-            if let Ok(state) = self.usage_state.lock() {
-                if let Err(err) = state.save(None) {
-                    eprintln!("[WARN] Could not save usage state: {err}");
-                }
+        if self.switch_count == 0 {
+            return;
+        }
+        if let Ok(state) = self.usage_state.lock() {
+            if let Err(err) = state.save(None) {
+                eprintln!("[WARN] Could not save usage state: {err}");
             }
         }
     }
@@ -450,11 +448,15 @@ impl RetypeDaemon {
         let mdir = models_dir();
         let ignore = load_ignore_words();
         let detector = LanguageDetector::load(&mdir, config.min_word_length, ignore)?;
+        Ok(Self::with_detector(config, detector))
+    }
+
+    fn with_detector(config: Config, detector: LanguageDetector) -> Self {
         let enabled_layouts = resolve_effective_layouts(&config, &[], detector.has_ru());
         let enabled = config.enabled;
         let check_updates_enabled = Arc::new(AtomicBool::new(config.check_updates));
         let usage_state = Arc::new(Mutex::new(UsageState::load(None)));
-        Ok(Self {
+        Self {
             config,
             detector,
             enabled,
@@ -507,7 +509,7 @@ impl RetypeDaemon {
             usage_state,
             check_updates_enabled,
             update_checker_started: false,
-        })
+        }
     }
 
     fn clear_word(&mut self) {
@@ -2851,12 +2853,79 @@ mod tests {
         }
     }
 
-    fn make_test_daemon() -> RetypeDaemon {
+    thread_local! {
+        static THREAD_HOLDS_DETECTOR: std::cell::Cell<bool> =
+            const { std::cell::Cell::new(false) };
+    }
+
+    struct PooledDaemon {
+        daemon: Option<RetypeDaemon>,
+        slot: Option<std::sync::MutexGuard<'static, Option<LanguageDetector>>>,
+    }
+
+    impl PooledDaemon {
+        fn with_config(cfg: Config) -> Self {
+            static SHARED_DETECTOR: std::sync::OnceLock<Mutex<Option<LanguageDetector>>> =
+                std::sync::OnceLock::new();
+
+            if THREAD_HOLDS_DETECTOR.get() {
+                return Self {
+                    daemon: Some(RetypeDaemon::new(cfg).unwrap()),
+                    slot: None,
+                };
+            }
+
+            let mut slot = SHARED_DETECTOR
+                .get_or_init(|| Mutex::new(None))
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let mut detector = slot.take().unwrap_or_else(|| {
+                LanguageDetector::load(&models_dir(), cfg.min_word_length, FxHashSet::default())
+                    .unwrap()
+            });
+            detector.min_word_length = cfg.min_word_length.max(2);
+            detector.ignore_words = load_ignore_words();
+            let daemon = RetypeDaemon::with_detector(cfg, detector);
+            THREAD_HOLDS_DETECTOR.set(true);
+            Self {
+                daemon: Some(daemon),
+                slot: Some(slot),
+            }
+        }
+    }
+
+    impl std::ops::Deref for PooledDaemon {
+        type Target = RetypeDaemon;
+        fn deref(&self) -> &Self::Target {
+            self.daemon.as_ref().unwrap()
+        }
+    }
+
+    impl std::ops::DerefMut for PooledDaemon {
+        fn deref_mut(&mut self) -> &mut Self::Target {
+            self.daemon.as_mut().unwrap()
+        }
+    }
+
+    impl Drop for PooledDaemon {
+        fn drop(&mut self) {
+            if let (Some(mut slot), Some(daemon)) = (self.slot.take(), self.daemon.take()) {
+                *slot = Some(daemon.detector);
+                THREAD_HOLDS_DETECTOR.set(false);
+            }
+        }
+    }
+
+    fn make_test_daemon_with(cfg: Config) -> PooledDaemon {
+        PooledDaemon::with_config(cfg)
+    }
+
+    fn make_test_daemon() -> PooledDaemon {
         let mut cfg = Config::default();
         cfg.pre_delete_settle_ms = 0.0;
         cfg.key_delay_ms = 0.0;
         cfg.idle_correction_ms = 500;
-        RetypeDaemon::new(cfg).unwrap()
+        make_test_daemon_with(cfg)
     }
 
     fn type_text(daemon: &mut RetypeDaemon, backend: &mut MockBackend, text: &str) {
@@ -2982,23 +3051,27 @@ mod tests {
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "do not explain hwo ");
         assert_eq!(backend.screen, "do not explain how ");
+        drop(daemon);
 
         // Without context, ambiguous `hwo` stays untouched (zero FP)
         let mut daemon2 = make_test_daemon();
         let mut backend2 = MockBackend::new(Layout::Us);
         type_text(&mut daemon2, &mut backend2, "hwo ");
         assert_eq!(backend2.screen, "hwo ");
+        drop(daemon2);
 
         // Ambiguous `onw` (`now` vs `own`) disambiguates cleanly by context
         let mut daemon3 = make_test_daemon();
         let mut backend3 = MockBackend::new(Layout::Us);
         type_text(&mut daemon3, &mut backend3, "on my onw ");
         assert_eq!(backend3.screen, "on my own ");
+        drop(daemon3);
 
         let mut daemon4 = make_test_daemon();
         let mut backend4 = MockBackend::new(Layout::Us);
         type_text(&mut daemon4, &mut backend4, "right onw ");
         assert_eq!(backend4.screen, "right now ");
+        drop(daemon4);
 
         // Unambiguous 3-char swap still works standalone
         let mut daemon5 = make_test_daemon();
@@ -3014,6 +3087,7 @@ mod tests {
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "a reasoan ");
         assert_eq!(backend.screen, "a reason ");
+        drop(daemon);
 
         // Negative safety: real 7-char OOV dictionary words must stay untouched
         for word in ["moistly ", "slummer "] {
@@ -3038,6 +3112,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "after ");
         assert_eq!(backend.layout, Layout::Us);
         assert_eq!(backend.screen, "after ");
+        drop(daemon);
 
         // Negative safety: poisoned buffer still blocks minor typo correction on suffix edits
         let mut daemon2 = make_test_daemon();
@@ -3211,12 +3286,12 @@ mod tests {
         }
     }
 
-    struct TestDaemon(RetypeDaemon);
+    struct TestDaemon(PooledDaemon);
 
     impl TestDaemon {
         fn new(mid_word_switch: bool) -> Self {
             let config = Config { mid_word_switch, idle_correction_ms: 1, ..Config::default() };
-            let mut daemon = RetypeDaemon::new(config).unwrap();
+            let mut daemon = make_test_daemon_with(config);
             daemon.detector.ignore_words.clear();
             Self(daemon)
         }
@@ -3289,6 +3364,7 @@ mod tests {
         daemon.run(&mut app);
         assert_eq!((app.text.as_str(), app.batches), ("the ca", 1));
         assert_eq!(daemon.word(), "ca");
+        drop(daemon);
 
         // Same across a layout switch: they come back in the new layout.
         let (mut daemon, mut app) = (TestDaemon::new(false), FakeBackend::new(PASSIVE));
@@ -3335,6 +3411,7 @@ mod tests {
                 app.press(typed);
                 daemon.run(&mut app);
                 assert_eq!(app.text, fixed, "mid_word_switch={mid_word_switch} typed={typed:?}");
+                drop(daemon);
 
                 // Enter got there first (say the hold ran out): the text may already be sent.
                 let (mut daemon, mut app) =
@@ -3343,6 +3420,7 @@ mod tests {
                 app.press(typed);
                 daemon.run(&mut app);
                 assert_eq!((app.text.as_str(), app.batches), (typed, 0));
+                drop(daemon);
 
                 let (mut daemon, mut app) = (TestDaemon::new(mid_word_switch), FakeBackend::new(false));
                 app.press(typed);
@@ -3366,6 +3444,7 @@ mod tests {
         thread::sleep(Duration::from_millis(5));
         daemon.0.try_idle_correction(&mut app);
         assert_eq!((app.text.as_str(), app.batches, app.holding), ("שלום", 1, false));
+        drop(daemon);
 
         let (mut daemon, mut app) = (TestDaemon::new(false), FakeBackend::new(PASSIVE));
         app.press("definately");
@@ -3373,6 +3452,7 @@ mod tests {
         thread::sleep(Duration::from_millis(5));
         daemon.0.try_idle_correction(&mut app);
         assert_eq!((app.text.as_str(), app.batches, app.holding), ("definitely", 1, false));
+        drop(daemon);
 
         let (mut daemon, mut app) = (TestDaemon::new(false), FakeBackend::new(PASSIVE));
         app.press("/");
@@ -3465,7 +3545,7 @@ mod tests {
             layout_switching: false,
             ..Config::default()
         };
-        let mut daemon = RetypeDaemon::new(config).unwrap();
+        let mut daemon = make_test_daemon_with(config);
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "akuo teh ");
         assert_eq!(backend.screen, "akuo the ");
@@ -3478,7 +3558,7 @@ mod tests {
         cfg.pre_delete_settle_ms = 0.0;
         cfg.key_delay_ms = 0.0;
         cfg.mid_word_switch = false;
-        let mut daemon = RetypeDaemon::new(cfg).unwrap();
+        let mut daemon = make_test_daemon_with(cfg);
         let mut backend = MockBackend::new(Layout::Il);
         // Report #317: physical keys for `בכל זאת, אךף כל זןה ` in IL layout
         // must stay Hebrew and never flip to `tl;` or `ziv`.
@@ -3503,6 +3583,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "to t,v ");
         assert_eq!(backend.layout, Layout::Il);
         assert_eq!(backend.screen, "אם אתה ");
+        drop(daemon);
 
         // #355: `jtu,h fcr ` -> `אחותי כבר `
         let mut daemon = make_test_daemon();
@@ -3510,6 +3591,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "jtu,h fcr ");
         assert_eq!(backend.layout, Layout::Il);
         assert_eq!(backend.screen, "אחותי כבר ");
+        drop(daemon);
 
         // #385: `גם 'ישא` (mid-word switch on `what`) -> `do what`
         let mut daemon = make_test_daemon();
@@ -3517,6 +3599,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "do what");
         assert_eq!(backend.layout, Layout::Us);
         assert_eq!(backend.screen, "do what");
+        drop(daemon);
 
         // #387: `טאםו בשמ ` (`ytou can`) -> `you can ` (even with length change 4->3)
         let mut daemon = make_test_daemon();
@@ -3524,6 +3607,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "ytou can ");
         assert_eq!(backend.layout, Layout::Us);
         assert_eq!(backend.screen, "you can ");
+        drop(daemon);
 
         // Bilingual code-switch safety: `אני עובד עם github ` keeps `עם` in Hebrew
         let mut daemon = make_test_daemon();
@@ -3552,7 +3636,8 @@ mod tests {
         cfg.pre_delete_settle_ms = 0.0;
         cfg.key_delay_ms = 0.0;
         cfg.idle_correction_ms = 1;
-        let mut daemon = RetypeDaemon::new(cfg).unwrap();
+        drop(daemon);
+        let mut daemon = make_test_daemon_with(cfg);
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "improve knowledge cvo");
         thread::sleep(Duration::from_millis(5));
@@ -3617,7 +3702,7 @@ mod tests {
             idle_correction_ms: 500,
             ..Config::default()
         };
-        let mut daemon = RetypeDaemon::new(cfg).unwrap();
+        let mut daemon = make_test_daemon_with(cfg);
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "akuo");
         daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));
@@ -3672,6 +3757,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "xccv");
         assert_eq!(backend.layout, Layout::Il);
         assert!(backend.screen.ends_with("סבבה"), "got {:?}", backend.screen);
+        drop(daemon);
 
         // Report #397: stray `e` presses separated by long pauses before `hi ` must stay English `hi `.
         let mut daemon = make_test_daemon();
@@ -3692,7 +3778,7 @@ mod tests {
         cfg.pre_delete_settle_ms = 0.0;
         cfg.key_delay_ms = 0.0;
         cfg.idle_correction_ms = 1;
-        let mut daemon = RetypeDaemon::new(cfg).unwrap();
+        let mut daemon = make_test_daemon_with(cfg);
         let mut backend = MockBackend::new(Layout::Us);
         type_text(&mut daemon, &mut backend, "syria ngovernment");
         daemon.last_key_at = Some(Instant::now() - Duration::from_secs(1));
@@ -3944,6 +4030,7 @@ mod tests {
         // 4 chars ("akuo") + 1 pending space = 5 backspaces.
         assert_eq!(mac.backspace_counts, vec![5]);
         assert!(!mac.hook.is_holding(Instant::now()));
+        drop(daemon);
 
         // Case 2: " nv" all typed during layout switch (nothing pending before begin_hold).
         let mut daemon2 = TestDaemon::new(true);
@@ -3967,6 +4054,7 @@ mod tests {
         mac.drain_daemon(&mut daemon.0);
         assert_eq!(mac.screen, "the ");
         assert_eq!(mac.backspace_counts, vec![4]);
+        drop(daemon);
 
         // Space-triggered layout switch (mid_word_switch=false): `akuo ` -> `שלום ` (5 backspaces).
         let mut daemon2 = TestDaemon::new(false);
@@ -3976,6 +4064,7 @@ mod tests {
         assert_eq!(mac2.layout, Layout::Il);
         assert_eq!(mac2.screen, "שלום ");
         assert_eq!(mac2.backspace_counts, vec![5]);
+        drop(daemon2);
 
         // Enter-triggered typo fix: `teh\n` -> `the\n` (Enter arrives ONLY after fix).
         let mut daemon3 = TestDaemon::new(true);
@@ -3985,6 +4074,7 @@ mod tests {
         assert_eq!(mac3.screen, "the\n");
         assert_eq!(mac3.screen_before_enter, vec!["the"]);
         assert_eq!(mac3.backspace_counts, vec![3]);
+        drop(daemon3);
 
         // Enter-triggered layout switch: `akuo\n` -> `שלום\n`.
         let mut daemon4 = TestDaemon::new(false);
@@ -3995,6 +4085,7 @@ mod tests {
         assert_eq!(mac4.screen, "שלום\n");
         assert_eq!(mac4.screen_before_enter, vec!["שלום"]);
         assert_eq!(mac4.backspace_counts, vec![4]);
+        drop(daemon4);
 
         // Valid word + Enter passes through cleanly without edits.
         let mut daemon5 = TestDaemon::new(true);
@@ -4306,6 +4397,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "can we ");
         assert_eq!(backend.layout, Layout::Us);
         assert_eq!(backend.screen, "can we ");
+        drop(daemon);
 
         // Negative safety: mid-line extra Backspace into an earlier word MUST still poison
         // so suffix edits like `helloteh ` are never false-corrected.
@@ -4319,6 +4411,7 @@ mod tests {
         assert!(daemon2.buf_poisoned, "mid-line extra BS must re-poison");
         type_text(&mut daemon2, &mut backend2, "teh ");
         assert_eq!(backend2.screen, "helloteh ");
+        drop(daemon2);
 
         // Negative safety: after arrow navigation (unknown cursor position), extra Backspace
         // after erasing a word MUST still poison.
@@ -4333,6 +4426,7 @@ mod tests {
             daemon3.handle_event(KeyEvent::untimed(KEY_BACKSPACE, 0), &mut backend3);
         }
         assert!(daemon3.buf_poisoned, "extra BS after arrow reset must re-poison");
+        drop(daemon3);
 
         // Ctrl+A followed by repeated Backspaces on the now-empty field stays unpoisoned.
         let mut daemon4 = make_test_daemon();
@@ -4357,6 +4451,7 @@ mod tests {
         type_text(&mut daemon, &mut backend, "caht ");
         assert_eq!(backend.layout, Layout::Us);
         assert!(!backend.screen.contains("בשיא"), "got {:?}", backend.screen);
+        drop(daemon);
 
         // Standalone `caht` defers layout switch and fixes cleanly to `chat`.
         let mut daemon2 = make_test_daemon();
@@ -4837,7 +4932,7 @@ mod tests {
             cfg.pre_delete_settle_ms = 0.0;
             cfg.key_delay_ms = 0.0;
             cfg.idle_correction_ms = 1;
-            let mut daemon = RetypeDaemon::new(cfg).unwrap();
+            let mut daemon = make_test_daemon_with(cfg);
             let mut backend = MockBackend::new(Layout::Us);
             type_text(&mut daemon, &mut backend, "fi");
             daemon.last_key_at = Some(Instant::now() - Duration::from_secs(2));

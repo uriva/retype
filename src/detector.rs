@@ -47,6 +47,11 @@ pub struct LanguageDetector {
     pub ignore_words: FxHashSet<String>,
 }
 
+const _: fn() = || {
+    fn assert_send<T: Send>() {}
+    assert_send::<LanguageDetector>();
+};
+
 fn is_url_or_code_token(s: &str) -> bool {
     if s.contains("://")
         || s.contains('@')

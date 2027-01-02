@@ -6,17 +6,26 @@
 
 use rustc_hash::FxHashSet;
 use std::path::Path;
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 use retype::detector::LanguageDetector;
 use retype::keycodes::{string_to_keystrokes, Layout};
 
-fn detector() -> LanguageDetector {
-    LanguageDetector::load(
-        &Path::new(env!("CARGO_MANIFEST_DIR")).join("models"),
-        2,
-        FxHashSet::default(),
-    )
-    .unwrap()
+fn detector() -> MutexGuard<'static, LanguageDetector> {
+    static DETECTOR: OnceLock<Mutex<LanguageDetector>> = OnceLock::new();
+    DETECTOR
+        .get_or_init(|| {
+            Mutex::new(
+                LanguageDetector::load(
+                    &Path::new(env!("CARGO_MANIFEST_DIR")).join("models"),
+                    2,
+                    FxHashSet::default(),
+                )
+                .unwrap(),
+            )
+        })
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 fn assert_zero_fp_tokens(det: &LanguageDetector, category: &str, tokens: &[&str]) {

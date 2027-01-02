@@ -4,13 +4,20 @@ use retype::detector::LanguageDetector;
 use retype::keycodes::{render_keystrokes, string_to_keystrokes, Layout};
 use rustc_hash::FxHashSet;
 use std::path::{Path, PathBuf};
+use std::sync::{Mutex, MutexGuard, OnceLock};
 
 fn models_dir() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("models")
 }
 
-fn detector() -> LanguageDetector {
-    LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap()
+fn detector() -> MutexGuard<'static, LanguageDetector> {
+    static DETECTOR: OnceLock<Mutex<LanguageDetector>> = OnceLock::new();
+    DETECTOR
+        .get_or_init(|| {
+            Mutex::new(LanguageDetector::load(&models_dir(), 2, FxHashSet::default()).unwrap())
+        })
+        .lock()
+        .unwrap_or_else(|e| e.into_inner())
 }
 
 #[test]

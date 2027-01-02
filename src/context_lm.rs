@@ -10,7 +10,7 @@ use rustc_hash::FxHashMap;
 use std::cell::RefCell;
 use std::io;
 use std::path::Path;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use crate::npy::load_npz;
 
@@ -259,7 +259,7 @@ pub struct ContextGRULM {
     ln_b: Vec<f32>,
     head_b: Vec<f32>,
     scratch: RefCell<GruScratch>,
-    prefix_cache: RefCell<FxHashMap<Vec<usize>, Rc<CachedPrefix>>>,
+    prefix_cache: RefCell<FxHashMap<Vec<usize>, Arc<CachedPrefix>>>,
 }
 
 impl ContextGRULM {
@@ -359,7 +359,7 @@ impl ContextGRULM {
         max_l + sum_exp.ln()
     }
 
-    fn get_or_compute_prefix(&self, prev_words: &[String]) -> Rc<CachedPrefix> {
+    fn get_or_compute_prefix(&self, prev_words: &[String]) -> Arc<CachedPrefix> {
         let norm_prev: Vec<String> = prev_words
             .iter()
             .map(|w| normalize_text_for_lm(w, self.lang))
@@ -370,7 +370,7 @@ impl ContextGRULM {
         prefix_ids.extend(self.bpe.encode_words(&norm_prev[start..]));
 
         if let Some(hit) = self.prefix_cache.borrow().get(&prefix_ids) {
-            return Rc::clone(hit);
+            return Arc::clone(hit);
         }
 
         let mut sc = self.scratch.borrow_mut();
@@ -384,7 +384,7 @@ impl ContextGRULM {
         for v in 0..self.vocab_size {
             first_lp[v] = sc.logits[v] - log_z;
         }
-        let entry = Rc::new(CachedPrefix {
+        let entry = Arc::new(CachedPrefix {
             h1: sc.h1.clone(),
             h2: sc.h2.clone(),
             first_lp,
@@ -395,7 +395,7 @@ impl ContextGRULM {
         if cache.len() >= PREFIX_CACHE_CAP {
             cache.clear();
         }
-        cache.insert(prefix_ids, Rc::clone(&entry));
+        cache.insert(prefix_ids, Arc::clone(&entry));
         entry
     }
 
