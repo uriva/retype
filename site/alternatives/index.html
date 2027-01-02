@@ -2264,9 +2264,12 @@
               ],
             },
           ],
-          quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
+          quickCmds: [
+            { cmd: "curl -fsSL https://retype.uriv.me/install.sh | sh", label: "Install via install.sh" },
+            { cmd: "nix run github:uriva/retype -- run", label: "Run via Nix flake" },
+          ],
           firstOpenHtml:
-            'Double-click the <code>.deb</code> on Ubuntu / Debian, or run the one-line command on any Linux distro. Installs the native binary, udev rule, and systemd user service and starts <code>retype</code> immediately (Wayland on GNOME, KDE Plasma, Sway, Hyprland &amp; X11). <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Linux guide</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.',
+            'Double-click the <code>.deb</code> on Ubuntu / Debian, or run the one-line command on any Linux distro. Installs the native binary, udev rule, and systemd user service and starts <code>retype</code> immediately (Wayland on GNOME, KDE Plasma, Sway, Hyprland &amp; X11). <a href="/linux/" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Linux guide</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a> &middot; <a href="https://github.com/uriva/retype/blob/main/docs/nix.md" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Nix guide</a>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",
           note: "Native Rust binary (evdev + uinput, GNOME/KDE/Sway/Hyprland & X11). Installs systemd user service and udev rule, no logout needed.",
         },

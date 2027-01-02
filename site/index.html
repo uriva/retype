@@ -2677,9 +2677,12 @@
               ],
             },
           ],
-          quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
+          quickCmds: [
+            { cmd: "curl -fsSL https://retype.uriv.me/install.sh | sh", label: "Install via install.sh" },
+            { cmd: "nix run github:uriva/retype -- run", label: "Run via Nix flake" },
+          ],
           firstOpenHtml:
-            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) &amp; X11, starts via systemd. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>',
+            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) &amp; X11, starts via systemd. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect script</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a> &middot; <a href="https://github.com/uriva/retype/blob/main/docs/nix.md" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Nix guide</a>',
           verifyHtml:
             'Test offline: <code>retype test "definately wroks teh akuo"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",

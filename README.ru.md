@@ -57,6 +57,15 @@ Retype следит за набором локально на вашем ком�
 - **macOS:** Установите через Homebrew (`brew tap uriva/retype https://github.com/uriva/retype && brew install --cask retype`, обновление — `brew upgrade --cask retype`, удаление — `brew uninstall --cask retype`) или откройте `.dmg` и перетащите **Retype** в **Программы (Applications)**. Выдайте разрешение **Универсальный доступ (Accessibility)** в **Системных настройках → Конфиденциальность и безопасность**. Если macOS заблокирует первый запуск, нажмите **Всё равно открыть** (**Open Anyway** в macOS Sequoia / **Allow Anyway** в более ранних версиях) в том же разделе настроек (или выполните `xattr -cr /Applications/Retype.app`). Если после обновления неподписанной сборки в строке меню отображается `⇄ !`, выключите и снова включите Retype в **Конфиденциальность и безопасность → Универсальный доступ (Accessibility)**. Используйте стандартную русскую раскладку (**Russian** или **Russian - PC**, не фонетическую).
 - **Linux:** Установите `.deb` через Центр приложений / `sudo apt install ./retype_<версия>_amd64.deb` (Ubuntu / Debian), `.rpm` через `sudo dnf install ./retype-<версия>-1.x86_64.rpm` или `sudo zypper install` (Fedora / RHEL / Nobara / openSUSE), либо выполните `curl -fsSL https://retype.uriv.me/install.sh | sh`. Установщик автоматически добавит правило `udev` для доступа к клавиатуре и запустит пользовательский сервис `retype.service` без перезагрузки. Поддерживаются Wayland (**GNOME/IBus**, **KDE Plasma**, **Sway**, **Hyprland**) и X11; на Sway и Hyprland при запуске через `systemd --user` убедитесь, что переменные `SWAYSOCK` / `HYPRLAND_INSTANCE_SIGNATURE` импортированы в пользовательское окружение systemd (например, `systemctl --user import-environment SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE`).
 
+## Nix (Linux и Apple Silicon macOS)
+
+```bash
+nix run github:uriva/retype -- run
+```
+
+Для установки в профиль: `nix profile install github:uriva/retype`, для среды разработки из корня репозитория: `nix develop`.
+Подробности об установке, правах доступа и декларативном автозапуске в NixOS и nix-darwin см. в [руководстве по Nix](docs/nix.md).
+
 ## Сборка из исходников
 
 Требуется установленный Rust (`cargo`):

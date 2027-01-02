@@ -2778,9 +2778,12 @@
               ],
             },
           ],
-          quickCmd: "curl -fsSL https://retype.uriv.me/install.sh | sh",
+          quickCmds: [
+            { cmd: "curl -fsSL https://retype.uriv.me/install.sh | sh", label: "Установка через install.sh" },
+            { cmd: "nix run github:uriva/retype -- run", label: "Запуск через Nix flake" },
+          ],
           firstOpenHtml:
-            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11, запускается через systemd. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz</a>',
+            'Wayland (GNOME, KDE Plasma, Sway, Hyprland) и X11, запускается через systemd. <a href="/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Скрипт</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">.tar.gz</a> &middot; <a href="https://github.com/uriva/retype/blob/main/docs/nix.md" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Гайд по Nix</a>',
           verifyHtml:
             'Тест офлайн: <code>retype test --layouts us,ru "ghbdtn [jhjij"</code>.',
           cmd: "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh",

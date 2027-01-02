@@ -1628,7 +1628,7 @@
 
               <div class="dl-disclosure">
                 <p id="first-open-note" class="first-open-note">
-                  Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), install the <code>.rpm</code> on Fedora / RHEL / Nobara / openSUSE (<code>sudo dnf install ./retype-*.rpm</code>), or run the one-line installer on Arch or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a>.
+                  Double-click the <code>.deb</code> on Ubuntu / Debian (or run <code>sudo apt install ./retype_*.deb</code>), install the <code>.rpm</code> on Fedora / RHEL / Nobara / openSUSE (<code>sudo dnf install ./retype-*.rpm</code>), or run the one-line installer on Arch or any Linux distro. Sets up the udev rule and systemd user service and starts <code>retype</code> immediately on Wayland (GNOME, KDE Plasma, Sway, Hyprland) and X11. <a href="https://retype.uriv.me/install.sh" target="_blank" rel="noopener noreferrer" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Inspect install.sh</a> &middot; <a id="linux-tar-link" href="https://github.com/uriva/retype/releases/latest" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Manual .tar.gz</a> &middot; <a href="https://github.com/uriva/retype/blob/main/docs/nix.md" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;text-underline-offset:2px;">Nix guide</a>.
                 </p>
                 <div class="trust-line">
                   <span>MIT open source</span>
@@ -1882,6 +1882,10 @@ cd retype &amp;&amp; ./install.sh</pre>
       const LINUX_RPM_PATTERN = /^retype-.*\.x86_64\.rpm$/i;
       const LINUX_TAR_PATTERN = /^retype-.*-linux-x86_64\.tar\.gz$/i;
       const LINUX_QUICK_CMD = "curl -fsSL https://retype.uriv.me/install.sh | sh";
+      const LINUX_QUICK_CMDS = [
+        { cmd: LINUX_QUICK_CMD, label: "Install via install.sh" },
+        { cmd: "nix run github:uriva/retype -- run", label: "Run via Nix flake" },
+      ];
       const LINUX_SOURCE_CMD = "git clone https://github.com/uriva/retype.git\ncd retype && ./install.sh";
       const LINUX_UNINSTALL_CMD = "curl -fsSL https://retype.uriv.me/install.sh | sh -s -- --uninstall";
 
@@ -2048,27 +2052,32 @@ cd retype &amp;&amp; ./install.sh</pre>
           downloadButtonsEl.appendChild(a);
         });
 
-        const box = document.createElement("div");
-        box.className = "quick-cmd-box";
-        const prompt = document.createElement("span");
-        prompt.className = "quick-cmd-prompt mono";
-        prompt.setAttribute("aria-hidden", "true");
-        prompt.textContent = "$";
-        const code = document.createElement("code");
-        code.className = "quick-cmd-code mono";
-        code.textContent = LINUX_QUICK_CMD;
-        const btn = document.createElement("button");
-        btn.className = "quick-copy-btn";
-        btn.type = "button";
-        btn.textContent = "Copy";
-        btn.addEventListener("click", () => {
-          copyText(LINUX_QUICK_CMD, btn);
-          showPostDownloadBanner("copy");
+        LINUX_QUICK_CMDS.forEach(({ cmd, label }) => {
+          const box = document.createElement("div");
+          box.className = "quick-cmd-box";
+          if (label) {
+            box.setAttribute("aria-label", label);
+          }
+          const prompt = document.createElement("span");
+          prompt.className = "quick-cmd-prompt mono";
+          prompt.setAttribute("aria-hidden", "true");
+          prompt.textContent = "$";
+          const code = document.createElement("code");
+          code.className = "quick-cmd-code mono";
+          code.textContent = cmd;
+          const btn = document.createElement("button");
+          btn.className = "quick-copy-btn";
+          btn.type = "button";
+          btn.textContent = "Copy";
+          btn.addEventListener("click", () => {
+            copyText(cmd, btn);
+            showPostDownloadBanner("copy");
+          });
+          box.appendChild(prompt);
+          box.appendChild(code);
+          box.appendChild(btn);
+          downloadButtonsEl.appendChild(box);
         });
-        box.appendChild(prompt);
-        box.appendChild(code);
-        box.appendChild(btn);
-        downloadButtonsEl.appendChild(box);
 
         updateLinuxExtraLinks();
       }

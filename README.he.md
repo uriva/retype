@@ -98,6 +98,15 @@ retype restart            # אתחול שירות systemd (Linux)
   - חבילת `.deb` (Ubuntu / Debian): `sudo apt install ./retype_<version>_amd64.deb` להתקנה או עדכון, ו-`sudo apt remove retype` להסרה.
   - חבילת `.rpm` (Fedora / RHEL / Nobara / openSUSE): `sudo dnf install ./retype-<version>-1.x86_64.rpm` (או `zypper`) להתקנה או עדכון, ו-`sudo dnf remove retype` להסרה.
 
+## התקנה דרך Nix (Linux ו-Apple Silicon macOS)
+
+```bash
+nix run github:uriva/retype -- run
+```
+
+להתקנה בפרופיל: `nix profile install github:uriva/retype`, ולסביבת פיתוח מתוך שורש הריפו: `nix develop`.
+לפרטים על התקנה, הרשאות והפעלה אוטומטית ב-NixOS וב-nix-darwin ראו [מדריך Nix](docs/nix.md).
+
 ## בנייה מקוד המקור (דורש Rust / Cargo)
 
 ```bash

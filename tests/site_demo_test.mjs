@@ -2593,6 +2593,188 @@ test("all 3 READMEs link localized /fix/ tools and document Linux .rpm packages"
   }
 });
 
+test("Nix flake install instructions and docs/nix.md links stay in sync across READMEs and all site pages", async () => {
+  const nixRunCmd = "nix run github:uriva/retype -- run";
+  const nixProfileCmd = "nix profile install github:uriva/retype";
+  const nixDocsUrl = "https://github.com/uriva/retype/blob/main/docs/nix.md";
+
+  for (const [relPath, requireProfile] of [
+    ["README.md", false],
+    ["README.he.md", true],
+    ["README.ru.md", true],
+  ]) {
+    const content = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(content.includes(nixRunCmd), `${relPath}: missing Nix flake command "${nixRunCmd}"`);
+    assert.ok(content.includes("nix develop"), `${relPath}: missing nix develop note`);
+    assert.ok(content.includes("(docs/nix.md)"), `${relPath}: missing link to docs/nix.md`);
+    assert.ok(content.includes("NixOS") && content.includes("nix-darwin"), `${relPath}: missing NixOS / nix-darwin mention`);
+    if (requireProfile) {
+      assert.ok(content.includes(nixProfileCmd), `${relPath}: missing "${nixProfileCmd}"`);
+    }
+  }
+
+  for (const relPath of ["site/fix/index.html", "site/he/fix/index.html", "site/ru/fix/index.html"]) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, relPath), "utf8");
+    assert.ok(html.includes(nixRunCmd), `${relPath}: missing Nix flake command in quick-install meta`);
+    assert.ok(
+      html.includes(`href="${nixDocsUrl}" target="_blank" rel="noopener"`),
+      `${relPath}: missing docs/nix.md link with rel="noopener"`
+    );
+  }
+
+  const downloadPages = [
+    { relPath: "site/index.html", curlLabel: "Install via install.sh", nixLabel: "Run via Nix flake", hasTabs: true },
+    { relPath: "site/he/index.html", curlLabel: "התקנה דרך install.sh", nixLabel: "הפעלה דרך Nix flake", hasTabs: true },
+    { relPath: "site/ru/index.html", curlLabel: "Установка через install.sh", nixLabel: "Запуск через Nix flake", hasTabs: true },
+    { relPath: "site/linux/index.html", curlLabel: "Install via install.sh", nixLabel: "Run via Nix flake", hasTabs: false },
+    { relPath: "site/alternatives/index.html", curlLabel: "Install via install.sh", nixLabel: "Run via Nix flake", hasTabs: true },
+    { relPath: "site/he/alternatives/index.html", curlLabel: "התקנה דרך install.sh", nixLabel: "הפעלה דרך Nix flake", hasTabs: true },
+    { relPath: "site/ru/alternatives/index.html", curlLabel: "Установка через install.sh", nixLabel: "Запуск через Nix flake", hasTabs: true },
+  ];
+
+  for (const spec of downloadPages) {
+    const html = fs.readFileSync(path.join(REPO_ROOT, spec.relPath), "utf8");
+    assert.ok(
+      html.includes(`href="${nixDocsUrl}" target="_blank" rel="noopener"`),
+      `${spec.relPath}: missing docs/nix.md link with rel="noopener"`
+    );
+
+    const scripts = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)];
+    const mainScript = scripts[scripts.length - 1][1];
+    const byId = new Map();
+    function makeEl(tag = "div") {
+      const listeners = {};
+      return {
+        tagName: tag.toUpperCase(),
+        id: "",
+        className: "",
+        href: "",
+        title: "",
+        value: "",
+        textContent: "",
+        _innerHTML: "",
+        get innerHTML() {
+          return this._innerHTML;
+        },
+        set innerHTML(v) {
+          this._innerHTML = String(v);
+          if (v === "") this.children = [];
+        },
+        hidden: false,
+        dataset: {},
+        style: {},
+        children: [],
+        attrs: {},
+        listeners,
+        classList: { toggle() {}, add() {}, remove() {}, contains: () => false },
+        setAttribute(k, v) {
+          this.attrs[k] = String(v);
+        },
+        removeAttribute(k) {
+          delete this.attrs[k];
+        },
+        addEventListener(ev, fn) {
+          (listeners[ev] ||= []).push(fn);
+        },
+        click() {
+          (listeners.click || []).forEach((fn) => fn({ target: this }));
+        },
+        appendChild(child) {
+          this.children.push(child);
+          return child;
+        },
+        querySelector(sel) {
+          if (sel === ".dl-btn-title") return (this._titleEl ||= makeEl("span"));
+          if (sel === ".dl-btn-sub") return (this._subEl ||= makeEl("span"));
+          return null;
+        },
+        getBoundingClientRect: () => ({ top: 0, bottom: 100 }),
+      };
+    }
+    const osTabs = ["mac", "windows", "linux"].map((os) => {
+      const tab = makeEl("button");
+      tab.dataset.os = os;
+      return tab;
+    });
+    const getEl = (id) => {
+      if (!byId.has(id)) {
+        const el = makeEl("div");
+        el.id = id;
+        byId.set(id, el);
+      }
+      return byId.get(id);
+    };
+    const copied = [];
+    const sandbox = {
+      console,
+      URL,
+      URLSearchParams,
+      setTimeout: () => 0,
+      clearTimeout: () => {},
+      Promise,
+      Date,
+      Math,
+      JSON,
+      localStorage: { getItem: () => null, setItem() {} },
+      sessionStorage: { getItem: () => null, setItem() {} },
+      navigator: {
+        userAgent: "Mozilla/5.0 (X11; Linux x86_64)",
+        languages: ["en-US"],
+        clipboard: {
+          writeText: async (txt) => {
+            copied.push(txt);
+          },
+        },
+      },
+      window: {
+        location: { search: "" },
+        innerHeight: 900,
+        matchMedia: () => ({ matches: false, addEventListener() {} }),
+        RetypeDemoEngine: engine,
+      },
+      document: {
+        documentElement: makeEl("html"),
+        getElementById: getEl,
+        querySelector: () => makeEl("meta"),
+        querySelectorAll: (sel) => (sel === ".os-tab" ? osTabs : []),
+        addEventListener() {},
+        createElement: (tag) => makeEl(tag),
+      },
+      fetch: async () => ({ ok: false }),
+    };
+
+    vm.runInNewContext(mainScript, sandbox);
+    if (spec.hasTabs) {
+      osTabs[2].click();
+    }
+    const dlContainer = byId.get("download-buttons");
+    const boxes = dlContainer.children.filter((c) => c.className === "quick-cmd-box");
+    assert.equal(boxes.length, 2, `${spec.relPath}: expected install.sh + Nix flake quick-cmd-box elements on Linux`);
+    const [curlBox, nixBox] = boxes;
+    assert.equal(
+      curlBox.children.find((c) => c.className.includes("quick-cmd-code"))?.textContent,
+      "curl -fsSL https://retype.uriv.me/install.sh | sh",
+      `${spec.relPath}: unexpected Linux install.sh command`
+    );
+    assert.equal(curlBox.attrs["aria-label"], spec.curlLabel, `${spec.relPath}: unexpected install.sh aria-label`);
+    assert.equal(
+      nixBox.children.find((c) => c.className.includes("quick-cmd-code"))?.textContent,
+      nixRunCmd,
+      `${spec.relPath}: unexpected Nix flake command`
+    );
+    assert.equal(nixBox.attrs["aria-label"], spec.nixLabel, `${spec.relPath}: unexpected Nix flake aria-label`);
+    nixBox.children.find((c) => c.className === "quick-copy-btn")?.click();
+    assert.deepEqual(copied, [nixRunCmd], `${spec.relPath}: clicking Nix copy button must copy "${nixRunCmd}"`);
+    if (spec.hasTabs) {
+      const firstOpen = byId.get("first-open-note");
+      assert.ok(
+        firstOpen.innerHTML.includes(nixDocsUrl),
+        `${spec.relPath}: Linux #first-open-note must link to ${nixDocsUrl}`
+      );
+    }
+  }
+});
+
 test("IndexNow static key file and non-blocking deploy.yml ping stay in sync", () => {
   const key = "8f4c2a9e7b1d4056a3e9c82f1b6d4e70";
   assert.match(key, /^[0-9a-f]{32}$/);
