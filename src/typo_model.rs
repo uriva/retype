@@ -166,11 +166,16 @@ pub fn is_valid_morph_form(
                 }
             }
             for &ts in EN_TECH_SUFFIXES {
-                if n >= ts.len() + 3
-                    && word.ends_with(ts)
-                    && word_to_zipf.get(&word[..word.len() - ts.len()]).copied().unwrap_or(0.0) >= 2.4
-                {
-                    return true;
+                if n >= ts.len() + 3 && word.ends_with(ts) {
+                    let min_stem_z = if n == ts.len() + 3 { 2.6 } else { 2.4 };
+                    if word_to_zipf
+                        .get(&word[..word.len() - ts.len()])
+                        .copied()
+                        .unwrap_or(0.0)
+                        >= min_stem_z
+                    {
+                        return true;
+                    }
                 }
             }
         }

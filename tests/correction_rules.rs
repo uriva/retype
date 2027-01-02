@@ -1,6 +1,7 @@
 //! Exercise the public detector with the shipped dictionaries and neural models.
 use retype::detector::LanguageDetector;
 use retype::keycodes::{string_to_keystrokes, Layout};
+use retype::typo_model::is_valid_morph_form;
 use std::path::Path;
 
 fn detector() -> LanguageDetector {
@@ -1210,6 +1211,53 @@ fn en_3char_internal_omission_and_long_smooth_adj_insertion_with_0fp_guards() {
     for word in [
         "jut", "frm", "thn", "wth", "abt", "tme", "thm", "ovr", "bck", "perter", "dearths",
         "wriest", "appliers", "quoited", "irtish", "Tht", "Expland",
+    ] {
+        let ks = string_to_keystrokes(word, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "must stay untouched: {word}"
+        );
+    }
+}
+
+#[test]
+fn en_5char_oov_swap_and_tech_suffix_0fp_guards() {
+    let det = detector();
+    let w2z = &det.typo_en.index.word_to_zipf;
+
+    // 3-char tech-suffix stems require stem_z >= 2.6 ("cah" z=2.40 is rejected),
+    // while real 3-char stems ("api" z=3.68, "dev" z=3.76, "git" z=3.36) and
+    // 4+ char stems with z >= 2.4 ("json" z=2.75, "tokio" z=2.53) remain protected.
+    assert!(!is_valid_morph_form("cahts", Layout::Us, w2z, false));
+    for tech in ["apits", "devts", "gitjs", "jsonts", "tokiots"] {
+        assert!(
+            is_valid_morph_form(tech, Layout::Us, w2z, false),
+            "expected tech-suffix identifier to stay protected: {tech}"
+        );
+    }
+
+    // Positive standalone fix
+    let ks_cahts = string_to_keystrokes("cahts", Layout::Us).unwrap();
+    let fix = det.suggest_minor_typo(&ks_cahts, Layout::Us, &[]);
+    assert_eq!(fix.map(|d| d.to_text).as_deref(), Some("chats"));
+
+    // Positive in-sentence context fix (surrounding words remain untouched)
+    let sentence = "there are many cahts here";
+    let mut prev: Vec<String> = Vec::new();
+    let mut out: Vec<String> = Vec::new();
+    for tok in sentence.split_whitespace() {
+        let ks = string_to_keystrokes(tok, Layout::Us).unwrap();
+        let resolved = det
+            .suggest_minor_typo(&ks, Layout::Us, &prev)
+            .map_or_else(|| tok.to_owned(), |d| d.to_text);
+        prev.push(resolved.clone());
+        out.push(resolved);
+    }
+    assert_eq!(out, ["there", "are", "many", "chats", "here"]);
+
+    // Negative 0-FP guards: real OOV/attested words, qutoa, and tech-suffix identifiers
+    for word in [
+        "slily", "qutoa", "casts", "carts", "cats", "apits", "devts", "gitjs", "jsonts", "tokiots",
     ] {
         let ks = string_to_keystrokes(word, Layout::Us).unwrap();
         assert!(
