@@ -1511,6 +1511,77 @@ fn suggest_minor_typo_inner(
                 }
             }
         }
+        if layout == Layout::Us && !is_title && cur_z <= 2.8 {
+            // 3-char internal 1-char omission on ultra-high-freq 4-char words (`tht`->`that`).
+            let cur_lm = *cur_lm_cache.get_or_insert_with(|| lm.mean_log_prob(&lower));
+            if cur_lm <= -2.75 {
+                let alpha = alphabet_chars(Layout::Us);
+                let mut ins_cands: FxHashSet<String> = FxHashSet::default();
+                for pos in 1..=2 {
+                    for ch in alpha.chars() {
+                        let c = splice_insert(&chars, pos, ch);
+                        if c != lower {
+                            ins_cands.insert(c);
+                        }
+                    }
+                }
+                let mut scored: Vec<(f32, String)> = ins_cands
+                    .into_iter()
+                    .filter_map(|c| {
+                        let z = wf.zipf(&c);
+                        (z > 0.0).then_some((z, c))
+                    })
+                    .collect();
+                scored.sort_by(|a, b| b.0.total_cmp(&a.0));
+                if let Some((best_z, best_c)) = scored.first() {
+                    let second_z = scored.get(1).map_or(0.0, |(z, _)| *z);
+                    if *best_z >= 7.0 && second_z < 3.5 {
+                        let dlm = lm.mean_log_prob(best_c) - cur_lm;
+                        if dlm >= 1.15 {
+                            let mut has_rival = false;
+                            for i in 0..2 {
+                                if chars[i] != chars[i + 1] {
+                                    let sw = splice_swap(&chars, i);
+                                    if wf.zipf(&sw) >= 4.5 {
+                                        has_rival = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if !has_rival {
+                                'sub_check: for pos in 0..3 {
+                                    for ch in alpha.chars() {
+                                        if ch != chars[pos]
+                                            && keys_adjacent(chars[pos], ch, Layout::Us)
+                                        {
+                                            let sub = splice_sub(&chars, pos, ch);
+                                            if wf.zipf(&sub) >= 4.5 {
+                                                has_rival = true;
+                                                break 'sub_check;
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            if !has_rival {
+                                return make_decision(
+                                    layout,
+                                    &raw,
+                                    lead,
+                                    core,
+                                    trail,
+                                    best_c,
+                                    "omit",
+                                    format!(
+                                        "typo:omit(int3, z:{cur_z:.1}->{best_z:.1}, Δlm:{dlm:+.2})"
+                                    ),
+                                );
+                            }
+                        }
+                    }
+                }
+            }
+        }
         if layout == Layout::Us
             && !is_title
             && cur_z <= 1.8
@@ -2629,6 +2700,80 @@ fn suggest_minor_typo_inner(
                     "insert",
                     format!("typo:insert(z:0.0->{bz:.1}, Δlm:{dlm:+.2})"),
                 );
+            }
+        }
+
+        // Long (7+ char) lowercase OOV adjacent-key internal insertion where the typo scores
+        // phonotactically smoother than the real word (`expland` -> `expand`).
+        if !is_title && clen >= 7 && split_z < 4.4 && comp_z < 3.0 {
+            let has_attested_deriv_stem = [
+                ("ers", true),
+                ("er", true),
+                ("ed", true),
+                ("est", true),
+                ("ing", false),
+            ]
+            .iter()
+            .any(|&(suf, allow_iy)| {
+                let Some(stem) = lower.strip_suffix(suf) else {
+                    return false;
+                };
+                if stem.len() < 3 {
+                    return false;
+                }
+                if wf.zipf(stem) >= 1.0 {
+                    return true;
+                }
+                if allow_iy && stem.ends_with('i') {
+                    let y_stem = format!("{}y", &stem[..stem.len() - 1]);
+                    if wf.zipf(&y_stem) >= 1.0 {
+                        return true;
+                    }
+                }
+                let e_stem = format!("{stem}e");
+                wf.zipf(&e_stem) >= 1.0
+            });
+            if !has_attested_deriv_stem {
+                if let Some((best, bz, dlm)) = pick_best(
+                    &cands_ins,
+                    &lower,
+                    cur_z,
+                    &mut cur_lm_cache,
+                    wf,
+                    lm,
+                    4.2,
+                    1.3,
+                    3.0,
+                    -0.60,
+                    Some(-2.30),
+                ) {
+                    if best.starts_with(chars[0])
+                        && best.ends_with(chars[clen - 1])
+                        && !det.ignore_words.contains(&best)
+                        && !has_dl1_rival(
+                            &chars,
+                            &lower,
+                            &best,
+                            1.8,
+                            &cands_rep,
+                            &cands_swap,
+                            &cands_omit,
+                            layout,
+                            wf,
+                        )
+                    {
+                        return make_decision(
+                            layout,
+                            &raw,
+                            lead,
+                            core,
+                            trail,
+                            &best,
+                            "insert",
+                            format!("typo:insert(us7-smooth, z:0.0->{bz:.1}, Δlm:{dlm:+.2})"),
+                        );
+                    }
+                }
             }
         }
 

@@ -1173,3 +1173,48 @@ fn long_oov_us_to_il_switches_with_english_context_and_guards_fps() {
         );
     }
 }
+
+#[test]
+fn en_3char_internal_omission_and_long_smooth_adj_insertion_with_0fp_guards() {
+    let det = detector();
+
+    // Positive standalone fixes
+    for (input, expected) in [("tht", "that"), ("expland", "expand")] {
+        let ks = string_to_keystrokes(input, Layout::Us).unwrap();
+        let fix = det.suggest_minor_typo(&ks, Layout::Us, &[]);
+        assert_eq!(fix.map(|d| d.to_text).as_deref(), Some(expected), "{input}");
+    }
+
+    // Positive in-sentence context fixes (and surrounding words remain untouched)
+    for (sentence, expected_words) in [
+        ("the tools tht help", &["the", "tools", "that", "help"][..]),
+        (
+            "please expland the suite",
+            &["please", "expand", "the", "suite"][..],
+        ),
+    ] {
+        let mut prev: Vec<String> = Vec::new();
+        let mut out: Vec<String> = Vec::new();
+        for tok in sentence.split_whitespace() {
+            let ks = string_to_keystrokes(tok, Layout::Us).unwrap();
+            let resolved = det
+                .suggest_minor_typo(&ks, Layout::Us, &prev)
+                .map_or_else(|| tok.to_owned(), |d| d.to_text);
+            prev.push(resolved.clone());
+            out.push(resolved);
+        }
+        assert_eq!(out, expected_words, "{sentence}");
+    }
+
+    // Negative 0-FP guards: real words, abbreviations, attested-stem derivatives, and TitleCase
+    for word in [
+        "jut", "frm", "thn", "wth", "abt", "tme", "thm", "ovr", "bck", "perter", "dearths",
+        "wriest", "appliers", "quoited", "irtish", "Tht", "Expland",
+    ] {
+        let ks = string_to_keystrokes(word, Layout::Us).unwrap();
+        assert!(
+            det.suggest_minor_typo(&ks, Layout::Us, &[]).is_none(),
+            "must stay untouched: {word}"
+        );
+    }
+}
