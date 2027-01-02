@@ -112,6 +112,15 @@ Requires **macOS 12 Monterey or later**.
 - **Manual archive:** `retype-<version>-linux-x86_64.tar.gz` for Arch and other distros.
 - **Wayland compositors:** Native layout detection and switching work out of the box on **GNOME (IBus)**, **KDE Plasma**, **Sway**, and **Hyprland** (plus X11). If you run `retype.service` via `systemd --user` on Sway or Hyprland, make sure your compositor imports `SWAYSOCK` / `HYPRLAND_INSTANCE_SIGNATURE` into `systemd --user` (for example `systemctl --user import-environment SWAYSOCK HYPRLAND_INSTANCE_SIGNATURE`).
 
+### Nix (Linux and Apple Silicon macOS)
+
+```bash
+nix run github:uriva/retype -- run
+```
+
+For development, run `nix develop` from the repository root.
+See [Nix setup](docs/nix.md) for installation, permissions, and declarative startup on NixOS and nix-darwin.
+
 ### From source (requires Rust / Cargo)
 
 #### Linux (Wayland & X11)

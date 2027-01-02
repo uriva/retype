@@ -9,4 +9,5 @@ build/
 .pytest_cache/
 .DS_Store
 /target/
+/result
 models/wordfreq_*.bin
