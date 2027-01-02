@@ -1392,6 +1392,9 @@ impl RetypeDaemon {
         backend: &mut B,
     ) {
         self.edit_report_armed_at = None;
+        if !self.enabled {
+            return;
+        }
         let cur_layout = backend.current_layout();
         let state = self.build_report_state(cur_layout);
         let snap = self.flight_recorder.build_snapshot(
@@ -1508,32 +1511,34 @@ impl RetypeDaemon {
         let val = ev.value;
 
         // Record into rolling in-memory flight recorder with live active layout & held modifiers
-        let cur_layout_for_rec = backend.current_layout();
-        let rec_shift = if is_shift_key(code) {
-            val != 0
-        } else {
-            self.held_shift
-        };
-        let mut rec_mods: Vec<u16> = self.held_mods.iter().copied().collect();
-        if is_non_shift_modifier(code) {
-            if val != 0 {
-                if !rec_mods.contains(&code) {
-                    rec_mods.push(code);
-                }
+        if self.enabled {
+            let cur_layout_for_rec = backend.current_layout();
+            let rec_shift = if is_shift_key(code) {
+                val != 0
             } else {
-                rec_mods.retain(|&m| m != code);
+                self.held_shift
+            };
+            let mut rec_mods: Vec<u16> = self.held_mods.iter().copied().collect();
+            if is_non_shift_modifier(code) {
+                if val != 0 {
+                    if !rec_mods.contains(&code) {
+                        rec_mods.push(code);
+                    }
+                } else {
+                    rec_mods.retain(|&m| m != code);
+                }
             }
+            self.flight_recorder.record_event(
+                code,
+                val,
+                Some(cur_layout_for_rec.as_str()),
+                rec_shift,
+                &rec_mods,
+                None,
+                crate::keycodes::is_mouse_button(code),
+                "",
+            );
         }
-        self.flight_recorder.record_event(
-            code,
-            val,
-            Some(cur_layout_for_rec.as_str()),
-            rec_shift,
-            &rec_mods,
-            None,
-            crate::keycodes::is_mouse_button(code),
-            "",
-        );
 
         // Attach causal keyup timestamps to matching open keys in `word_timing_buf` before early returns.
         if val == 0 && ev.timestamp_us > 0 {
@@ -1545,15 +1550,18 @@ impl RetypeDaemon {
             }
         }
 
-        if self.report_hotkey.on_event(&self.config.report_hotkey, code, val) {
-            let label = crate::tray::toggle_hotkey_label(&self.config.report_hotkey).to_owned();
-            self.capture_issue_report(&label, "", Some(code), backend);
-        }
-        if self.toggle_hotkey.on_event(&self.config.toggle_hotkey, code, val) {
+        let toggled = self.toggle_hotkey.on_event(&self.config.toggle_hotkey, code, val);
+        if toggled {
             self.apply_command("toggle");
             let state_label = if self.enabled { "Active" } else { "Paused" };
             eprintln!("[INFO] Toggle hotkey -> {state_label}");
             backend.notify("retype", state_label);
+        }
+        if !self.enabled {
+            self.report_hotkey.reset();
+        } else if !toggled && self.report_hotkey.on_event(&self.config.report_hotkey, code, val) {
+            let label = crate::tray::toggle_hotkey_label(&self.config.report_hotkey).to_owned();
+            self.capture_issue_report(&label, "", Some(code), backend);
         }
 
         let undo_key = hotkey_key_code(&self.config.undo_hotkey);
@@ -5187,5 +5195,62 @@ mod tests {
         type_text(&mut daemon, &mut backend, "teh ");
         assert_eq!(backend.screen, "teq7z4h the ");
         assert!(daemon.word_buf.is_empty());
+    }
+
+    #[test]
+    fn issue_reporting_and_flight_recorder_disabled_while_paused() {
+        use crate::keycodes::{KEY_PAUSE, KEY_RIGHTCTRL};
+
+        let (mut daemon, mut app) = make_auto_report_daemon();
+        daemon.0.apply_command("pause");
+        assert!(!daemon.0.enabled);
+
+        let events_before = daemon.0.flight_recorder.event_count();
+        app.press("abc ");
+        daemon.run(&mut app);
+
+        // Default double-tap Right Ctrl does not capture, shake, or record while paused.
+        tap_key(&mut daemon, &mut app, KEY_RIGHTCTRL);
+        tap_key(&mut daemon, &mut app, KEY_RIGHTCTRL);
+        assert!(daemon.0.captured_reports.is_empty());
+        assert!(!daemon.0.pending_tray_shake);
+        assert_eq!(daemon.0.flight_recorder.event_count(), events_before);
+
+        // Single-key report hotkey also does not capture while paused.
+        daemon.0.config.report_hotkey = "pause".to_string();
+        tap_key(&mut daemon, &mut app, KEY_PAUSE);
+        assert!(daemon.0.captured_reports.is_empty());
+        assert!(!daemon.0.pending_tray_shake);
+
+        // Direct capture_issue_report call is also blocked while paused.
+        daemon.0.capture_issue_report("Manual", "", None, &mut app);
+        assert!(daemon.0.captured_reports.is_empty());
+        assert!(!daemon.0.pending_tray_shake);
+
+        // A single tap while paused must not carry over after resuming.
+        daemon.0.config.report_hotkey = "double_rctrl".to_string();
+        tap_key(&mut daemon, &mut app, KEY_RIGHTCTRL);
+        daemon.0.apply_command("resume");
+        assert!(daemon.0.enabled);
+        tap_key(&mut daemon, &mut app, KEY_RIGHTCTRL);
+        assert!(daemon.0.captured_reports.is_empty());
+
+        // A fresh double-tap after resuming captures normally.
+        tap_key(&mut daemon, &mut app, KEY_RIGHTCTRL);
+        assert_eq!(daemon.0.captured_reports, vec!["Double-tap Right Ctrl"]);
+        assert!(daemon.0.pending_tray_shake);
+        assert!(daemon.0.flight_recorder.event_count() > events_before);
+
+        // Even if toggle_hotkey and report_hotkey share a single key, resuming via toggle
+        // does not fire a report on the same keypress.
+        daemon.0.captured_reports.clear();
+        daemon.0.pending_tray_shake = false;
+        daemon.0.config.toggle_hotkey = "pause".to_string();
+        daemon.0.config.report_hotkey = "pause".to_string();
+        daemon.0.apply_command("pause");
+        tap_key(&mut daemon, &mut app, KEY_PAUSE);
+        assert!(daemon.0.enabled);
+        assert!(daemon.0.captured_reports.is_empty());
+        assert!(!daemon.0.pending_tray_shake);
     }
 }
