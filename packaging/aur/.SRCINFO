@@ -1,6 +1,6 @@
 pkgbase = retype-bin
 	pkgdesc = 100% local desktop autocorrect and automatic keyboard language switcher (EN/HE/RU)
-	pkgver = 0.3.36
+	pkgver = 0.3.37
 	pkgrel = 1
 	url = https://retype.uriv.me
 	install = retype-bin.install
@@ -19,9 +19,9 @@ pkgbase = retype-bin
 	conflicts = retype
 	options = !strip
 	options = !debug
-	source = https://github.com/uriva/retype/releases/download/v0.3.36/retype_0.3.36_amd64.deb
-	source = LICENSE-v0.3.36::https://raw.githubusercontent.com/uriva/retype/v0.3.36/LICENSE
-	sha256sums = e4fcecac16e456251b1261f82deb9931540a9f7c82fa5d3cd2ff14fc3017aac3
+	source = https://github.com/uriva/retype/releases/download/v0.3.37/retype_0.3.37_amd64.deb
+	source = LICENSE-v0.3.37::https://raw.githubusercontent.com/uriva/retype/v0.3.37/LICENSE
+	sha256sums = 397125875861dd4511d2da665724a0cf7ad662d75c0b2aa6602d90285a4b116e
 	sha256sums = ee22e92222de729c8610c181f498a3c7dfcce678dc808fd0ca117961741cb69c
 
 pkgname = retype-bin
