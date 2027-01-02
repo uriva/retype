@@ -52,6 +52,8 @@
     ן: "i",
     ם: "o",
     פ: "p",
+    "]": "[",
+    "[": "]",
     ש: "a",
     ד: "s",
     ג: "d",
@@ -1627,7 +1629,7 @@
     ) {
       return true;
     }
-    if (/[a-zA-Z]\d|\d[a-zA-Z]/.test(stripped)) return true;
+    if (/\d/.test(stripped) && /[a-zA-Z\u0590-\u05FF\u0400-\u04FF]/.test(stripped)) return true;
     if (/[=+*&|^%$\\]/.test(stripped)) return true;
     if (/^[a-zA-Z_][a-zA-Z0-9_]*\(.*\)$/.test(stripped)) return true;
 
@@ -1639,10 +1641,10 @@
 
     if (direction === "en-to-he") {
       if (HAS_HEBREW.test(token) || HAS_CYRILLIC.test(token)) return token;
-      const leadMatch = token.match(/^[("[\]{}<>!?:\-–—…]+/);
+      const leadMatch = token.match(/^[("[{<!?:\-–—…]+/);
       const lead = leadMatch ? leadMatch[0] : "";
       let rest = token.slice(lead.length);
-      const trailMatch = rest.match(/(?:\.{2,}|[)"[\]{}<>!?:\-–—…]+)+$/);
+      const trailMatch = rest.match(/(?:\.{2,}|[)\]}>!?:\-–—…]+)+$/);
       const trail = trailMatch ? trailMatch[0] : "";
       let core = rest.slice(0, rest.length - trail.length);
       if (!core) return token;
@@ -1679,10 +1681,10 @@
 
     if (direction === "he-to-en") {
       if (!HAS_HEBREW.test(token)) return token;
-      const leadMatch = token.match(/^[("[\]{}<>!?:\-–—…]+/);
+      const leadMatch = token.match(/^[("[{<!?:\-–—…]+/);
       const lead = leadMatch ? leadMatch[0] : "";
       let rest = token.slice(lead.length);
-      const trailMatch = rest.match(/(?:\.{2,}|[)"[\]{}<>!?:\-–—…]+)+$/);
+      const trailMatch = rest.match(/(?:\.{2,}|[)\]}>!?:\-–—…]+)+$/);
       const trail = trailMatch ? trailMatch[0] : "";
       let core = rest.slice(0, rest.length - trail.length);
       if (!core || !HAS_HEBREW.test(core)) return token;
@@ -1788,6 +1790,41 @@
     return token.replace(/^[("'[\]{}<>!?.,;:\-–—…]+|[)"'[\]{}<>!?.,;:\-–—…]+$/g, "");
   }
 
+  function getLayoutPunctFlags(tok) {
+    const unwrapped = tok.replace(
+      /^(?:\((.+)\)|\[(.+)\]|\{(.+)\}|"(.+)"|'(.+)')$/,
+      "$1$2$3$4$5"
+    );
+    return {
+      hasInternalHePunct: /(?:^[,.;]|[\w][,.;][\w]|[\w]\/$)/.test(unwrapped),
+      hasInternalRuPunct: /(?:^[[{`~"']|[\w][[\]{};:'",.`~<>][\w]|[\w][[\]{}]$)/.test(
+        unwrapped
+      ),
+    };
+  }
+
+  function isAllCapsWord(core) {
+    return core.length >= 2 && core === core.toUpperCase() && core !== core.toLowerCase();
+  }
+
+  function isStrongLatinWrongLayout(core, targetCore, hasPunct, targets) {
+    return (
+      hasPunct ||
+      targets.has(targetCore) ||
+      (core.length >= 4 && !/[aeiouy]/i.test(core))
+    );
+  }
+
+  function extractMappedEnCore(tok, dir) {
+    const remapped = remapTokenForFixer(tok, dir);
+    const leadLen = (tok.match(/^[("[{<!?.,;:\-–—…]+/) || [""])[0].length;
+    const rest = tok.slice(leadLen);
+    const trailLen = (rest.match(/[)\]}>!?.,;:\-–—…]+$/) || [""])[0].length;
+    const inner = remapped.slice(leadLen, remapped.length - trailLen);
+    const clean = inner.replace(/^["'[\]]+|["'[\]]+$/g, "");
+    return { remapped, clean };
+  }
+
   function scoreEnglishWord(word) {
     if (!word) return 0;
     const clean = word.replace(/^'+|'+$/g, "");
@@ -1827,14 +1864,17 @@
           origHe += 0.5;
         }
 
-        const enTok = remapTokenForFixer(tok, "he-to-en");
-        const enCore = stripCoreForScore(enTok);
+        const { clean: enCore } = extractMappedEnCore(tok, "he-to-en");
         const enScore = scoreEnglishWord(enCore);
         convEn += enScore;
         if (isFixEnglishWord(enCore)) {
           heToEnStrong = true;
         }
-        if (HE_NON_FINAL_SOFIT.test(core) && /^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(enCore) && /[aeiouy]/i.test(enCore)) {
+        if (
+          HE_NON_FINAL_SOFIT.test(core) &&
+          /^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(enCore) &&
+          /[aeiouy]/i.test(enCore)
+        ) {
           convEn += 1.5;
           heToEnStrong = true;
         }
@@ -1858,8 +1898,7 @@
           origRu += 0.6;
         }
 
-        const enTok = remapTokenForFixer(tok, "ru-to-en");
-        const enCore = stripCoreForScore(enTok);
+        const { clean: enCore } = extractMappedEnCore(tok, "ru-to-en");
         const enScore = scoreEnglishWord(enCore);
         convEn += enScore;
         if (isFixEnglishWord(enCore)) {
@@ -1882,19 +1921,14 @@
       let scoreRu = 0;
       let heMatches = 0;
       let ruMatches = 0;
+      let heStrongMatches = 0;
+      let ruStrongMatches = 0;
       let hePunctSignals = 0;
       let ruPunctSignals = 0;
 
       for (const tok of latinTokens) {
         const core = stripCoreForScore(tok);
-        const unwrapped = tok.replace(
-          /^(?:\((.+)\)|\[(.+)\]|\{(.+)\}|"(.+)"|'(.+)')$/,
-          "$1$2$3$4$5"
-        );
-        const hasInternalHePunct = /(?:^[,.;]|[\w][,.;][\w]|[\w]\/$)/.test(unwrapped);
-        const hasInternalRuPunct = /(?:^[[{`~"']|[\w][[\]{};:'",.`~<>][\w]|[\w][[\]{}]$)/.test(
-          unwrapped
-        );
+        const { hasInternalHePunct, hasInternalRuPunct } = getLayoutPunctFlags(tok);
 
         // Score keeping as English
         if (isFixEnglishWord(core) && !hasInternalHePunct && !hasInternalRuPunct) {
@@ -1919,6 +1953,9 @@
             scoreHe += 4;
             heMatches += 1;
             if (hasInternalHePunct) hePunctSignals += 1;
+            if (isStrongLatinWrongLayout(core, heCore, hasInternalHePunct, MID_WORD_HE_TARGETS)) {
+              heStrongMatches += 1;
+            }
           } else {
             let localHe = 0.4;
             if (HE_FINAL_NON_SOFIT.test(heCore)) localHe -= 1.5;
@@ -1941,6 +1978,16 @@
             scoreRu += 4;
             ruMatches += 1;
             if (hasInternalRuPunct) ruPunctSignals += 1;
+            if (
+              isStrongLatinWrongLayout(
+                core,
+                ruCore.toLowerCase(),
+                hasInternalRuPunct,
+                MID_WORD_RU_TARGETS
+              )
+            ) {
+              ruStrongMatches += 1;
+            }
           } else if (RU_IMPOSSIBLE.test(ruCore) || (ruCore.length >= 3 && !RU_VOWELS.test(ruCore))) {
             scoreRu -= 2.5;
           } else {
@@ -1957,8 +2004,16 @@
         }
       }
 
-      const heEligible = scoreHe > stayEn && scoreHe > 0 && (heMatches > 0 || hePunctSignals > 0);
-      const ruEligible = scoreRu > stayEn && scoreRu > 0 && (ruMatches > 0 || ruPunctSignals > 0);
+      const heSignal =
+        latinTokens.length >= 2
+          ? heMatches >= 2 || heStrongMatches > 0 || hePunctSignals > 0
+          : heMatches > 0 || hePunctSignals > 0;
+      const ruSignal =
+        latinTokens.length >= 2
+          ? ruMatches >= 2 || ruStrongMatches > 0 || ruPunctSignals > 0
+          : ruMatches > 0 || ruPunctSignals > 0;
+      const heEligible = scoreHe > stayEn && scoreHe > 0 && heSignal;
+      const ruEligible = scoreRu > stayEn && scoreRu > 0 && ruSignal;
 
       if (heEligible || ruEligible) {
         if (heEligible && (!ruEligible || scoreHe > scoreRu)) {
@@ -1988,10 +2043,277 @@
     return candidates[0].dir;
   }
 
+  function isCleanSourceOnlyToken(tok, dir) {
+    if (!tok || isProtectedInFixer(tok, true)) return false;
+    const core = stripCoreForScore(tok);
+    if (!core) return false;
+
+    if (dir === "en-to-he" || dir === "en-to-ru") {
+      if (HAS_HEBREW.test(tok) || HAS_CYRILLIC.test(tok) || !HAS_LATIN.test(tok)) return false;
+      const { hasInternalHePunct, hasInternalRuPunct } = getLayoutPunctFlags(tok);
+      const hasPunct = dir === "en-to-he" ? hasInternalHePunct : hasInternalRuPunct;
+      if (hasPunct) return false;
+      const isLikelyEn =
+        isFixEnglishWord(core) ||
+        isAllCapsWord(core) ||
+        (core.length >= 4 && scoreEnglishWord(core) >= 0.8);
+      if (!isLikelyEn) return false;
+      const mappedCore = stripCoreForScore(remapTokenForFixer(tok, dir));
+      const validTarget =
+        dir === "en-to-he" ? isFixHebrewWord(mappedCore) : isFixRussianWord(mappedCore);
+      return !validTarget;
+    }
+
+    if (dir === "he-to-en") {
+      if (!HAS_HEBREW.test(tok)) return false;
+      if (HE_NON_FINAL_SOFIT.test(core) || /[/'׳,]/.test(core)) return false;
+      const { clean: enCore } = extractMappedEnCore(tok, "he-to-en");
+      if (isFixEnglishWord(enCore)) return false;
+      return (
+        isFixHebrewWord(core) ||
+        (!HE_FINAL_NON_SOFIT.test(core) && scoreEnglishWord(enCore) < 0)
+      );
+    }
+
+    if (dir === "ru-to-en") {
+      if (!HAS_CYRILLIC.test(tok)) return false;
+      if (RU_IMPOSSIBLE.test(core)) return false;
+      const { clean: enCore } = extractMappedEnCore(tok, "ru-to-en");
+      if (isFixEnglishWord(enCore)) return false;
+      return isFixRussianWord(core) || (RU_VOWELS.test(core) && scoreEnglishWord(enCore) < 0);
+    }
+
+    return false;
+  }
+
+  function evaluateMixedToken(tok, preferredLang) {
+    if (!tok || isProtectedInFixer(tok, true)) return null;
+    const core = stripCoreForScore(tok);
+    if (!core) return null;
+
+    // 1. Latin token -> candidate en-to-he or en-to-ru
+    if (!HAS_HEBREW.test(tok) && !HAS_CYRILLIC.test(tok) && HAS_LATIN.test(tok)) {
+      if (isAllCapsWord(core)) return null;
+
+      const { hasInternalHePunct, hasInternalRuPunct } = getLayoutPunctFlags(tok);
+      const isKnownEn = isFixEnglishWord(core);
+
+      let heCand = null;
+      if (!isKnownEn || hasInternalHePunct) {
+        const heTok = remapTokenForFixer(tok, "en-to-he");
+        const heCore = stripCoreForScore(heTok);
+        if (
+          heTok !== tok &&
+          HAS_HEBREW.test(heCore) &&
+          !/[a-zA-Z]/.test(heCore) &&
+          !HE_NON_FINAL_SOFIT.test(heCore) &&
+          isFixHebrewWord(heCore)
+        ) {
+          const strong = isStrongLatinWrongLayout(
+            core,
+            heCore,
+            hasInternalHePunct,
+            MID_WORD_HE_TARGETS
+          );
+          if (strong || (heCore.length >= 2 && !EN_GOOD_BIGRAMS.test(core))) {
+            heCand = { dir: "en-to-he", replacement: heTok, strong, coreLen: core.length };
+          }
+        }
+      }
+
+      let ruCand = null;
+      if (!isKnownEn || hasInternalRuPunct) {
+        const ruTok = remapTokenForFixer(tok, "en-to-ru");
+        const ruCore = stripCoreForScore(ruTok);
+        if (
+          ruTok !== tok &&
+          HAS_CYRILLIC.test(ruCore) &&
+          !/[a-zA-Z]/.test(ruCore) &&
+          !RU_IMPOSSIBLE.test(ruCore) &&
+          isFixRussianWord(ruCore)
+        ) {
+          const strong = isStrongLatinWrongLayout(
+            core,
+            ruCore.toLowerCase(),
+            hasInternalRuPunct,
+            MID_WORD_RU_TARGETS
+          );
+          if (strong || (ruCore.length >= 2 && !EN_GOOD_BIGRAMS.test(core))) {
+            ruCand = { dir: "en-to-ru", replacement: ruTok, strong, coreLen: core.length };
+          }
+        }
+      }
+
+      if (heCand && ruCand) {
+        if (heCand.strong !== ruCand.strong) return heCand.strong ? heCand : ruCand;
+        return preferredLang === "ru" ? ruCand : heCand;
+      }
+      if (heCand) return heCand;
+      if (ruCand) return ruCand;
+
+      // Bridge-only tokens (valid English words like go/to/do/cut or 1-letter Russian prepositions like b->и)
+      const bridges = {};
+      if (isKnownEn) {
+        const heTok = remapTokenForFixer(tok, "en-to-he");
+        const heCore = stripCoreForScore(heTok);
+        if (heTok !== tok && !HE_NON_FINAL_SOFIT.test(heCore) && isFixHebrewWord(heCore)) {
+          bridges["en-to-he"] = heTok;
+        }
+      } else if (core.length === 1) {
+        const ruTok = remapTokenForFixer(tok, "en-to-ru");
+        const ruCore = stripCoreForScore(ruTok);
+        if (ruTok !== tok && isFixRussianWord(ruCore)) {
+          bridges["en-to-ru"] = ruTok;
+        }
+      }
+      return Object.keys(bridges).length > 0 ? { bridgeOnly: bridges } : null;
+    }
+
+    // 2. Hebrew token -> candidate he-to-en
+    if (HAS_HEBREW.test(tok)) {
+      const { remapped: enTok, clean: enCore } = extractMappedEnCore(tok, "he-to-en");
+      if (enTok === tok || !/^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(enCore)) return null;
+
+      if (isFixHebrewWord(core)) {
+        return isFixEnglishWord(enCore) ? { bridgeOnly: { "he-to-en": enTok } } : null;
+      }
+
+      const hasNonFinalSofit = HE_NON_FINAL_SOFIT.test(core);
+      const enKnown = isFixEnglishWord(enCore);
+      const enValid =
+        enKnown || (hasNonFinalSofit && enCore.length >= 3 && /[aeiouy]/i.test(enCore));
+      if (!enValid) return null;
+
+      const strong =
+        (hasNonFinalSofit && enCore.length >= 3) ||
+        (/[/'׳,]/.test(core) && enKnown && enCore.length >= 3) ||
+        MID_WORD_EN_TARGETS.has(enCore.toLowerCase());
+      if (strong || enCore.length >= 2) {
+        return { dir: "he-to-en", replacement: enTok, strong, coreLen: enCore.length };
+      }
+      return null;
+    }
+
+    // 3. Cyrillic token -> candidate ru-to-en
+    if (HAS_CYRILLIC.test(tok)) {
+      if (isFixRussianWord(core)) return null;
+      const { remapped: enTok, clean: enCore } = extractMappedEnCore(tok, "ru-to-en");
+      if (enTok === tok || !/^[a-zA-Z]+(?:'[a-zA-Z]+)?$/.test(enCore)) return null;
+
+      const isImpossibleRu = RU_IMPOSSIBLE.test(core);
+      const enKnown = isFixEnglishWord(enCore);
+      const enValid =
+        enKnown || (isImpossibleRu && enCore.length >= 3 && /[aeiouy]/i.test(enCore));
+      if (!enValid) return null;
+
+      const strong =
+        (isImpossibleRu && enCore.length >= 3) ||
+        (core.length >= 3 && !RU_VOWELS.test(core) && enKnown) ||
+        MID_WORD_EN_TARGETS.has(enCore.toLowerCase()) ||
+        (enCore.length >= 5 && enKnown);
+      const lower = enCore.toLowerCase();
+      if (strong || enCore.length >= 2 || lower === "a" || lower === "i") {
+        return { dir: "ru-to-en", replacement: enTok, strong, coreLen: enCore.length };
+      }
+      return null;
+    }
+
+    return null;
+  }
+
+  function fixMixedTokens(parts, preferredLang) {
+    const outParts = parts.slice();
+    const tokenIndices = [];
+    const evals = [];
+    for (let i = 0; i < parts.length; i += 2) {
+      if (parts[i]) {
+        tokenIndices.push(i);
+        evals.push(evaluateMixedToken(parts[i], preferredLang));
+      }
+    }
+
+    let changedTokens = 0;
+    const usedDirs = new Set();
+
+    let i = 0;
+    while (i < evals.length) {
+      const ev = evals[i];
+      if (!ev || !ev.dir) {
+        i += 1;
+        continue;
+      }
+      const dir = ev.dir;
+      const span = [
+        { pos: i, replacement: ev.replacement, strong: ev.strong, coreLen: ev.coreLen },
+      ];
+      let j = i + 1;
+      while (j < evals.length) {
+        const next = evals[j];
+        if (next && next.dir === dir) {
+          span.push({
+            pos: j,
+            replacement: next.replacement,
+            strong: next.strong,
+            coreLen: next.coreLen,
+          });
+          j += 1;
+        } else if (
+          next &&
+          next.bridgeOnly &&
+          Object.prototype.hasOwnProperty.call(next.bridgeOnly, dir) &&
+          j + 1 < evals.length &&
+          evals[j + 1] &&
+          evals[j + 1].dir === dir
+        ) {
+          span.push({ pos: j, replacement: next.bridgeOnly[dir], strong: false, coreLen: 0 });
+          j += 1;
+        } else {
+          break;
+        }
+      }
+
+      const realCount = span.filter((s) => s.coreLen > 0).length;
+      const hasStrong = span.some((s) => s.strong);
+      const totalCoreLen = span.reduce((sum, s) => sum + s.coreLen, 0);
+
+      let shouldConvert = false;
+      if (realCount === 1) {
+        shouldConvert = hasStrong;
+      } else if (realCount >= 2) {
+        shouldConvert = dir === "he-to-en" ? hasStrong : hasStrong || totalCoreLen >= 5;
+      }
+
+      if (shouldConvert) {
+        for (const item of span) {
+          const partIdx = tokenIndices[item.pos];
+          if (outParts[partIdx] !== item.replacement) {
+            outParts[partIdx] = item.replacement;
+            changedTokens += 1;
+          }
+        }
+        usedDirs.add(dir);
+      }
+
+      i = j;
+    }
+
+    return {
+      output: outParts.join(""),
+      detectedDirection:
+        changedTokens === 0
+          ? "none"
+          : usedDirs.size === 1
+          ? Array.from(usedDirs)[0]
+          : "mixed",
+      changedTokens,
+      mode: "auto",
+    };
+  }
+
   /**
    * Convert a single-line or multi-line text typed in the wrong keyboard layout.
    * Preserves whitespace, newlines, indentation, URLs, emails, handles, hashtags,
-   * numbers, and (in auto mode) code-like tokens.
+   * numbers, and (in auto mode) code-like tokens and valid mixed-language text.
    */
   function fixWrongLayoutText(text, options) {
     const opts = options || {};
@@ -2013,18 +2335,20 @@
       if (parts[i]) nonSpaceTokens.push(parts[i]);
     }
 
-    const direction =
-      requestedMode === "auto"
-        ? detectFixDirection(nonSpaceTokens, preferredLang)
-        : requestedMode;
+    let direction = requestedMode;
+    if (requestedMode === "auto") {
+      const analyzable = nonSpaceTokens.filter((t) => t && !isProtectedInFixer(t, true));
+      if (analyzable.length === 0) {
+        return { output: text, detectedDirection: "none", changedTokens: 0, mode: "auto" };
+      }
 
-    if (direction === "none") {
-      return {
-        output: text,
-        detectedDirection: "none",
-        changedTokens: 0,
-        mode: requestedMode,
-      };
+      direction = detectFixDirection(nonSpaceTokens, preferredLang);
+      const hasSourceOnly =
+        direction !== "none" && analyzable.some((t) => isCleanSourceOnlyToken(t, direction));
+
+      if (direction === "none" || analyzable.length === 1 || hasSourceOnly) {
+        return fixMixedTokens(parts, preferredLang);
+      }
     }
 
     const strictCode = requestedMode === "auto";
@@ -2033,13 +2357,8 @@
 
     for (let i = 0; i < parts.length; i++) {
       const part = parts[i];
-      if (i % 2 === 1 || !part) {
-        // Exact whitespace run (spaces, tabs, newlines)
-        outParts[i] = part;
-        continue;
-      }
-
-      if (isProtectedInFixer(part, strictCode)) {
+      if (i % 2 === 1 || !part || isProtectedInFixer(part, strictCode)) {
+        // Exact whitespace run or protected token
         outParts[i] = part;
         continue;
       }
